@@ -7,7 +7,8 @@ import uuid
 metadata = {
     "schemaVersion": 1,
     "units": [
-        {"code": "unit", "scales": [0]}
+        {"code": "unit", "scales": [0]},
+        {"code": "PIECE", "scales": [0]}
     ],
     "divisions": [
         {
