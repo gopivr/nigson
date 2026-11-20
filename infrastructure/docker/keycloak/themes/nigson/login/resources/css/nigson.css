@@ -103,8 +103,24 @@ a,
 
 #kc-info-wrapper,
 .login-pf-page .login-pf-signup {
-  color: var(--nigson-muted);
+  color: #383838;
   background: transparent;
+  font-size: 0.9rem;
+  font-weight: 600;
+  opacity: 1;
+}
+
+.login-pf-page .login-pf-signup a {
+  color: var(--nigson-red-deep);
+  font-weight: 800;
+  opacity: 1;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.login-pf-page .login-pf-signup a:hover {
+  color: var(--nigson-red);
 }
 
 @media (max-width: 767px) {
