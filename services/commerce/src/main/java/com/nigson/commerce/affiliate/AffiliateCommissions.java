@@ -47,7 +47,7 @@ public final class AffiliateCommissions {
   if(inserted==1)audit.append("affiliate-engine",AuditValues.ActorKind.SYSTEM,AuditValues.Action.REWARD_ISSUE,AuditValues.Resource.REFERRAL,id,correlation,AuditValues.Reason.VERIFIED_PROVIDER,null,Map.of("affiliateCommission",true,"kind",kind,"orderId",order,"amount",amount.toPlainString(),"currency","NGN"),null);
  }
 
- public record Earning(UUID orderId,String orderNumber,String earned,String reversed,String net,String state,Instant availableAt){}
+ public record Earning(UUID orderId,String orderNumber,String earned,String reversed,String net,String state,String reason,Instant availableAt){}
  public record Earnings(String currency,String pending,String available,String held,String reversed,List<Earning> items,int page,int size,long totalElements,long totalPages){}
  private static final String PROJECTION="""
   WITH commissions AS (
@@ -55,17 +55,28 @@ public final class AffiliateCommissions {
    FROM commerce.affiliate_commission_entry e WHERE e.party_id=? AND e.kind='EARN'
   ), facts AS (
    SELECT c.*,o.order_number,o.payment_status,o.status,o.fulfillment_status,
-    (SELECT max(s.delivered_at) + interval '7 days' FROM commerce.shipment s WHERE s.order_id=o.id AND s.status='DELIVERED') AS available_at,
+    (SELECT max(s.delivered_at) + (? * interval '1 day') FROM commerce.shipment s WHERE s.order_id=o.id AND s.status='DELIVERED') AS available_at,
     EXISTS(SELECT 1 FROM commerce.refund r WHERE r.order_id=o.id AND r.state IN ('REQUESTED','APPROVED','SUBMITTING','PENDING','UNKNOWN')) AS refund_hold,
+    EXISTS(SELECT 1 FROM commerce.return_request r WHERE r.order_id=o.id AND r.state IN ('REQUESTED','APPROVED','RECEIVED')) AS return_hold,
+    EXISTS(SELECT 1 FROM commerce.order_cancellation c WHERE c.order_id=o.id AND c.state NOT IN ('REJECTED','CANCELLED')) AS cancellation_hold,
     EXISTS(SELECT 1 FROM commerce.shipment s WHERE s.order_id=o.id AND s.status<>'CANCELLED' AND (s.status<>'DELIVERED' OR s.delivered_at IS NULL)) AS undelivered,
     o.created_at
    FROM commissions c JOIN commerce.sales_order o ON o.id=c.order_id
   ), balances AS (
    SELECT *,greatest(earned-reversed,0) AS net,
     CASE WHEN earned<=reversed THEN 'REVERSED'
-     WHEN refund_hold OR status IN ('CANCELLED','REFUNDING','REFUNDED','PAYMENT_HOLD') OR payment_status NOT IN ('PAID','PARTIALLY_REFUNDED') OR fulfillment_status IN ('HOLD','CANCELLED') THEN 'HELD'
+     WHEN refund_hold OR return_hold OR cancellation_hold OR status IN ('CANCELLED','REFUNDING','REFUNDED','PAYMENT_HOLD') OR payment_status NOT IN ('PAID','PARTIALLY_REFUNDED') OR fulfillment_status IN ('HOLD','CANCELLED') THEN 'HELD'
      WHEN fulfillment_status='DELIVERED' AND NOT undelivered AND available_at<=? THEN 'AVAILABLE'
-     ELSE 'PENDING' END AS state
+     ELSE 'PENDING' END AS state,
+    CASE WHEN earned<=reversed THEN 'ORDER_REFUNDED'
+     WHEN status='CANCELLED' OR fulfillment_status='CANCELLED' THEN 'ORDER_CANCELLED'
+     WHEN cancellation_hold THEN 'CANCELLATION_REQUESTED'
+     WHEN refund_hold THEN 'REFUND_PENDING'
+     WHEN return_hold THEN 'RETURN_REQUESTED'
+     WHEN reversed>0 THEN 'PARTIAL_REFUND'
+     WHEN status='PAYMENT_HOLD' OR fulfillment_status='HOLD' THEN 'ORDER_ON_HOLD'
+     WHEN fulfillment_status<>'DELIVERED' OR undelivered THEN 'AWAITING_DELIVERY'
+     ELSE NULL END AS reason
    FROM facts
   )
   """;
@@ -74,9 +85,11 @@ public final class AffiliateCommissions {
  }
  private Earnings read(UUID party,int page){
   if(phase<3)throw new Problem.Failure(ProblemCode.FEATURE_DISABLED);if(page<0||page>10000)throw ApiValues.invalid();var now=java.sql.Timestamp.from(clock.instant());
-  var totals=jdbc.queryForMap(PROJECTION+"SELECT count(*) AS count,coalesce(sum(net) FILTER(WHERE state='PENDING'),0) AS pending,coalesce(sum(net) FILTER(WHERE state='AVAILABLE'),0) AS available,coalesce(sum(net) FILTER(WHERE state='HELD'),0) AS held,coalesce(sum(reversed),0) AS reversed FROM balances",party,now);
-  var items=jdbc.query(PROJECTION+"SELECT * FROM balances ORDER BY created_at DESC,order_id LIMIT 20 OFFSET ?",(r,n)->new Earning(r.getObject("order_id",UUID.class),r.getString("order_number"),money(r.getBigDecimal("earned")),money(r.getBigDecimal("reversed")),money(r.getBigDecimal("net")),r.getString("state"),r.getTimestamp("available_at")==null?null:r.getTimestamp("available_at").toInstant()),party,now,page*20);
+  var hold=holdDays();
+  var totals=jdbc.queryForMap(PROJECTION+"SELECT count(*) AS count,coalesce(sum(net) FILTER(WHERE state='PENDING'),0) AS pending,coalesce(sum(net) FILTER(WHERE state='AVAILABLE'),0) AS available,coalesce(sum(net) FILTER(WHERE state='HELD'),0) AS held,coalesce(sum(reversed),0) AS reversed FROM balances",party,hold,now);
+  var items=jdbc.query(PROJECTION+"SELECT * FROM balances ORDER BY created_at DESC,order_id LIMIT 20 OFFSET ?",(r,n)->new Earning(r.getObject("order_id",UUID.class),r.getString("order_number"),money(r.getBigDecimal("earned")),money(r.getBigDecimal("reversed")),money(r.getBigDecimal("net")),r.getString("state"),r.getString("reason"),r.getTimestamp("available_at")==null?null:r.getTimestamp("available_at").toInstant()),party,hold,now,page*20);
   long count=((Number)totals.get("count")).longValue();return new Earnings("NGN",money((BigDecimal)totals.get("pending")),money((BigDecimal)totals.get("available")),money((BigDecimal)totals.get("held")),money((BigDecimal)totals.get("reversed")),items,page,20,count,(count+19)/20);
  }
  private String money(BigDecimal value){return value.setScale(2,RoundingMode.HALF_UP).toPlainString();}
+ private static int holdDays(){String raw=System.getenv().getOrDefault("NIGSON_AFFILIATE_HOLD_DAYS","7");try{int days=Integer.parseInt(raw);if(days<0||days>30)throw new IllegalArgumentException();return days;}catch(Exception e){throw new IllegalArgumentException("NIGSON_AFFILIATE_HOLD_DAYS_INVALID");}}
 }

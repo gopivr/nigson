@@ -30714,6 +30714,7 @@
         "required": [
           "id",
           "skuId",
+          "productId",
           "skuCode",
           "name",
           "quantity",
@@ -30727,6 +30728,11 @@
             "pattern": "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
           },
           "skuId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
+          },
+          "productId": {
             "type": "string",
             "format": "uuid",
             "pattern": "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
@@ -34339,6 +34345,7 @@
           "reversed",
           "net",
           "state",
+          "reason",
           "availableAt"
         ],
         "properties": {
@@ -34370,6 +34377,23 @@
               "AVAILABLE",
               "HELD",
               "REVERSED"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ORDER_CANCELLED",
+              "CANCELLATION_REQUESTED",
+              "RETURN_REQUESTED",
+              "REFUND_PENDING",
+              "ORDER_REFUNDED",
+              "PARTIAL_REFUND",
+              "ORDER_ON_HOLD",
+              "AWAITING_DELIVERY",
+              null
             ]
           },
           "availableAt": {

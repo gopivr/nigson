@@ -18,6 +18,7 @@ public final class EngagementValues {
  public record ReviewInput(String kind,UUID productId,UUID orderLineId,Integer rating,String title,String body) {}
  public record Moderation(String decision,String reason) {}
  public record Review(UUID id,String state,Integer rating,boolean verifiedPurchase,long version) {}
+ public record OwnReview(UUID id,UUID productId,UUID orderLineId,Integer rating,String state,long version,Instant createdAt) {}
  public record PublicReview(UUID id,String displayName,Integer rating,String title,String body,boolean verifiedPurchase,Instant publishedAt) {}
  public record AdminReview(UUID id,UUID productId,UUID orderLineId,String kind,String title,String body,Integer rating,String state,boolean verifiedPurchase,long version) {}
  public record Page<T>(List<T> items,int page,int size,long totalElements,int totalPages) {}
