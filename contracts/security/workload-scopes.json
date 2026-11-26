@@ -99,6 +99,15 @@
     "phase": 2
   },
   {
+    "api": "API-246",
+    "method": "GET",
+    "path": "/api/v1/me/reviews",
+    "owner": "experience",
+    "client": "nigson-commerce",
+    "scope": "reviews.mine_WITH_SIGNED_CUSTOMER",
+    "phase": 2
+  },
+  {
     "api": "API-098",
     "method": "POST",
     "path": "/api/v1/staff/reviews/{id}/moderation",
