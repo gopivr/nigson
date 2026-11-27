@@ -6,6 +6,16 @@ bucket. Use it instead of `aws/environments/stage` for this environment, not
 alongside that root. Existing deployments must retain their original state and
 resource ownership. No live AWS apply has been performed to qualify this path.
 
+## GitHub Actions setup
+
+For a fresh staging account, use the [GitHub Actions guide](../../../../docs/runbooks/aws-first-account-actions.md).
+Add repository secrets AWS_ACCOUNT_ID, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY;
+run **bootstrap first AWS account** with actions **bootstrap**, then **plan** and
+**apply** after adding the generated Squarespace NS records. The workflow persists
+bootstrap state on S3 so later hosted runners can resume. The local CLI procedure
+below remains supported; migrate any existing local bootstrap state before moving
+its ownership to Actions.
+
 ## Inputs and credentials
 
 Required initial inputs:
@@ -238,3 +248,7 @@ bash scripts/infra/tests/run-owner-migration-test.sh
 These tests use Terraform mock providers and fake local CLI fixtures. They do not
 prove actual AWS quota, engine availability, certificate validation, DNS delivery,
 application startup or live provider qualification.
+
+## UI repository CI/CD
+
+Use the UI repository's `.github/workflows/aws-stage-ui.yml` and `deployment/AWS.md`. Apply this root's new deployment_configuration output once using current inputs before the first UI deployment. That sensitive state snapshot lets UI-only releases retain backend activation/images/environment. The UI workflow needs only a read-only infrastructure repository token in addition to its authorized AWS secrets and public reCAPTCHA site key; it discovers bucket/distribution from state. First-account Actions preserves the applied frontend release on later infrastructure runs. Preserve that same release ID in any manual full-root/runtime activation inputs.
