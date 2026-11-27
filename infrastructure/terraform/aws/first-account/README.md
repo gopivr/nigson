@@ -6,6 +6,16 @@ bucket. Use it instead of `aws/environments/stage` for this environment, not
 alongside that root. Existing deployments must retain their original state and
 resource ownership. No live AWS apply has been performed to qualify this path.
 
+## GitHub Actions setup
+
+For a fresh staging account, use the [GitHub Actions guide](../../../../docs/runbooks/aws-first-account-actions.md).
+Add repository secrets AWS_ACCOUNT_ID, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY;
+run **Backend — AWS Infrastructure** with actions **bootstrap**, then **plan** and
+**apply** after adding the generated Squarespace NS records. The workflow persists
+bootstrap state on S3 so later hosted runners can resume. The local CLI procedure
+below remains supported; migrate any existing local bootstrap state before moving
+its ownership to Actions.
+
 ## Inputs and credentials
 
 Required initial inputs:
@@ -238,3 +248,11 @@ bash scripts/infra/tests/run-owner-migration-test.sh
 These tests use Terraform mock providers and fake local CLI fixtures. They do not
 prove actual AWS quota, engine availability, certificate validation, DNS delivery,
 application startup or live provider qualification.
+
+## UI CI/CD
+
+The root `.github/workflows/frontend-deploy.yml` builds `frontend/` and deploys from
+this same repository revision. No cross-repository token is needed. Apply the
+current platform configuration once so state records `deployment_configuration`;
+UI-only releases use this snapshot to preserve backend inputs. Follow the
+[deployment guide](../../../../docs/DEPLOYMENT.md).
