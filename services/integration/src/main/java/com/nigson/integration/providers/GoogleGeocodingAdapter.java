@@ -18,7 +18,11 @@ public final class GoogleGeocodingAdapter implements GeocodingProvider {
  private static Problem.Failure fail(ProblemCode code){return new Problem.Failure(code);}
  public Point resolve(Address address){
   if(address==null||!"NG".equals(address.countryCode())||address.line1()==null||address.line1().isBlank()||address.city()==null||address.city().isBlank())throw ApiValues.invalid();
-  var parts=new ArrayList<String>();for(String value:Arrays.asList(address.line1(),address.line2(),address.city(),address.region(),address.postalCode(),"Nigeria"))if(value!=null&&!value.isBlank())parts.add(value);
+  // line2 is delivery guidance (floor, door and rider instructions), not a
+  // geocodable part of the street address.  Including it makes otherwise
+  // valid addresses look like partial Google matches.  It is still carried
+  // separately to PandaGo as the recipient's notes when a shipment is booked.
+  var parts=new ArrayList<String>();for(String value:Arrays.asList(address.line1(),address.city(),address.region(),address.postalCode(),"Nigeria"))if(value!=null&&!value.isBlank())parts.add(value);
   String query=ProviderHttp.form(Map.of("address",String.join(", ",parts),"components","country:NG","key",key));
   ProviderHttp.Result response;
   try{response=http.call("GET","/maps/api/geocode/json?"+query,"application/json","",null,false,262144);}

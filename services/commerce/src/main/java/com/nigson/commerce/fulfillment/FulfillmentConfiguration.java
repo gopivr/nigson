@@ -9,8 +9,8 @@ import com.nigson.commerce.platform.*;
 @Configuration(proxyBeanMethods=false)
 @org.springframework.scheduling.annotation.EnableScheduling
 public class FulfillmentConfiguration {
- @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="NIGSON_PANDAGO_BOOKING_ENABLED",havingValue="true")
- AutomaticShipmentWorker automaticShipmentWorker(JdbcTemplate jdbc,JdbcShipmentRepository repository,PlatformStore events,AuditWriter audit,org.springframework.transaction.PlatformTransactionManager manager,org.springframework.core.env.Environment env){if(!env.getProperty("NIGSON_SECURITY_ENABLED",Boolean.class,false))throw new IllegalArgumentException("CARRIER_PRIVATE_SECURITY_REQUIRED");return new AutomaticShipmentWorker(jdbc,repository,events,audit,manager,Clock.systemUTC(),Instant.parse(env.getRequiredProperty("NIGSON_CARRIER_CREATION_NOT_BEFORE")));}
+ @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="NIGSON_PANDAGO_AUTOMATIC_BOOKING_ENABLED",havingValue="true")
+ AutomaticShipmentWorker automaticShipmentWorker(JdbcTemplate jdbc,JdbcShipmentRepository repository,StockLedger stock,PlatformStore events,AuditWriter audit,org.springframework.transaction.PlatformTransactionManager manager,org.springframework.core.env.Environment env){if(!env.getProperty("NIGSON_SECURITY_ENABLED",Boolean.class,false))throw new IllegalArgumentException("CARRIER_PRIVATE_SECURITY_REQUIRED");return new AutomaticShipmentWorker(jdbc,repository,stock,events,audit,manager,Clock.systemUTC(),Instant.parse(env.getRequiredProperty("NIGSON_CARRIER_CREATION_NOT_BEFORE")));}
 
  @Bean JdbcDeliveryRules deliveryRules(JdbcTemplate jdbc){return new JdbcDeliveryRules(jdbc,Clock.systemUTC());}
  @Bean DeliveryRuleService deliveryRuleService(JdbcDeliveryRules rules,InventoryAuthority authority,JdbcTemplate jdbc,PlatformStore commands,AuditWriter audit,io.micrometer.core.instrument.MeterRegistry metrics){return new DeliveryRuleService(rules,authority,jdbc,commands,audit,metrics);}

@@ -58,3 +58,15 @@ describe('Order return presentation', () => {
   expect(c.returnRefundMessage({ refundState: 'SUCCEEDED' })).toContain('completed');
  });
 });
+
+describe('Verified product review presentation', () => {
+ it('labels durable moderation states without exposing a second submission action', () => {
+  const c: any = component({ status: 'DELIVERED' });
+  c.reviewSvc = { reviewForLine: (line: string) => line === 'reviewed-line' ? { state: 'PENDING' } : undefined };
+  expect(c.reviewState('reviewed-line')).toBe('PENDING');
+  expect(c.reviewState('new-line')).toBeUndefined();
+  expect(c.reviewStateLabel('PENDING')).toContain('awaiting moderation');
+  expect(c.reviewStateLabel('PUBLISHED')).toContain('published');
+  expect(c.reviewStateLabel('REJECTED')).toContain('not published');
+ });
+});

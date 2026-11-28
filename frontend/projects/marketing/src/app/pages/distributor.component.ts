@@ -1,8 +1,8 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, tap, throwError, finalize, catchError } from 'rxjs';
 import { SessionService, MarketingService, BackendDistributorApplication, DistributorApplicationPayload, apiFailureDetail, normalizePhoneNumber } from 'shared-ui';
 import {
@@ -38,7 +38,7 @@ function problemField(error: unknown, field: string): string | undefined {
   selector: 'app-distributor',
   standalone: true,
   imports: [
-    CommonModule, FormsModule,
+    CommonModule, FormsModule, RouterLink,
     LucideCheckCircle2, LucideBuilding,
     LucideUsers, LucideLoader2, LucideShieldCheck,
     LucideLayers
@@ -61,6 +61,7 @@ function problemField(error: unknown, field: string): string | undefined {
             <button
               type="button"
               (click)="switchTab('wholesaler')"
+              [disabled]="activeApplication() !== null"
               [ngClass]="activeTab() === 'wholesaler' ? 'bg-white text-brand shadow-sm font-bold' : 'text-muted-ink hover:text-ink font-semibold'"
               class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm transition-all"
             >
@@ -70,6 +71,7 @@ function problemField(error: unknown, field: string): string | undefined {
             <button
               type="button"
               (click)="switchTab('distributor')"
+              [disabled]="activeApplication() !== null"
               [ngClass]="activeTab() === 'distributor' ? 'bg-white text-brand shadow-sm font-bold' : 'text-muted-ink hover:text-ink font-semibold'"
               class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm transition-all"
             >
@@ -79,6 +81,7 @@ function problemField(error: unknown, field: string): string | undefined {
             <button
               type="button"
               (click)="switchTab('affiliate')"
+              [disabled]="activeApplication() !== null"
               [ngClass]="activeTab() === 'affiliate' ? 'bg-white text-brand shadow-sm font-bold' : 'text-muted-ink hover:text-ink font-semibold'"
               class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm transition-all"
             >
@@ -193,6 +196,14 @@ function problemField(error: unknown, field: string): string | undefined {
               <button type="button" (click)="submitError.set(null)" class="text-red-600 font-bold ml-2 hover:text-red-800">✕</button>
             </div>
           </div>
+
+          <div *ngIf="activeApplication() as application; else applicationForms" class="rounded-2xl border border-brand/20 bg-brand/5 p-6 md:p-8">
+            <p class="text-xs font-bold uppercase tracking-wider text-brand">Partner application status</p>
+            <h2 class="mt-2 text-2xl font-extrabold text-ink">{{ partnerTypeLabel(application.partnerType) }} application {{ application.state === 'APPROVED' ? 'approved' : 'under review' }}</h2>
+            <p class="mt-3 text-sm text-muted-ink">Only one partner path can be active at a time. You cannot submit another wholesaler, distributor or affiliate application while this one is {{ application.state === 'APPROVED' ? 'active' : 'being reviewed' }}.</p>
+            <a routerLink="/account" class="mt-5 inline-flex rounded-full border border-hairline bg-white px-4 py-2 text-sm font-semibold hover:border-brand hover:text-brand">View application status</a>
+          </div>
+          <ng-template #applicationForms>
 
           <!-- ================= TAB 1: WHOLESALER FORM ================= -->
           <div *ngIf="activeTab() === 'wholesaler'" class="rounded-2xl border border-hairline bg-white p-6 md:p-8 shadow-sm">
@@ -635,6 +646,7 @@ function problemField(error: unknown, field: string): string | undefined {
             </ng-template>
           </div>
 
+          </ng-template>
         </div>
       </section>
     </div>
@@ -653,8 +665,12 @@ export class DistributorComponent {
 
   myApplications = signal<BackendDistributorApplication[]>([]);
   loadingMyApplications = signal(false);
+  readonly activeApplication = computed(() => this.myApplications().find(application =>
+    ['SUBMITTED', 'UNDER_REVIEW', 'ACTIVATION_PENDING', 'APPROVED', 'SUSPENSION_PENDING', 'SUSPENDED'].includes(application.state)
+  ) ?? null);
 
   switchTab(tab: 'wholesaler' | 'distributor' | 'affiliate') {
+    if (this.activeApplication()) return;
     this.activeTab.set(tab);
     this.submitError.set(null);
     if (this.session.authenticated()) {
@@ -713,6 +729,10 @@ export class DistributorComponent {
         this.loadingMyApplications.set(false);
       }
     });
+  }
+
+  partnerTypeLabel(type?: string): string {
+    return type === 'AFFILIATE' ? 'Affiliate' : type === 'WHOLESALE' ? 'Wholesaler' : 'Distributor';
   }
 
   wholesaleSubmitted = signal(false);
@@ -999,7 +1019,7 @@ export class DistributorComponent {
     if (!this.selectedDocumentId || this.documentUploadState() !== 'CLEAN') {this.submittingWholesale.set(false);this.submitError.set('Upload your registration proof and wait for a clean security scan.');return;}
     this.submitBusinessApplication({organizationName:this.f.company.trim(),countryCode:'NG',partnerType:'WHOLESALE',documentIds:[this.selectedDocumentId],businessDetails:fullMessage}).subscribe({
       next:()=>{this.submittingWholesale.set(false);this.wholesaleSubmitted.set(true);this.selectedDocumentId=undefined;this.loadMyApplications();},
-      error:(error:any)=>{this.submittingWholesale.set(false);this.submitError.set(apiFailureDetail(error,'Wholesale application was not submitted. Please try again.'));}
+      error:(error:any)=>{this.submittingWholesale.set(false);this.submitError.set(this.partnerApplicationFailure(error,'Wholesale application was not submitted. Please try again.'));}
     });
   }
 
@@ -1041,7 +1061,7 @@ export class DistributorComponent {
     if (!authenticated || !documentId) {this.submittingDistributor.set(false);this.submitError.set('Sign in and upload your registration proof to submit an application.');return;}
     this.submitBusinessApplication({organizationName:this.dist.organizationName.trim(),countryCode:'NG',partnerType:'DISTRIBUTOR',documentIds:[documentId],businessReference:businessRef,businessDetails:fullMessage}).subscribe({
       next:()=>{this.submittingDistributor.set(false);this.distributorApplicationSubmitted.set(true);this.distributorSubmitted.set(true);this.selectedDocumentId=undefined;this.loadMyApplications();},
-      error:(error:any)=>{this.submittingDistributor.set(false);this.submitError.set(apiFailureDetail(error,'Distributor application was not submitted. Please try again.'));}
+      error:(error:any)=>{this.submittingDistributor.set(false);this.submitError.set(this.partnerApplicationFailure(error,'Distributor application was not submitted. Please try again.'));}
     });
   }
 
@@ -1149,7 +1169,14 @@ export class DistributorComponent {
     if(!this.validateAffiliate()){this.submitError.set('Please complete the required application details.');return;}
     if(this.submittingAffiliate())return;this.submittingAffiliate.set(true);
     const details={email:this.aff.email.trim(),phone:normalizePhoneNumber(this.aff.phone)!,location:this.aff.location.trim(),channels:this.aff.channels.trim(),...(this.aff.strategy.trim()?{strategy:this.aff.strategy.trim()}:{}),audience:this.aff.audience,niche:this.aff.niche};
-    this.submitBusinessApplication({partnerType:'AFFILIATE',organizationName:this.aff.name.trim(),countryCode:'NG',documentIds:[],businessDetails:JSON.stringify(details)}).pipe(finalize(()=>this.submittingAffiliate.set(false))).subscribe({next:()=>{this.affiliateSubmitted.set(true);this.loadMyApplications();},error:(error:any)=>this.submitError.set(error?.error?.detail||error?.message||'Application could not be confirmed. Retry the unchanged details to safely check its outcome.')});
+    this.submitBusinessApplication({partnerType:'AFFILIATE',organizationName:this.aff.name.trim(),countryCode:'NG',documentIds:[],businessDetails:JSON.stringify(details)}).pipe(finalize(()=>this.submittingAffiliate.set(false))).subscribe({next:()=>{this.affiliateSubmitted.set(true);this.loadMyApplications();},error:(error:any)=>this.submitError.set(this.partnerApplicationFailure(error,'Application could not be confirmed. Retry the unchanged details to safely check its outcome.'))});
+  }
+
+  private partnerApplicationFailure(error: any, fallback: string): string {
+    if (error?.error?.code === 'BUSINESS_RULE_VIOLATION') {
+      return 'You already have a partner application under review or approved. Only one partner type can be active at a time.';
+    }
+    return apiFailureDetail(error, fallback);
   }
 
   resetWholesale() {

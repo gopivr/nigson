@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, computed, Injector } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Observable, forkJoin, of } from 'rxjs';
+import { Observable, forkJoin, of, throwError } from 'rxjs';
 import { tap, catchError, map, switchMap } from 'rxjs/operators';
 import { CartService } from './cart.service';
 import {stockFromSku} from './stock-status.component';
@@ -358,30 +358,35 @@ export class CatalogService {
    * Resolves UUID, fetches backend record with all images/specifications, and merges overrides.
    */
   getProduct(idOrSku: string): Observable<Product> {
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrSku);
+    const normalized = (idOrSku ?? '').trim();
+    if (!normalized) {
+      return throwError(() => new Error('PRODUCT_ID_REQUIRED'));
+    }
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalized);
     if (!isUuid) {
+      const normalizedUpper = normalized.toUpperCase();
       // Find UUID by SKU or slug from loaded products
       const found = this.products().find(p =>
-        p.sku?.toUpperCase() === idOrSku.toUpperCase() ||
-        p.id === idOrSku ||
-        p.name?.toUpperCase().startsWith(idOrSku.toUpperCase())
+        p.sku?.toUpperCase() === normalizedUpper ||
+        p.id === normalized ||
+        p.name?.toUpperCase().startsWith(normalizedUpper)
       );
       if (found?.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(found.id)) {
-        return this.getProductByUuid(found.id, idOrSku);
+        return this.getProductByUuid(found.id, normalized);
       }
       return this.loadProducts({ size: 100 }).pipe(
         switchMap(page => {
           const match = page.content.find(p =>
-            p.sku?.toUpperCase() === idOrSku.toUpperCase() ||
-            p.id === idOrSku ||
-            p.name?.toUpperCase().startsWith(idOrSku.toUpperCase())
+            p.sku?.toUpperCase() === normalizedUpper ||
+            p.id === normalized ||
+            p.name?.toUpperCase().startsWith(normalizedUpper)
           );
-          const targetId = match?.id || idOrSku;
-          return this.getProductByUuid(targetId, idOrSku);
+          const targetId = match?.id || normalized;
+          return this.getProductByUuid(targetId, normalized);
         })
       );
     }
-    return this.getProductByUuid(idOrSku);
+    return this.getProductByUuid(normalized);
   }
 
   private getProductByUuid(uuid: string, aliasSku?: string): Observable<Product> {
@@ -482,7 +487,15 @@ export class CatalogService {
    */
   getRecommended(id: string): Observable<Product[]> {
     return this.http.get<any[]>(`/api/v1/catalogue/products/${id}/recommendations?market=NG`).pipe(
-      map(list => this.enrichWithCategories(list || [])),
+      switchMap(list => {
+        const ids = (list || [])
+          .map(item => item?.id ?? item?.productId)
+          .filter((productId): productId is string => typeof productId === 'string' && productId.trim().length > 0);
+        if (!ids.length) return of([]);
+        return forkJoin(ids.map(productId => this.getProductByUuid(productId).pipe(catchError(() => of(null))))).pipe(
+          map(items => items.filter((product): product is Product => product !== null))
+        );
+      }),
       catchError(() => of([]))
     );
   }

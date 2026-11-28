@@ -67,6 +67,7 @@ export type DistributorApplicationState =
   | "ACTIVATION_PENDING"
   | "APPROVED"
   | "REJECTED"
+  | "CLOSED"
   | "SUSPENSION_PENDING"
   | "SUSPENDED";
 

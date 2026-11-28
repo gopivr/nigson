@@ -103,7 +103,7 @@ import { ProductCardComponent } from './product-card.component';
             <button class="mt-4 inline-flex items-center gap-3 rounded-full border border-hairline px-4 py-2 hover:border-brand transition-colors" (click)="scrollToReviews()">
               <svg lucideStar class="h-4 w-4 fill-brand text-brand"></svg>
               <span class="text-sm font-bold text-brand">{{ liveAverage() }} / 5</span>
-              <span class="text-sm text-muted-foreground">{{ totalReviews() }} Reviews</span>
+              <span class="text-sm text-muted-foreground">{{ totalReviews() }} {{ totalReviews() === 1 ? 'Review' : 'Reviews' }}</span>
             </button>
 
             <div class="mt-6">
@@ -301,10 +301,10 @@ import { ProductCardComponent } from './product-card.component';
               <p class="text-xs text-muted-foreground">out of 5</p>
               <div class="mt-2 flex justify-center">
                 <ng-container *ngFor="let i of [1,2,3,4,5]">
-                  <svg lucideStar class="h-4 w-4 transition-colors" [ngClass]="i <= liveAverage() ? 'fill-brand text-brand' : 'text-hairline'"></svg>
+                  <svg lucideStar [class]="'h-4 w-4 transition-colors ' + (i <= liveAverage() ? 'fill-brand text-brand' : 'text-hairline')" [style.fill]="i <= liveAverage() ? 'currentColor' : 'none'"></svg>
                 </ng-container>
               </div>
-              <p class="mt-2 text-sm font-semibold">{{ totalReviews() }} Reviews</p>
+              <p class="mt-2 text-sm font-semibold">{{ totalReviews() }} {{ totalReviews() === 1 ? 'Review' : 'Reviews' }}</p>
             </div>
 
             <div class="space-y-2">
@@ -312,9 +312,9 @@ import { ProductCardComponent } from './product-card.component';
                 <div class="flex items-center gap-3">
                   <span class="w-10 text-xs font-semibold tabular-nums">{{ s }} ★</span>
                   <div class="h-2 flex-1 rounded-full bg-hairline/60 overflow-hidden">
-                    <div class="h-full rounded-full bg-brand transition-all duration-700" [style.width]="$any(rating()?.breakdown)?.[s] + '%'"></div>
+                    <div class="h-full rounded-full bg-brand transition-all duration-700" [style.width.%]="breakdownPercent(s)"></div>
                   </div>
-                  <span class="w-10 text-right text-xs text-muted-foreground tabular-nums">{{ $any(rating()?.breakdown)?.[s] }}%</span>
+                  <span class="w-10 text-right text-xs text-muted-foreground tabular-nums">{{ breakdownPercent(s) }}%</span>
                 </div>
               </ng-container>
             </div>
@@ -331,14 +331,15 @@ import { ProductCardComponent } from './product-card.component';
                     <p class="text-sm font-bold">{{ r.displayName || r.name || 'Verified Customer' }}</p>
                     <div class="flex gap-0.5">
                       <ng-container *ngFor="let i of [1,2,3,4,5]">
-                        <svg lucideStar class="h-3 w-3" [ngClass]="i <= r.rating ? 'fill-brand text-brand' : 'text-hairline'"></svg>
+                        <svg lucideStar [class]="'h-3 w-3 ' + (i <= (r.rating ?? 0) ? 'fill-brand text-brand' : 'text-hairline')" [style.fill]="i <= (r.rating ?? 0) ? 'currentColor' : 'none'"></svg>
                       </ng-container>
                     </div>
                   </div>
                 </div>
                 <span class="text-xs text-muted-foreground">{{ relativeDate(r.publishedAt || r.date) }}</span>
               </div>
-              <p class="mt-3 text-sm text-ink/80 leading-relaxed">{{ r.body || r.text }}</p>
+              <p *ngIf="r.title" class="mt-3 text-sm font-bold text-ink">{{ r.title }}</p>
+              <p [ngClass]="r.title ? 'mt-1' : 'mt-3'" class="text-sm text-ink/80 leading-relaxed">{{ r.body || r.text }}</p>
             </li>
           </ul>
         </div>
@@ -504,6 +505,14 @@ export class ProductDetailComponent implements OnInit {
   totalReviews = computed((): number => {
     return this.rating().count;
   });
+
+  breakdownPercent(star: number): number {
+    const summary = this.rating();
+    if (!summary?.count) return 0;
+    const count = summary.breakdown?.[star as 1 | 2 | 3 | 4 | 5] ?? 0;
+    return Math.round((count / summary.count) * 100);
+  }
+
 
   activeTab = signal<'description' | 'specifications' | 'packaging' | 'availability'>('description');
   tabs = ['description', 'specifications', 'packaging', 'availability'] as const;

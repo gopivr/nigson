@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { CartService, OrderService, ShopService } from 'shared-ui';
@@ -51,9 +51,11 @@ import {
               class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
               [ngClass]="getStatusColor(o.status)"
             >
-              {{ o.status }}
+              {{ o.paymentMethod === 'CASH_ON_DELIVERY' && o.status === 'PENDING' ? 'CONFIRMED' : o.status }}
             </span>
-            <span class="block text-[10px] font-semibold text-emerald-700">Payment: {{ o.paymentStatus ?? 'Paid' }}</span>
+            <span class="block text-[10px] font-semibold" [class.text-amber-700]="o.paymentMethod === 'CASH_ON_DELIVERY' && o.paymentStatus === 'UNPAID'" [class.text-emerald-700]="o.paymentStatus === 'PAID'">
+              {{ o.paymentMethod === 'CASH_ON_DELIVERY' && o.paymentStatus === 'UNPAID' ? 'Cash on delivery · Due' : 'Payment: ' + o.paymentStatus }}
+            </span>
           </div>
           <div class="flex flex-wrap gap-2 justify-end">
             <a [routerLink]="['/account/orders', o.orderId]" class="inline-flex items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
@@ -71,6 +73,31 @@ import {
           </div>
         </div>
       </div>
+
+      <div *ngIf="totalOrders() > pageSize" class="flex flex-col gap-3 border-t border-hairline pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <p class="text-sm text-muted-ink">
+          Showing {{ firstOrderNumber() }}–{{ lastOrderNumber() }} of {{ totalOrders() }} orders
+        </p>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            (click)="previousPage()"
+            [disabled]="currentPage() === 0 || loading()"
+            class="rounded-full border border-hairline px-4 py-2 text-xs font-semibold transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span class="min-w-24 text-center text-xs font-semibold text-muted-ink">Page {{ currentPage() + 1 }} of {{ totalPages() }}</span>
+          <button
+            type="button"
+            (click)="nextPage()"
+            [disabled]="currentPage() >= totalPages() - 1 || loading()"
+            class="rounded-full border border-hairline px-4 py-2 text-xs font-semibold transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      </div>
     </div>
   `
 })
@@ -81,9 +108,33 @@ export class OrdersListComponent implements OnInit {
 
   orders = this.orderSvc.orders;
   loading = this.orderSvc.loading;
+  readonly pageSize = 6;
+  readonly currentPage = signal(0);
+  readonly totalOrders = this.orderSvc.totalElements;
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalOrders() / this.pageSize)));
+  readonly firstOrderNumber = computed(() => this.totalOrders() === 0 ? 0 : this.currentPage() * this.pageSize + 1);
+  readonly lastOrderNumber = computed(() => Math.min((this.currentPage() + 1) * this.pageSize, this.totalOrders()));
 
   ngOnInit() {
-    this.orderSvc.loadOrders().subscribe();
+    this.loadPage(0);
+  }
+
+  loadPage(page: number) {
+    const target = Math.max(0, Math.min(page, this.totalPages() - 1));
+    this.currentPage.set(target);
+    this.orderSvc.loadOrders(target, this.pageSize).subscribe(result => {
+      if (result && target >= Math.max(1, result.totalPages)) {
+        this.loadPage(Math.max(0, result.totalPages - 1));
+      }
+    });
+  }
+
+  previousPage() {
+    this.loadPage(this.currentPage() - 1);
+  }
+
+  nextPage() {
+    this.loadPage(this.currentPage() + 1);
   }
 
   formatDate(dateStr: string) {

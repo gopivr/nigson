@@ -121,7 +121,7 @@ describe('Merged order list and PandaGo handover', () => {
    { id: 'processing', number: 'NIG_98765432109876543210987654321098', customer: { name: 'Chidi', email: 'chidi@example.invalid' }, items: [{ name: 'Solar panel', sku: 'SOLAR-02' }], status: 'Processing', paymentStatus: 'Paid', delivery: 'PROCESSING' },
    { id: 'cancelling', number: 'NIG_11111111112222222222333333333344', customer: { name: 'Bisi', email: 'bisi@example.invalid' }, items: [], status: 'Processing', paymentStatus: 'Paid', delivery: 'PROCESSING', cancellation: { state: 'WAITING_CARRIER' } }
   ];
-  const admin = { orders: signal(orders), getOrderFulfillment: vi.fn(), createManualShipment: vi.fn(), dispatchShipment: vi.fn(), deliverShipment: vi.fn() };
+  const admin = { orders: signal(orders), getOrderFulfillment: vi.fn(), dispatchShipment: vi.fn(), deliverShipment: vi.fn() };
   const injector = Injector.create({ providers: [{ provide: AdminService, useValue: admin }] });
   return { c: runInInjectionContext(injector, () => new AdminOrdersComponent()), orders, admin };
  }
@@ -143,15 +143,14 @@ describe('Merged order list and PandaGo handover', () => {
   c.activeTab.set('Needs attention'); expect(c.filteredOrders()).toEqual([orders[2]]);
   c.searchQuery.set('ada'); expect(c.filteredOrders()).toEqual([]);
  });
- it('blocks create, dispatch and delivery while cancellation is unresolved or accepted', () => {
+ it('blocks dispatch and delivery while cancellation is unresolved or accepted', () => {
   const { c, orders, admin } = mergedComponent();
   for (const state of ['REQUESTED', 'WAITING_PAYMENT', 'WAITING_CARRIER', 'CANCELLED']) {
    c.viewOrder = { ...orders[2], cancellation: { state } };
    c.shipment.set({ id: 'shipment', status: 'READY', version: 1 });
-   c.createShipment(); c.dispatchShipment(); c.deliverShipment();
+   c.dispatchShipment(); c.deliverShipment();
   }
   expect(admin.getOrderFulfillment).not.toHaveBeenCalled();
-  expect(admin.createManualShipment).not.toHaveBeenCalled();
   expect(admin.dispatchShipment).not.toHaveBeenCalled(); expect(admin.deliverShipment).not.toHaveBeenCalled();
  });
 });

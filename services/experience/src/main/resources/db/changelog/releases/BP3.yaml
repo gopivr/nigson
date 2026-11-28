@@ -35,6 +35,12 @@
         "file": "../044-bp3-affiliate-partner.yaml",
         "relativeToChangelogFile": true
       }
+    },
+    {
+      "include": {
+        "file": "../045-bp3-single-partner-path.yaml",
+        "relativeToChangelogFile": true
+      }
     }
   ]
 }

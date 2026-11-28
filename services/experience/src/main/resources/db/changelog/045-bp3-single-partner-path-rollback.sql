@@ -1,0 +1,2 @@
+ALTER TABLE experience.distributor_application DROP CONSTRAINT distributor_application_rule_1_ck;
+ALTER TABLE experience.distributor_application ADD CONSTRAINT distributor_application_rule_1_ck CHECK (status IN ('SUBMITTED','UNDER_REVIEW','ACTIVATION_PENDING','APPROVED','REJECTED','SUSPENSION_PENDING','SUSPENDED'));
