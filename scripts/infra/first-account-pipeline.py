@@ -15,11 +15,43 @@ inputs_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inputs_module)
 
 
+# Only emit fixed diagnostic labels and Terraform source locations. Provider
+# messages and plan/state JSON may contain credentials, even on failed commands.
+TERRAFORM_ERROR_LABELS = (
+    "Invalid function argument", "Unsupported attribute", "Invalid index",
+    "Invalid value for input variable", "Invalid reference", "Invalid resource type",
+    "Missing required argument", "Unsupported argument", "Invalid count argument",
+    "Invalid for_each argument", "Error acquiring the state lock",
+    "Required plugins are not installed", "Inconsistent dependency lock file",
+    "Saved plan is stale", "Saved plan does not match the given state",
+    "No valid credential sources found", "Invalid provider configuration",
+    "ResourceAlreadyExistsException", "AccessDeniedException", "AccessDenied",
+    "InvalidParameterException", "InvalidParameter", "ValidationException",
+    "InvalidParameterValue", "ResourceNotFoundException", "ThrottlingException",
+    "DependencyViolation", "InvalidPermission.Duplicate", "InvalidPermission.NotFound",
+)
+
+
+def terraform_failure(args, result):
+    operation = next((arg for arg in args[1:] if arg in {
+        "init", "plan", "apply", "show", "output", "validate", "import"}), "command")
+    output = re.sub(r"\x1b\[[0-9;]*m", "", (result.stderr or "") + "\n" + (result.stdout or ""))
+    labels = [label for label in TERRAFORM_ERROR_LABELS
+              if re.search(r"(?<![A-Za-z0-9_])" + re.escape(label) + r"(?![A-Za-z0-9_])", output)]
+    # Restrict paths to repository Terraform sources; omit code and values below them.
+    locations = re.findall(r"\bon ((?:\.\./)*[A-Za-z0-9_/-]+\.tf) line ([0-9]+)", output)
+    details = list(dict.fromkeys(labels + [f"{path}:{line}" for path, line in locations]))[:20]
+    summary = "; ".join(details) if details else "No recognized safe diagnostic; raw output withheld"
+    return f"Terraform {operation} failed (exit {result.returncode}): {summary}"
+
+
 class Commands:
     def call(self, args, capture=False):
         result = subprocess.run(args, text=True, stdout=subprocess.PIPE if capture else None,
                                 stderr=subprocess.PIPE if capture else None, check=False)
         if result.returncode:
+            if capture and Path(args[0]).name == "terraform":
+                raise RuntimeError(terraform_failure(args, result))
             raise RuntimeError("Command failed: " + args[0] + "; see the preceding tool output")
         return result.stdout if capture else None
 

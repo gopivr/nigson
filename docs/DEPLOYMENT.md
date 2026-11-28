@@ -289,3 +289,15 @@ sanitized `blocked_plan` in the deployment outcome artifact. It includes changed
 attribute names and safe TLS/logging parameter differences, not raw plans or secret
 values. Runtime setup continues to reject actual RDS parameter or instance changes;
 review those through the foundation plan/apply workflow.
+
+### Terraform fails with only “see the preceding tool output”
+
+Runtime setup captures Terraform output to keep plans and state private. Captured
+failures now report the operation, exit code, recognized error categories and
+Terraform source locations. Raw provider messages, code snippets and values remain
+withheld. An unrecognized error reports that no safe diagnostic was found.
+
+Start a new workflow run from the updated branch; rerunning an older run uses its
+original code. Share the resulting diagnostic line when investigating a failure.
+This reporting change does not repair an underlying infrastructure error or change
+runtime permissions.

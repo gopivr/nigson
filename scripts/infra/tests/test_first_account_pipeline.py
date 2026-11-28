@@ -221,5 +221,44 @@ class PipelineTests(unittest.TestCase):
                         pipeline.Commands().aws("s3api", "head-bucket", missing=True)
 
 
+class CapturedTerraformFailureTests(unittest.TestCase):
+    def failure(self, stdout="", stderr="", operation="plan"):
+        result = SimpleNamespace(returncode=1, stdout=stdout, stderr=stderr)
+        with patch.object(pipeline.subprocess, "run", return_value=result):
+            with self.assertRaises(RuntimeError) as caught:
+                pipeline.Commands().call(["terraform", "-chdir=/private/work", operation], capture=True)
+        return str(caught.exception)
+
+    def test_captured_plan_error_reports_category_and_location_only(self):
+        message = self.failure(stdout='password = "private-value"', stderr=(
+            '\x1b[31mError: Invalid function argument\x1b[0m\n'
+            '  on ../modules/identity/main.tf line 350, in resource "private-value"\n'
+            '350: password = "private-value"'))
+        self.assertIn("Terraform plan failed (exit 1)", message)
+        self.assertIn("Invalid function argument", message)
+        self.assertIn("../modules/identity/main.tf:350", message)
+        self.assertNotIn("private-value", message)
+        self.assertNotIn("password", message)
+
+    def test_apply_provider_failure_does_not_expose_provider_payload(self):
+        message = self.failure(operation="apply", stderr=(
+            'Error: creating secret private-value: api error AccessDeniedException: '
+            'token=private-token arn:aws:secretsmanager:private-arn'))
+        self.assertIn("Terraform apply failed", message)
+        self.assertIn("AccessDeniedException", message)
+        self.assertNotIn("private-", message)
+
+    def test_unknown_errors_do_not_leak_output_or_claim_it_was_printed(self):
+        message = self.failure(stdout='{"secret":"private-value"}', stderr="private-error")
+        self.assertIn("raw output withheld", message)
+        self.assertNotIn("private-", message)
+        self.assertNotIn("preceding", message)
+
+    def test_success_preserves_captured_json(self):
+        result = SimpleNamespace(returncode=0, stdout='{"value":1}', stderr="")
+        with patch.object(pipeline.subprocess, "run", return_value=result):
+            self.assertEqual(pipeline.Commands().call(["terraform", "show", "-json"], capture=True), result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
