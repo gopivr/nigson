@@ -440,3 +440,59 @@ failure only; publish a new scan-qualified backend image release to include the
 improved diagnostics, then select that release for setup. If identity is already
 activated, the same-release resume guard still applies; do not change releases
 without checking compatibility.
+
+## Remove AWS staging infrastructure
+
+**Backend — Destroy AWS Staging** is manual-only and uses the same `stage`
+Environment, provisioner credentials and deployment concurrency lock as infrastructure
+setup. It targets only this account's Nigson staging platform/bootstrap state keys.
+It does not run on commits. No additional GitHub secrets are required; the existing
+provisioner must have deletion permissions permitted by your AWS organization.
+
+1. Merge the workflow and script to the default branch. Set `AWS_REGION` to the
+   existing deployment region (`us-east-2` for this installation).
+2. Run **Backend — Destroy AWS Staging** with action **plan**. Review the resource
+   addresses for both stacks. Preview does not disable protections or delete data.
+3. To remove staging, start a new run with action **destroy** and confirmation
+   `DESTROY nigson-stage <your twelve-digit AWS account ID>`. Existing Environment
+   approvals apply. This permanently deletes database data, uploaded files and all
+   bucket versions, frontend releases and ECR image artifacts. The destroy run
+   refreshes and validates its own plans before applying them.
+4. On success, remove the `stage` NS delegation from Squarespace. Do not remove
+   the nameservers for the parent `nigson.com` domain.
+
+The script quiesces services, stops one-shot tasks, disables RDS/ALB deletion
+protection, empties state-owned buckets/repositories, destroys the platform and
+removes retained revisions from the tracked task families. It removes final RDS
+snapshots created by this teardown. Bootstrap is last; its backend state is migrated
+to a private local workspace, with a recovery checkpoint saved back to the existing
+state bucket if bootstrap deletion fails. Only after other deletions succeed are
+state bucket versions and the bucket removed. Terraform deployment files and their
+normal deletion protections remain unchanged. Generated state/plans are never
+published as GitHub artifacts.
+
+KMS keys and Secrets Manager secrets follow their configured deletion waiting
+periods, so some AWS entries remain pending deletion after success. Earlier manual
+backups, resources outside these states and pre-existing account resources are not
+deleted. Unexpected state keys in the backend bucket stop teardown. If deletion
+fails, review the failure and remaining state before starting another run; do not
+manually erase state or broaden IAM permissions without identifying the cause.
+
+### Setup fails in configuration before either database phase
+
+The non-root operations process needs writable temporary storage for its RDS CA
+file. ECS bind mounts default to root-owned mode `0755`; without declared image
+volume ownership this can leave `/tmp` unwritable with a read-only root filesystem.
+The operations image now declares `/tmp` as a volume owned by UID/GID `10001`, mode
+`0700`, and uses it explicitly. CA files remain mode `0600`. The root filesystem
+remains read-only and the process remains non-root.
+
+Publish a new scan-qualified backend release containing the updated operations
+image, then start fresh runtime-plan/runtime-apply runs. The local regression
+exercises private temporary storage with the root filesystem read-only and
+networking disabled; database calls are mocked, so it is not live RDS qualification.
+If setup fails earlier, fixed filesystem/configuration categories now identify
+permissions, read-only storage, space exhaustion and malformed configuration
+without printing values or paths.
+
+See [AWS bind mount ownership guidance](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/bind-mounts.html).

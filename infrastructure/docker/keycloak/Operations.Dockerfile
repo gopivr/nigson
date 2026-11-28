@@ -11,7 +11,11 @@ FROM runtime-base
 COPY --from=build /identity/.venv /identity/.venv
 COPY scripts/identity/admin.py scripts/identity/backup.py scripts/identity/database.py scripts/identity/provision.py scripts/identity/realm_policy.py scripts/identity/retire_bootstrap.py scripts/identity/bootstrap_runtime.py /app/scripts/identity/
 COPY contracts/security/workload-scopes.json /app/contracts/security/workload-scopes.json
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# ECS copies declared volume ownership from the image for its bind mount.
+# The setup process needs private writable storage for the verified RDS CA.
+RUN chown 10001:10001 /tmp && chmod 0700 /tmp
+VOLUME ["/tmp"]
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TMPDIR=/tmp
 USER 10001:10001
 WORKDIR /app/scripts/identity
 ENTRYPOINT ["/identity/.venv/bin/python"]

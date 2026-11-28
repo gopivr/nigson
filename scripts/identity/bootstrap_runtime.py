@@ -1,5 +1,6 @@
 """Private one-shot database/realm provisioning. ECS supplies all secret values."""
 import base64
+import errno
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,21 @@ SAFE_FAILURE_CODES = {
 def failure_category(error):
     if isinstance(error, ValueError) and str(error) in SAFE_FAILURE_CODES:
         return str(error)
+    if isinstance(error, json.JSONDecodeError):
+        return 'CONFIGURATION_JSON_INVALID'
+    if isinstance(error, PermissionError):
+        return 'FILESYSTEM_PERMISSION_DENIED'
+    if isinstance(error, FileNotFoundError):
+        return 'TEMPORARY_DIRECTORY_UNAVAILABLE' if error.errno == errno.ENOENT else 'CONFIGURATION_FILE_NOT_FOUND'
+    if isinstance(error, OSError):
+        if error.errno == errno.EROFS:
+            return 'FILESYSTEM_READ_ONLY'
+        if error.errno == errno.ENOSPC:
+            return 'EPHEMERAL_STORAGE_FULL'
+    if isinstance(error, TypeError):
+        return 'CONFIGURATION_TYPE_INVALID'
+    if isinstance(error, KeyError):
+        return 'CONFIGURATION_KEY_MISSING'
     if isinstance(error, psycopg.Error):
         state = error.sqlstate
         categories = {'42501':'DATABASE_INSUFFICIENT_PRIVILEGE', '28P01':'DATABASE_AUTHENTICATION_FAILED',
@@ -46,10 +62,10 @@ class SetupPhaseFailure(Exception):
         self.phase, self.category = phase, category
 
 
-def run_phase(phase, operation, *args):
+def run_phase(phase, operation, *args, **kwargs):
     print('RUNTIME_SETUP_PHASE=' + phase, flush=True)
     try:
-        return operation(*args)
+        return operation(*args, **kwargs)
     except Exception as error:
         raise SetupPhaseFailure(phase, failure_category(error)) from None
 
@@ -109,7 +125,7 @@ def main():
     if required('APP_ENV')!='stage':raise ValueError('FIRST_ACCOUNT_STAGING_ONLY')
     mode=required('SETUP_MODE')
     if mode=='database':
-        with tempfile.TemporaryDirectory() as folder:
+        with run_phase('temporary_storage', tempfile.TemporaryDirectory, dir='/tmp') as folder:
             ca=Path(folder)/'rds.pem';ca.write_text(required('SETUP_DB_CA_PEM'));ca.chmod(0o600)
             owners=json.loads(required('SETUP_OWNERS'))
             credentials={'nigson_'+owner+'_'+kind:required('SETUP_'+owner.upper()+'_'+kind.upper()+'_PASSWORD') for owner in owners for kind in ['migrator','app']}

@@ -33,3 +33,30 @@ class BootstrapDiagnosticsTests(unittest.TestCase):
         with patch('builtins.print') as output:
             self.assertEqual(B.run_phase('identity_database',lambda:42),42)
         output.assert_called_once_with('RUNTIME_SETUP_PHASE=identity_database',flush=True)
+
+
+class BootstrapFilesystemDiagnosticsTests(unittest.TestCase):
+    def test_filesystem_errors_do_not_expose_paths_or_credentials(self):
+        import errno
+        for error,category in [(PermissionError(errno.EACCES,'private-value','private-path'),'FILESYSTEM_PERMISSION_DENIED'),
+            (FileNotFoundError(errno.ENOENT,'private-value'),'TEMPORARY_DIRECTORY_UNAVAILABLE'),
+            (OSError(errno.EROFS,'private-value'),'FILESYSTEM_READ_ONLY'),
+            (OSError(errno.ENOSPC,'private-value'),'EPHEMERAL_STORAGE_FULL')]:
+            with self.subTest(category=category):
+                message=B.safe_failure_message(error)
+                self.assertIn(category,message)
+                self.assertNotIn('private-',message)
+
+    def test_temp_failure_precedes_all_database_operations(self):
+        with patch.dict(B.os.environ,{'APP_ENV':'stage','SETUP_MODE':'database'},clear=True),patch.object(B.tempfile,'TemporaryDirectory',side_effect=PermissionError('private-path')),patch.object(B,'database_roles') as database:
+            with self.assertRaises(B.SetupPhaseFailure) as caught:B.main()
+        self.assertEqual(caught.exception.phase,'temporary_storage')
+        self.assertIn('FILESYSTEM_PERMISSION_DENIED',B.safe_failure_message(caught.exception))
+        database.assert_not_called()
+
+    def test_operations_image_declares_private_owned_temporary_volume(self):
+        root=Path(__file__).resolve().parents[2]
+        source=(root/'infrastructure/docker/keycloak/Operations.Dockerfile').read_text()
+        self.assertIn('chown 10001:10001 /tmp && chmod 0700 /tmp',source)
+        self.assertIn('VOLUME ["/tmp"]',source)
+        self.assertIn('USER 10001:10001',source)
