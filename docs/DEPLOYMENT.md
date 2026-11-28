@@ -362,3 +362,13 @@ This keeps provider normalization from changing a downstream task's input.
 
 Merge the fix, start a new runtime-plan, review it, then run runtime-apply.
 No image rebuild, provider upgrade or manual state edit is required by this fix.
+
+### ECS run-task fails before launch with REQUEST_FAILED
+
+The AWS CLI uses `--disable-execute-command` to disable ECS Exec; it does not
+accept `--no-enable-execute-command`. The deployment wrapper now uses the correct
+flag for setup and identity bootstrap task launches. CLI argument/validation errors
+are reported with fixed diagnostic categories rather than raw arguments.
+
+After merging, start a fresh runtime-plan, review it, then runtime-apply. No image
+rebuild or IAM permission change is required for this correction.

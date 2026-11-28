@@ -52,14 +52,29 @@ class AWS:
         args = ['aws', aws_service, operation]
         for key, value in kwargs.items():
             if isinstance(value, bool):
-                args.append('--' + ('' if value else 'no-') + key.replace('_', '-'))
+                # ECS Exec uses a custom negative flag, unlike ordinary CLI booleans.
+                if key == 'enable_execute_command' and not value:
+                    args.append('--disable-execute-command')
+                else:
+                    args.append('--' + ('' if value else 'no-') + key.replace('_', '-'))
             else:
                 args += ['--' + key.replace('_', '-'), json.dumps(value) if isinstance(value, (dict, list)) else str(value)]
         args += ['--region', os.environ['AWS_REGION'], '--output', 'json', '--no-cli-pager']
         result = subprocess.run(args, capture_output=True, text=True, check=False)
         if result.returncode:
             code = re.search(r'An error occurred \(([A-Za-z0-9]+)\)', result.stderr)
-            raise RuntimeError(f'AWS {aws_service}/{operation} failed: ' + (code.group(1) if code else 'REQUEST_FAILED'))
+            category = code.group(1) if code else 'REQUEST_FAILED'
+            if not code:
+                # Fixed labels only: CLI stderr can include complete arguments.
+                for marker, label in [('Unknown options:', 'CLI_UNKNOWN_OPTION'),
+                                      ('Parameter validation failed:', 'CLI_PARAMETER_VALIDATION_FAILED'),
+                                      ('Invalid JSON:', 'CLI_INVALID_JSON'),
+                                      ('Unable to locate credentials', 'CREDENTIALS_UNAVAILABLE'),
+                                      ('Could not connect to the endpoint URL', 'ENDPOINT_UNREACHABLE')]:
+                    if marker in result.stderr:
+                        category = label
+                        break
+            raise RuntimeError(f'AWS {aws_service}/{operation} failed: ' + category)
         return json.loads(result.stdout) if result.stdout.strip() else {}
 
     def wait(self, waiter, **kwargs):

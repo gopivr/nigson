@@ -353,3 +353,31 @@ class OperationsReleaseTests(unittest.TestCase):
             prefix='backend-release-v2' if run_id in {150,200} else 'backend-release'
             return {'artifacts':[{'id':run_id*10,'name':f'{prefix}-stage-{COMMIT}-1','expired':False}]}
         self.assertEqual(S.select_release(get,'stage','main',require_operations=True)['run_id'],'200')
+
+
+class AWSCommandArgumentTests(unittest.TestCase):
+    def test_ecs_exec_disable_uses_cli_custom_negative_flag(self):
+        from types import SimpleNamespace
+        result=SimpleNamespace(returncode=0,stdout='{}',stderr='')
+        with patch.dict(os.environ,{'AWS_REGION':REGION}),patch.object(D.subprocess,'run',return_value=result) as run:
+            D.AWS().call('ecs','run-task',enable_execute_command=False,enable_ecs_managed_tags=False)
+        args=run.call_args.args[0]
+        self.assertIn('--disable-execute-command',args)
+        self.assertNotIn('--no-enable-execute-command',args)
+        self.assertIn('--no-enable-ecs-managed-tags',args)
+
+    def test_exec_enable_flag_remains_valid(self):
+        from types import SimpleNamespace
+        with patch.dict(os.environ,{'AWS_REGION':REGION}),patch.object(D.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='{}',stderr='')) as run:
+            D.AWS().call('ecs','run-task',enable_execute_command=True)
+        self.assertIn('--enable-execute-command',run.call_args.args[0])
+
+    def test_cli_errors_report_category_without_argument_payloads(self):
+        from types import SimpleNamespace
+        for stderr,label in [('Unknown options: private-value','CLI_UNKNOWN_OPTION'),
+                             ('Parameter validation failed: private-value','CLI_PARAMETER_VALIDATION_FAILED'),
+                             ('An error occurred (AccessDeniedException): private-value','AccessDeniedException')]:
+            with self.subTest(label=label),patch.dict(os.environ,{'AWS_REGION':REGION}),patch.object(D.subprocess,'run',return_value=SimpleNamespace(returncode=252,stdout='',stderr=stderr)):
+                with self.assertRaises(RuntimeError) as caught:D.AWS().call('ecs','run-task',enable_execute_command=False)
+                self.assertIn(label,str(caught.exception))
+                self.assertNotIn('private-value',str(caught.exception))
