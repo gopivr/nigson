@@ -335,3 +335,9 @@ If these checks cannot be verified, deletion stays blocked. The diagnostic inclu
 `deposed revision` and `retention enabled before` flags; share those flags when
 investigating rather than uploading state. Start a new runtime-plan on the updated
 branch and review it before runtime-apply. No image rebuild is required.
+
+A new survivor revision may have an unknown ARN until apply. Cleanup also accepts
+an explicit pending task registration with retention enabled, the same family,
+and matching staging account/region from the planned configuration. It does not
+require that AWS has assigned the new ARN during plan. If cleanup is rejected,
+the error reports safe survivor/registration flags instead of task payloads.

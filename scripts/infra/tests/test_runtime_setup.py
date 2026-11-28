@@ -432,3 +432,30 @@ class DeposedTaskRevisionTests(unittest.TestCase):
         with self.assertRaises(R.RuntimePlanRejected) as caught:R.guard_plan(plan)
         self.assertIn('deposed revision: true',str(caught.exception))
         self.assertIn('retention enabled before: true',str(caught.exception))
+
+
+class PendingDeposedSurvivorTests(DeposedTaskRevisionTests):
+    def pending(self):
+        plan=self.plan()
+        values=plan['planned_values']['root_module']['child_modules'][0]['resources'][0]['values']
+        values.pop('arn')
+        address=plan['resource_changes'][0]['address']
+        plan['resource_changes'].append({'address':address,'type':'aws_ecs_task_definition',
+            'change':{'actions':['create'], 'before':None, 'after':dict(values), 'after_unknown':{'arn':True}}})
+        plan['planned_values']['outputs']={'deployment_configuration':{'value':{'variables':{
+            'environment':'stage','expected_account_id':'123456789012','region':'us-east-2'}}}}
+        return plan
+
+    def test_unknown_arn_of_explicit_new_registration_is_allowed(self):
+        R.guard_plan(self.pending())
+
+    def test_unknown_arn_without_registration_provenance_is_blocked(self):
+        for mutation in ['no-create','unknown-not-confirmed','wrong-account','wrong-region','wrong-family','no-retention']:
+            plan=self.pending();registration=plan['resource_changes'][1]
+            if mutation=='no-create':plan['resource_changes'].pop()
+            elif mutation=='unknown-not-confirmed':registration['change']['after_unknown']={}
+            elif mutation=='wrong-account':plan['planned_values']['outputs']['deployment_configuration']['value']['variables']['expected_account_id']='999999999999'
+            elif mutation=='wrong-region':plan['planned_values']['outputs']['deployment_configuration']['value']['variables']['region']='eu-west-1'
+            elif mutation=='wrong-family':registration['change']['after']['family']='nigson-stage-commerce'
+            elif mutation=='no-retention':registration['change']['after']['skip_destroy']=False
+            with self.subTest(mutation=mutation),self.assertRaises(R.RuntimePlanRejected):R.guard_plan(plan)

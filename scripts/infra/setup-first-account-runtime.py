@@ -227,10 +227,34 @@ def retained_deposed_revision(plan, resource):
     pattern = r'arn:aws:ecs:([a-z]{2}-[a-z]+-[0-9]+):([0-9]{12}):task-definition/(nigson-stage-[A-Za-z0-9_-]+):([0-9]+)'
     previous = re.fullmatch(pattern, old) if isinstance(old,str) else None
     current = re.fullmatch(pattern, new) if isinstance(new,str) else None
-    return (survivor.get('type') == 'aws_ecs_task_definition'
-            and values.get('skip_destroy') is True and previous is not None and current is not None
-            and previous.groups()[:3] == current.groups()[:3] and old != new
-            and before.get('family') == values.get('family') == current.group(3))
+    if (survivor.get('type') != 'aws_ecs_task_definition' or values.get('skip_destroy') is not True
+            or previous is None or before.get('family') != values.get('family')
+            or values.get('family') != previous.group(3)):
+        return False
+    if current is not None:
+        return previous.groups()[:3] == current.groups()[:3] and old != new
+    # A replacement survivor has no ARN yet: Terraform omits computed unknowns
+    # from planned_values. Require an explicit, separately guarded registration.
+    if new is not None:
+        return False
+    registrations = [item for item in plan.get('resource_changes', [])
+                     if item.get('address') == resource['address'] and not item.get('deposed')]
+    if len(registrations) != 1:
+        return False
+    registration = registrations[0]
+    detail = registration.get('change', {})
+    desired = detail.get('after') or {}
+    if (registration.get('type') != 'aws_ecs_task_definition'
+            or detail.get('actions') not in [['create'], ['create','delete']]
+            or detail.get('importing') or registration.get('previous_address')
+            or desired.get('skip_destroy') is not True or desired.get('family') != before.get('family')
+            or (detail.get('after_unknown') or {}).get('arn') is not True):
+        return False
+    variables = (plan.get('planned_values', {}).get('outputs', {})
+                 .get('deployment_configuration', {}).get('value') or {}).get('variables') or {}
+    return (variables.get('environment') == 'stage'
+            and variables.get('expected_account_id') == previous.group(2)
+            and variables.get('region') == previous.group(1))
 
 
 # Report all blockers before any apply; runtime never changes RDS configuration.
@@ -256,9 +280,27 @@ def guard_plan(plan):
             continue
         elif 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
             reason = 'Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address
+            if resource.get('deposed') and resource.get('type') == 'aws_ecs_task_definition':
+                reason += '. Retained cleanup requires a same-family survivor with a different ARN or a verified pending registration'
         elif resource.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:
             reason = 'Runtime setup refuses foundational resource changes: ' + address
         if reason:
+            if resource.get('deposed') and resource.get('type') == 'aws_ecs_task_definition':
+                survivors = []
+                def inspect(module):
+                    survivors.extend(item for item in module.get('resources', []) if item.get('address') == address)
+                    for child in module.get('child_modules', []):
+                        inspect(child)
+                inspect(plan.get('planned_values', {}).get('root_module', {}))
+                values = (survivors[0].get('values') or {}) if len(survivors) == 1 else {}
+                previous = resource['change'].get('before') or {}
+                registrations = [item for item in plan.get('resource_changes', []) if item.get('address') == address and not item.get('deposed')]
+                reason += ('; survivor present: ' + str(len(survivors) == 1).lower()
+                           + '; survivor ARN known: ' + str(bool(values.get('arn'))).lower()
+                           + '; survivor retention: ' + str(values.get('skip_destroy') is True).lower()
+                           + '; survivor same family: ' + str(bool(values) and values.get('family') == previous.get('family')).lower()
+                           + '; survivor same ARN: ' + str(bool(values.get('arn')) and values.get('arn') == previous.get('arn')).lower()
+                           + '; current registration present: ' + str(len(registrations) == 1).lower())
             violations.append((reason,safe_plan_change(resource)))
     if violations:
         raise RuntimePlanRejected(violations)
