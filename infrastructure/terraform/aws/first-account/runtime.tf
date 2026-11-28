@@ -65,6 +65,8 @@ resource "aws_iam_role_policy" "setup_execution" {
   ] })
 }
 resource "aws_ecs_task_definition" "setup" {
+  lifecycle { create_before_destroy = true }
+  skip_destroy             = true
   for_each                 = local.setup_modes
   family                   = "${local.prefix}-${each.key}-setup"
   requires_compatibilities = ["FARGATE"]

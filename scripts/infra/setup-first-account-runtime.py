@@ -175,6 +175,23 @@ class RuntimePlanRejected(ValueError):
         super().__init__('Runtime plan blocked ('+str(len(violations))+' resource changes):\n'+'\n'.join(lines))
 
 
+def task_revision_change(resource):
+    """Only known runtime templates may register a replacement revision."""
+    if resource.get('type') != 'aws_ecs_task_definition':
+        return False
+    address = resource.get('address', '')
+    if not re.fullmatch(
+        r'(?:aws_ecs_task_definition\.setup\["(?:database|realm)"\]|'
+        r'module\.identity\.aws_ecs_task_definition\.(?:identity|bootstrap)\[0\]|'
+        r'module\.(?:compute\.aws_ecs_task_definition\.service|migrations\[0\]\.aws_ecs_task_definition\.migration)\["(?:commerce|experience|integration|ai)"\])', address):
+        return False
+    change = resource['change']
+    return (change.get('actions') == ['create', 'delete']
+            and bool(change.get('before'))
+            and (change.get('after') or {}).get('skip_destroy') is True
+            and not change.get('importing') and not resource.get('previous_address'))
+
+
 # Report all blockers before any apply; runtime never changes RDS configuration.
 def guard_plan(plan):
     violations = []
@@ -194,6 +211,8 @@ def guard_plan(plan):
             reason = ('Runtime setup requires foundation network reconciliation: ' + address +
                 '. Run Backend — AWS Infrastructure with action apply from the updated default branch, reviewing any rule replacement there. '
                 'Only missing, plan-verified owner-to-database TCP 5432 rules may be created by runtime setup')
+        elif task_revision_change(resource):
+            continue
         elif 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
             reason = 'Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address
         elif resource.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:

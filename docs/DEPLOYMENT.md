@@ -301,3 +301,14 @@ Start a new workflow run from the updated branch; rerunning an older run uses it
 original code. Share the resulting diagnostic line when investigating a failure.
 This reporting change does not repair an underlying infrastructure error or change
 runtime permissions.
+
+### Runtime plan blocks ECS task definition replacements
+
+Task definition changes register immutable ECS revisions. Known setup, migration,
+identity and application templates use `create_before_destroy` and `skip_destroy`
+to retain revisions. Runtime setup accepts only creation-first replacements of
+these exact templates with retention enabled. Delete-only changes, deletion-first
+replacements, imports, moves and unrelated resource replacements remain blocked.
+
+After merging, start a new **runtime-plan** from the updated branch, review it,
+then run **runtime-apply**. No image rebuild is needed for this guard/lifecycle fix.

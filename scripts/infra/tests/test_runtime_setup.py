@@ -368,3 +368,32 @@ class DatabasePlanDiagnosticsTests(unittest.TestCase):
             self.assertEqual(saved['blocked_plan']['phase'],'runtime-activation-preview')
             self.assertEqual(saved['blocked_plan']['changes'][0]['parameter_changes'][0]['apply_method_after'],'immediate')
             self.assertFalse(any(event.startswith('apply:') or event=='run-task' for event in events))
+
+
+class TaskRevisionGuardTests(unittest.TestCase):
+    def change(self, address='aws_ecs_task_definition.setup["database"]', actions=None, skip=True):
+        return {'address':address,'type':'aws_ecs_task_definition', 'change':{
+            'actions':actions or ['create','delete'], 'before':{'family':'existing'},
+            'after':{'family':'existing','skip_destroy':skip}}}
+
+    def test_known_templates_can_register_revisions(self):
+        addresses=['aws_ecs_task_definition.setup["database"]','aws_ecs_task_definition.setup["realm"]',
+            'module.identity.aws_ecs_task_definition.identity[0]', 'module.identity.aws_ecs_task_definition.bootstrap[0]',
+            'module.compute.aws_ecs_task_definition.service["commerce"]',
+            'module.migrations[0].aws_ecs_task_definition.migration["integration"]']
+        for address in addresses:
+            with self.subTest(address=address):R.guard_plan({'resource_changes':[self.change(address)]})
+
+    def test_destructive_or_unrecognized_changes_are_blocked(self):
+        changes=[self.change(actions=['delete']), self.change(actions=['delete','create']),
+            self.change(skip=False),self.change('module.identity.aws_ecs_task_definition.unrelated[0]')]
+        for change in changes:
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                R.guard_plan({'resource_changes':[change]})
+
+    def test_imports_and_moves_are_blocked(self):
+        for field in ['importing','previous_address']:
+            change=self.change()
+            if field=='importing':change['change'][field]={'id':'foreign'}
+            else:change[field]='foreign'
+            with self.subTest(field=field),self.assertRaises(ValueError):R.guard_plan({'resource_changes':[change]})

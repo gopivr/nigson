@@ -278,6 +278,7 @@ resource "aws_iam_role" "task" {
   tags               = local.tags
 }
 resource "aws_ecs_task_definition" "identity" {
+  lifecycle { create_before_destroy = true }
   # Keep running and rollback revisions available after template updates.
   skip_destroy             = true
   count                    = var.provision_tasks ? 1 : 0
@@ -473,6 +474,8 @@ resource "aws_iam_role_policy" "bootstrap_execution" {
   ]) })
 }
 resource "aws_ecs_task_definition" "bootstrap" {
+  lifecycle { create_before_destroy = true }
+  skip_destroy             = true
   count                    = var.provision_tasks ? 1 : 0
   family                   = "${local.name}-bootstrap"
   network_mode             = "awsvpc"

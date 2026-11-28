@@ -279,6 +279,7 @@ resource "aws_service_discovery_service" "service" {
 }
 
 resource "aws_ecs_task_definition" "service" {
+  lifecycle { create_before_destroy = true }
   # Keep running and rollback revisions available after template updates.
   skip_destroy             = true
   for_each                 = var.provision_tasks ? var.services : {}
