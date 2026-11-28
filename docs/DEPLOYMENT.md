@@ -321,3 +321,17 @@ have completed part of the apply. A `create/delete` summary describes the plan;
 it does not identify the failed resource. Use the subsequent diagnostic category
 and source location to investigate before approving another apply. Never upload
 raw state, saved plans or local recovery state as diagnostic artifacts.
+
+### Runtime plan blocks a delete-only task revision after a failed apply
+
+A failed creation-first replacement can leave an old, deposed revision in state.
+Runtime setup permits cleanup only for an exact known runtime template when the
+old state already has `skip_destroy = true`, the plan marks it as deposed, and a
+different retained revision of the same family/account/region remains in planned
+values. The AWS provider then removes the old state entry without deregistering
+the ECS revision. No deregistration permission or manual state edit is needed.
+
+If these checks cannot be verified, deletion stays blocked. The diagnostic includes
+`deposed revision` and `retention enabled before` flags; share those flags when
+investigating rather than uploading state. Start a new runtime-plan on the updated
+branch and review it before runtime-apply. No image rebuild is required.

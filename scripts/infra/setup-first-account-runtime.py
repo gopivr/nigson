@@ -135,6 +135,9 @@ def safe_plan_change(resource):
     keys = set(before) | set(after)
     result = {'address':resource['address'], 'type':resource.get('type'), 'actions':change.get('actions',[]),
               'changed_fields':sorted(key for key in keys if before.get(key) != after.get(key))}
+    if resource.get('type') == 'aws_ecs_task_definition':
+        result['deposed_revision'] = bool(resource.get('deposed'))
+        result['retention_enabled_before'] = before.get('skip_destroy') is True
     if resource.get('type') == 'aws_db_parameter_group':
         allowed = {'rds.force_ssl':{'0','1'}, 'log_statement':{'none','ddl','mod','all'},
                    'log_min_error_statement':{'debug5','debug4','debug3','debug2','debug1','info','notice','warning','error','log','fatal','panic'}}
@@ -166,6 +169,9 @@ class RuntimePlanRejected(ValueError):
         lines = []
         for reason, details in violations[:50]:
             line = reason + ' (actions: ' + '/'.join(details['actions']) + '; changed fields: ' + ', '.join(details['changed_fields']) + ')'
+            if 'deposed_revision' in details:
+                line += '; deposed revision: ' + str(details['deposed_revision']).lower()
+                line += '; retention enabled before: ' + str(details['retention_enabled_before']).lower()
             for parameter in details.get('parameter_changes',[]):
                 line += '\n  parameter ' + parameter['name'] + ': ' + parameter['before'] + ' -> ' + parameter['after']
                 line += '; apply method: ' + parameter['apply_method_before'] + ' -> ' + parameter['apply_method_after']
@@ -192,6 +198,41 @@ def task_revision_change(resource):
             and not change.get('importing') and not resource.get('previous_address'))
 
 
+def retained_deposed_revision(plan, resource):
+    """Permit state cleanup only; skip_destroy prevents ECS deregistration."""
+    change = resource.get('change', {})
+    before = change.get('before') or {}
+    deposed = resource.get('deposed')
+    if (not isinstance(deposed, str) or not re.fullmatch(r'[0-9a-f]{8}', deposed)
+            or change.get('actions') != ['delete'] or change.get('after') is not None
+            or before.get('skip_destroy') is not True or change.get('importing')
+            or resource.get('previous_address')):
+        return False
+    # Reuse the exact template allowlist without permitting general deletions.
+    probe = dict(resource, change=dict(change, actions=['create','delete'], after={'skip_destroy':True}))
+    if not task_revision_change(probe):
+        return False
+    candidates = []
+    def collect(module):
+        candidates.extend(item for item in module.get('resources', [])
+                          if item.get('address') == resource['address'])
+        for child in module.get('child_modules', []):
+            collect(child)
+    collect(plan.get('planned_values', {}).get('root_module', {}))
+    if len(candidates) != 1:
+        return False
+    survivor = candidates[0]
+    values = survivor.get('values') or {}
+    old, new = before.get('arn'), values.get('arn')
+    pattern = r'arn:aws:ecs:([a-z]{2}-[a-z]+-[0-9]+):([0-9]{12}):task-definition/(nigson-stage-[A-Za-z0-9_-]+):([0-9]+)'
+    previous = re.fullmatch(pattern, old) if isinstance(old,str) else None
+    current = re.fullmatch(pattern, new) if isinstance(new,str) else None
+    return (survivor.get('type') == 'aws_ecs_task_definition'
+            and values.get('skip_destroy') is True and previous is not None and current is not None
+            and previous.groups()[:3] == current.groups()[:3] and old != new
+            and before.get('family') == values.get('family') == current.group(3))
+
+
 # Report all blockers before any apply; runtime never changes RDS configuration.
 def guard_plan(plan):
     violations = []
@@ -211,7 +252,7 @@ def guard_plan(plan):
             reason = ('Runtime setup requires foundation network reconciliation: ' + address +
                 '. Run Backend — AWS Infrastructure with action apply from the updated default branch, reviewing any rule replacement there. '
                 'Only missing, plan-verified owner-to-database TCP 5432 rules may be created by runtime setup')
-        elif task_revision_change(resource):
+        elif task_revision_change(resource) or retained_deposed_revision(plan, resource):
             continue
         elif 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
             reason = 'Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address

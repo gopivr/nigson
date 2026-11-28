@@ -397,3 +397,38 @@ class TaskRevisionGuardTests(unittest.TestCase):
             if field=='importing':change['change'][field]={'id':'foreign'}
             else:change[field]='foreign'
             with self.subTest(field=field),self.assertRaises(ValueError):R.guard_plan({'resource_changes':[change]})
+
+
+class DeposedTaskRevisionTests(unittest.TestCase):
+    def plan(self):
+        address='module.identity.aws_ecs_task_definition.identity[0]'
+        before={'family':'nigson-stage-identity','skip_destroy':True,
+                'arn':'arn:aws:ecs:us-east-2:123456789012:task-definition/nigson-stage-identity:1'}
+        survivor=dict(before,arn=before['arn'][:-1]+'2')
+        return {'resource_changes':[{'address':address,'type':'aws_ecs_task_definition','deposed':'1234abcd',
+            'change':{'actions':['delete'],'before':before,'after':None}}],
+            'planned_values':{'root_module':{'child_modules':[{'resources':[{
+                'address':address,'type':'aws_ecs_task_definition','values':survivor}]}]}}}
+
+    def test_retained_deposed_revision_with_surviving_template_is_allowed(self):
+        R.guard_plan(self.plan())
+
+    def test_current_deletion_and_nonretained_cleanup_are_blocked(self):
+        for mutation in ['not-deposed','not-retained','no-survivor','same-revision','foreign-family','foreign-account','survivor-not-retained','unknown-survivor']:
+            plan=self.plan();change=plan['resource_changes'][0]
+            survivor=plan['planned_values']['root_module']['child_modules'][0]['resources'][0]['values']
+            if mutation=='not-deposed':del change['deposed']
+            elif mutation=='not-retained':change['change']['before']['skip_destroy']=False
+            elif mutation=='no-survivor':plan['planned_values']={}
+            elif mutation=='same-revision':survivor['arn']=change['change']['before']['arn']
+            elif mutation=='foreign-family':survivor['arn']=survivor['arn'].replace('stage-identity','stage-commerce')
+            elif mutation=='foreign-account':survivor['arn']=survivor['arn'].replace('123456789012','999999999999')
+            elif mutation=='survivor-not-retained':survivor['skip_destroy']=False
+            elif mutation=='unknown-survivor':survivor['arn']=None
+            with self.subTest(mutation=mutation),self.assertRaises(R.RuntimePlanRejected):R.guard_plan(plan)
+
+    def test_blocked_diagnostic_identifies_deposed_and_retention_flags(self):
+        plan=self.plan();plan['planned_values']={}
+        with self.assertRaises(R.RuntimePlanRejected) as caught:R.guard_plan(plan)
+        self.assertIn('deposed revision: true',str(caught.exception))
+        self.assertIn('retention enabled before: true',str(caught.exception))
