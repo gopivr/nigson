@@ -294,7 +294,10 @@ review those through the foundation plan/apply workflow.
 
 Runtime setup captures Terraform output to keep plans and state private. Captured
 failures now report the operation, exit code, recognized error categories and
-Terraform source locations. Raw provider messages, code snippets and values remain
+Terraform source locations. Runtime apply uses Terraform’s JSON diagnostic stream,
+including source locations for provider errors. Recognized categories include ECS
+client errors, provider consistency failures, timeouts and state persistence errors.
+Raw provider messages, code snippets and values remain
 withheld. An unrecognized error reports that no safe diagnostic was found.
 
 Start a new workflow run from the updated branch; rerunning an older run uses its
@@ -312,3 +315,9 @@ replacements, imports, moves and unrelated resource replacements remain blocked.
 
 After merging, start a new **runtime-plan** from the updated branch, review it,
 then run **runtime-apply**. No image rebuild is needed for this guard/lifecycle fix.
+
+After a failed apply, start with a fresh **runtime-plan**: Terraform may already
+have completed part of the apply. A `create/delete` summary describes the plan;
+it does not identify the failed resource. Use the subsequent diagnostic category
+and source location to investigate before approving another apply. Never upload
+raw state, saved plans or local recovery state as diagnostic artifacts.

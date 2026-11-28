@@ -254,6 +254,31 @@ class CapturedTerraformFailureTests(unittest.TestCase):
         self.assertNotIn("private-", message)
         self.assertNotIn("preceding", message)
 
+    def test_structured_provider_error_and_source_without_secret_detail(self):
+        event = {"type":"diagnostic", "diagnostic":{
+            "severity":"error", "summary":"Provider produced inconsistent final plan",
+            "detail":"private-token container_definitions private-password",
+            "range":{"filename":"../modules/migrations/main.tf", "start":{"line":56}}}}
+        message = self.failure(stdout=json.dumps(event), operation="apply")
+        self.assertIn("Provider produced inconsistent final plan", message)
+        self.assertIn("../modules/migrations/main.tf:56", message)
+        self.assertNotIn("private-", message)
+        self.assertNotIn("container_definitions", message)
+
+    def test_structured_aws_operation_and_code_only(self):
+        event = {"type":"diagnostic", "diagnostic":{
+            "severity":"error", "summary":"creating ECS Task Definition private-family",
+            "detail":"operation error ECS: RegisterTaskDefinition, api error ClientException: private-payload"}}
+        message = self.failure(stdout=json.dumps(event), operation="apply")
+        self.assertIn("RegisterTaskDefinition", message)
+        self.assertIn("ClientException", message)
+        self.assertNotIn("private-", message)
+
+    def test_state_failure_is_recognized_without_printing_recovery_state(self):
+        message = self.failure(stderr='Error: Failed to save state\n{"secret":"private-value"}', operation="apply")
+        self.assertIn("Failed to save state", message)
+        self.assertNotIn("private-value", message)
+
     def test_success_preserves_captured_json(self):
         result = SimpleNamespace(returncode=0, stdout='{"value":1}', stderr="")
         with patch.object(pipeline.subprocess, "run", return_value=result):

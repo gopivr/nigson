@@ -29,18 +29,53 @@ TERRAFORM_ERROR_LABELS = (
     "InvalidParameterException", "InvalidParameter", "ValidationException",
     "InvalidParameterValue", "ResourceNotFoundException", "ThrottlingException",
     "DependencyViolation", "InvalidPermission.Duplicate", "InvalidPermission.NotFound",
+    "ClientException", "ServerException", "InvalidClientTokenId", "ExpiredToken",
+    "UnrecognizedClientException", "UnauthorizedOperation", "RequestExpired",
+    "Provider produced inconsistent final plan", "Provider produced inconsistent result after apply",
+    "Provider returned invalid result object after apply", "Plugin did not respond",
+    "Plugin error", "Request cancelled", "Failed to save state", "Error saving state",
+    "Failed to persist state to backend", "Failed to upload state", "Failed to unlock state",
+    "Error releasing the state lock", "Cannot apply incomplete plan",
+    "Inconsistent final plan", "Instance cannot be destroyed", "Resource instance managed by newer provider version",
+    "timeout while waiting for state", "context deadline exceeded", "connection reset by peer",
+    "no such host", "TLS handshake timeout", "i/o timeout",
+    "RegisterTaskDefinition", "DeregisterTaskDefinition", "CreateService", "PutRolePolicy",
+    "AttachRolePolicy", "PassRole", "CreateTags", "TagResource", "PutObject", "GetObject",
+
 )
 
 
 def terraform_failure(args, result):
     operation = next((arg for arg in args[1:] if arg in {
         "init", "plan", "apply", "show", "output", "validate", "import"}), "command")
-    output = re.sub(r"\x1b\[[0-9;]*m", "", (result.stderr or "") + "\n" + (result.stdout or ""))
+    # Apply's JSON event stream provides diagnostic locations even when the
+    # terminal renderer would wrap or omit them. Never emit @message/detail.
+    diagnostics = []
+    for stream in (result.stderr or "", result.stdout or ""):
+        for line in stream.splitlines():
+            try:
+                event = json.loads(line)
+            except (ValueError, TypeError):
+                continue
+            if isinstance(event, dict) and event.get("type") == "diagnostic":
+                diagnostic = event.get("diagnostic")
+                if isinstance(diagnostic, dict) and diagnostic.get("severity") == "error":
+                    diagnostics.append(diagnostic)
+    structured = []
+    for diagnostic in diagnostics:
+        location = diagnostic.get("range") or {}
+        filename = location.get("filename", "")
+        line = (location.get("start") or {}).get("line")
+        if (isinstance(filename, str) and re.fullmatch(r"(?:\.\./)*[A-Za-z0-9_/-]+\.tf", filename)
+                and type(line) is int and 0 < line < 1000000):
+            structured.append(f"{filename}:{line}")
+    searchable = "\n".join(str(d.get(key, "")) for d in diagnostics for key in ("summary", "detail"))
+    output = re.sub(r"\x1b\[[0-9;]*m", "", (result.stderr or "") + "\n" + (result.stdout or "") + "\n" + searchable)
     labels = [label for label in TERRAFORM_ERROR_LABELS
               if re.search(r"(?<![A-Za-z0-9_])" + re.escape(label) + r"(?![A-Za-z0-9_])", output)]
     # Restrict paths to repository Terraform sources; omit code and values below them.
     locations = re.findall(r"\bon ((?:\.\./)*[A-Za-z0-9_/-]+\.tf) line ([0-9]+)", output)
-    details = list(dict.fromkeys(labels + [f"{path}:{line}" for path, line in locations]))[:20]
+    details = list(dict.fromkeys(labels + structured + [f"{path}:{line}" for path, line in locations]))[:20]
     summary = "; ".join(details) if details else "No recognized safe diagnostic; raw output withheld"
     return f"Terraform {operation} failed (exit {result.returncode}): {summary}"
 

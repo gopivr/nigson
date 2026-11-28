@@ -272,7 +272,7 @@ class RuntimeSetup:
             if change['change']['actions'] != ['no-op']:
                 print('/'.join(change['change']['actions']) + ': ' + change['address'])
         if apply:
-            self.pipeline.tf(self.platform, 'apply', '-input=false', '-lock-timeout=5m', str(plan), capture=True)
+            self.pipeline.tf(self.platform, 'apply', '-json', '-input=false', '-lock-timeout=5m', str(plan), capture=True)
         return document
 
     def check_secret_versions(self, infrastructure):
