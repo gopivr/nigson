@@ -386,3 +386,40 @@ tasks and open the database setup task from the receipt. Inspect **Stopped reaso
 and the `runtime-setup` container **Reason**. Share those messages with sensitive
 values removed. Container logs may be absent if the container never started.
 Correct the reported startup cause before running setup again.
+
+### Private image pull times out before database setup starts
+
+ECR authorization/registry calls use private interface endpoints, but image layers
+are downloaded from S3. Foundation provisions the S3 gateway endpoint and HTTPS
+egress to its regional prefix list for application, identity and migration/setup
+security groups. HTTPS access to the VPC CIDR alone does not cover S3 layer traffic.
+The rules do not enable general internet egress or require public task addresses.
+
+After merging this change:
+
+1. Run **Backend — AWS Infrastructure → plan**, review the `image_layers` security
+   group rules, then run **apply**. Runtime setup deliberately refuses foundation
+   network changes.
+2. Start a new **runtime-plan**, review it, then **runtime-apply**. No image rebuild
+   is required. The previously failed container never started; retain its receipt.
+3. If the image pull still times out, inspect the complete stopped reason for the
+   destination (ECR registry or S3 layer), VPC endpoint status/private DNS and the
+   application subnet route table's S3 gateway route before making further changes.
+
+See [AWS ECR endpoint requirements](https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html).
+
+### Foundation apply is blocked by task revisions during image-pull recovery
+
+After a partial runtime installation, a full foundation plan can include task
+revisions even though runtime settings are preserved from state. If missing
+`image_layers` rules coexist with runtime changes, foundation generates a separate
+targeted recovery plan. It permits only creation of HTTPS egress rules bound to
+existing workload security groups and the existing S3 gateway prefix list. Any
+other mutation in that recovery plan is rejected; the original full plan is never
+applied. Destructive foundation changes prevent entering this recovery path.
+
+Run infrastructure **plan**, review the recovery plan, then infrastructure
+**apply** from the updated branch. Resume runtime-plan/runtime-apply afterward.
+Recovery does not claim full foundation reconciliation; review a full foundation
+plan again after runtime installation is complete. Targeting is restricted to
+this partial-installation recovery, not used for ordinary foundation applies.
