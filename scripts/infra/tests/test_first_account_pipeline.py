@@ -279,6 +279,28 @@ class CapturedTerraformFailureTests(unittest.TestCase):
         self.assertIn("Failed to save state", message)
         self.assertNotIn("private-value", message)
 
+    def test_consistency_error_reports_resource_and_attribute_without_payload(self):
+        address = 'module.migrations[0].aws_ecs_task_definition.migration["integration"]'
+        event = {"type":"diagnostic", "diagnostic":{
+            "severity":"error", "summary":"Provider produced inconsistent final plan",
+            "detail":('When expanding the plan for ' + address + ' to include new values learned so far during apply, '
+                      'provider "registry.terraform.io/hashicorp/aws" produced an invalid new value for '
+                      '.container_definitions: was cty.StringVal("private-token"), '
+                      'but now cty.StringVal("private-password").')}}
+        message = self.failure(stdout=json.dumps(event), operation="apply")
+        self.assertIn('resource: ' + address, message)
+        self.assertIn('attribute: container_definitions', message)
+        self.assertNotIn('private-', message)
+        self.assertNotIn('cty.StringVal', message)
+
+    def test_consistency_error_cannot_emit_unrecognized_resource_or_attribute(self):
+        message = self.failure(stderr=(
+            'Error: Provider produced inconsistent final plan\nWhen expanding the plan for '
+            'module.private-token.aws_secret.private-password to include new values '
+            'produced an invalid new value for .private-token: private-value'), operation='apply')
+        self.assertIn('Provider produced inconsistent final plan', message)
+        self.assertNotIn('private-', message)
+
     def test_success_preserves_captured_json(self):
         result = SimpleNamespace(returncode=0, stdout='{"value":1}', stderr="")
         with patch.object(pipeline.subprocess, "run", return_value=result):

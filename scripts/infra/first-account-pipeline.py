@@ -71,6 +71,27 @@ def terraform_failure(args, result):
             structured.append(f"{filename}:{line}")
     searchable = "\n".join(str(d.get(key, "")) for d in diagnostics for key in ("summary", "detail"))
     output = re.sub(r"\x1b\[[0-9;]*m", "", (result.stderr or "") + "\n" + (result.stdout or "") + "\n" + searchable)
+    # Terraform's provider consistency diagnostic often has no source range.
+    # Extract only allowlisted ECS addresses and schema field names, never the
+    # old/new JSON values that follow the attribute path.
+    task_address = (
+        r'(?:aws_ecs_task_definition\.setup\["(?:database|realm)"\]|'
+        r'module\.identity\.aws_ecs_task_definition\.(?:identity|bootstrap)\[0\]|'
+        r'module\.(?:compute\.aws_ecs_task_definition\.service|migrations\[0\]\.aws_ecs_task_definition\.migration)\["(?:commerce|experience|integration|ai)"\])')
+    if "Provider produced inconsistent" in output or "Provider returned invalid result" in output:
+        # Parse JSON diagnostic.detail directly: JSON-encoded stdout escapes quotes.
+        diagnostic_text = searchable if diagnostics else output
+        structured.extend("resource: " + match for match in re.findall(task_address, diagnostic_text))
+        fields = {"container_definitions", "volume", "tags", "tags_all", "arn", "revision",
+                  "enable_fault_injection", "runtime_platform", "execution_role_arn", "task_role_arn",
+                  "family", "cpu", "memory", "network_mode", "skip_destroy", "region"}
+        for field in sorted(fields):
+            if re.search(r"(?:invalid new value for|attribute)\s+\." + re.escape(field) + r"(?=[:.\[\s])", diagnostic_text):
+                structured.append("attribute: " + field)
+        for phrase in ("inconsistent values for sensitive attribute", "was null, but now",
+                       "was known, but now unknown", "does not correlate with any element in actual"):
+            if phrase in diagnostic_text:
+                structured.append(phrase)
     labels = [label for label in TERRAFORM_ERROR_LABELS
               if re.search(r"(?<![A-Za-z0-9_])" + re.escape(label) + r"(?![A-Za-z0-9_])", output)]
     # Restrict paths to repository Terraform sources; omit code and values below them.

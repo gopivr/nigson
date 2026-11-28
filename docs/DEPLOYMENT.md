@@ -341,3 +341,12 @@ an explicit pending task registration with retention enabled, the same family,
 and matching staging account/region from the planned configuration. It does not
 require that AWS has assigned the new ARN during plan. If cleanup is rejected,
 the error reports safe survivor/registration flags instead of task payloads.
+
+### Provider produced inconsistent final plan
+
+The plan summary immediately above this error does not identify the failed
+resource. Runtime apply diagnostics report allowlisted ECS resource addresses and
+the inconsistent top-level attribute (for example, `container_definitions` or
+`volume`), while withholding old/new values. Use those details to investigate
+before changing the provider version or task configuration. After a partial apply,
+start with a fresh runtime-plan; do not reuse the previous saved plan.
