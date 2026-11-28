@@ -50,7 +50,7 @@ variables {
 run "bootstrap_closed" {
   command = apply
   assert {
-    condition = one([for parameter in aws_db_parameter_group.identity.parameter : parameter if parameter.name == "rds.force_ssl"]).value == "1" && one([for parameter in aws_db_parameter_group.identity.parameter : parameter if parameter.name == "rds.force_ssl"]).apply_method == "pending-reboot"
+    condition     = one([for parameter in aws_db_parameter_group.identity.parameter : parameter if parameter.name == "rds.force_ssl"]).value == "1" && one([for parameter in aws_db_parameter_group.identity.parameter : parameter if parameter.name == "rds.force_ssl"]).apply_method == "pending-reboot"
     error_message = "Identity must retain forced TLS and the existing pending-reboot method instead of generating perpetual parameter-group updates."
   }
   assert {
@@ -155,11 +155,11 @@ run "generated_target_tls_without_certificate_secrets" {
     }
   }
   assert {
-    condition = length(jsondecode(aws_ecs_task_definition.identity[0].container_definitions)[0].secrets) == 2 && length(jsondecode(aws_ecs_task_definition.bootstrap[0].container_definitions)[0].secrets) == 4 && contains(jsondecode(aws_ecs_task_definition.identity[0].container_definitions)[0].environment, { name = "NIGSON_IDENTITY_TLS_MODE", value = "generated" })
+    condition     = length(jsondecode(aws_ecs_task_definition.identity[0].container_definitions)[0].secrets) == 2 && length(jsondecode(aws_ecs_task_definition.bootstrap[0].container_definitions)[0].secrets) == 4 && contains(jsondecode(aws_ecs_task_definition.identity[0].container_definitions)[0].environment, { name = "NIGSON_IDENTITY_TLS_MODE", value = "generated" })
     error_message = "Generated TLS must provision both permanent and bootstrap tasks without certificate/private-key secret dependencies."
   }
   assert {
-    condition = alltrue([for tg in aws_lb_target_group.identity : tg.protocol == "HTTPS" && tg.health_check[0].protocol == "HTTPS"]) && !strcontains(aws_iam_role_policy.execution.policy, "test-cert") && !strcontains(aws_iam_role_policy.execution.policy, "test-key")
+    condition     = alltrue([for tg in aws_lb_target_group.identity : tg.protocol == "HTTPS" && tg.health_check[0].protocol == "HTTPS"]) && !strcontains(aws_iam_role_policy.execution.policy, "test-cert") && !strcontains(aws_iam_role_policy.execution.policy, "test-key")
     error_message = "Generated TLS must retain private HTTPS targets and remove unused certificate secret permissions."
   }
 }
@@ -167,7 +167,7 @@ run "generated_tls_drops_legacy_key_permissions" {
   command = plan
   variables { tls_mode = "generated" }
   assert {
-    condition = !strcontains(aws_iam_role_policy.execution.policy, "test-cert") && !strcontains(aws_iam_role_policy.execution.policy, "test-key") && !strcontains(aws_iam_role_policy.execution.policy, "null")
+    condition     = !strcontains(aws_iam_role_policy.execution.policy, "test-cert") && !strcontains(aws_iam_role_policy.execution.policy, "test-key") && !strcontains(aws_iam_role_policy.execution.policy, "null")
     error_message = "Generated mode must remove both GetSecretValue and KMS permissions for unused TLS secrets, including when legacy references remain in inputs."
   }
 }
@@ -187,7 +187,25 @@ run "bootstrap_before_identity_service_creation" {
   command = plan
   variables { provision_service = false }
   assert {
-    condition = length(aws_ecs_task_definition.identity) == 1 && length(aws_ecs_task_definition.bootstrap) == 1 && length(aws_ecs_service.identity) == 0
+    condition     = length(aws_ecs_task_definition.identity) == 1 && length(aws_ecs_task_definition.bootstrap) == 1 && length(aws_ecs_service.identity) == 0
     error_message = "Identity task/bootstrap definitions must be provisionable without starting a permanent service."
+  }
+}
+
+
+run "bootstrap_configuration_is_stable_and_isolated" {
+  command = apply
+  variables { tls_mode = "generated" }
+  assert {
+    condition     = tolist([for secret in jsondecode(aws_ecs_task_definition.bootstrap[0].container_definitions)[0].secrets : secret.name]) == sort([for secret in jsondecode(aws_ecs_task_definition.bootstrap[0].container_definitions)[0].secrets : secret.name])
+    error_message = "Bootstrap secret references must be sorted before provider normalization."
+  }
+  assert {
+    condition     = alltrue([for key, value in jsondecode(aws_ecs_task_definition.identity[0].container_definitions)[0] : jsondecode(aws_ecs_task_definition.bootstrap[0].container_definitions)[0][key] == value if !contains(["command", "secrets"], key)])
+    error_message = "Bootstrap must retain the identity image, TLS, database, logging and hardening configuration."
+  }
+  assert {
+    condition     = !anytrue([for secret in jsondecode(aws_ecs_task_definition.identity[0].container_definitions)[0].secrets : startswith(secret.name, "KC_BOOTSTRAP_ADMIN_")])
+    error_message = "Permanent identity tasks must never receive bootstrap credentials."
   }
 }

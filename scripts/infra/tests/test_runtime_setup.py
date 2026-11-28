@@ -459,3 +459,11 @@ class PendingDeposedSurvivorTests(DeposedTaskRevisionTests):
             elif mutation=='wrong-family':registration['change']['after']['family']='nigson-stage-commerce'
             elif mutation=='no-retention':registration['change']['after']['skip_destroy']=False
             with self.subTest(mutation=mutation),self.assertRaises(R.RuntimePlanRejected):R.guard_plan(plan)
+
+
+class IdentityBootstrapConfigurationTests(unittest.TestCase):
+    def test_bootstrap_never_reads_provider_normalized_identity_container_json(self):
+        source=(ROOT/'infrastructure/terraform/aws/modules/identity/main.tf').read_text()
+        self.assertNotIn('jsondecode(aws_ecs_task_definition.identity[0].container_definitions)',source)
+        self.assertIn('container_definitions = jsonencode([local.identity_container])',source)
+        self.assertIn('jsonencode([merge(local.identity_container, {',source)

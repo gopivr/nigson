@@ -350,3 +350,15 @@ the inconsistent top-level attribute (for example, `container_definitions` or
 `volume`), while withholding old/new values. Use those details to investigate
 before changing the provider version or task configuration. After a partial apply,
 start with a fresh runtime-plan; do not reuse the previous saved plan.
+
+### Identity bootstrap container definition changes during apply
+
+If the consistency error identifies
+`module.identity.aws_ecs_task_definition.bootstrap[0]` and `container_definitions`,
+the bootstrap template must not decode the permanent identity task's
+provider-normalized JSON. Both tasks now encode a shared configuration object;
+bootstrap overrides only its command and sorted bootstrap secret references.
+This keeps provider normalization from changing a downstream task's input.
+
+Merge the fix, start a new runtime-plan, review it, then run runtime-apply.
+No image rebuild, provider upgrade or manual state edit is required by this fix.

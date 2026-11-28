@@ -277,6 +277,29 @@ resource "aws_iam_role" "task" {
   assume_role_policy = aws_iam_role.execution.assume_role_policy
   tags               = local.tags
 }
+# Share configuration objects, not provider-normalized task JSON. ECS provider
+# normalization must not change another resource's input during apply.
+locals {
+  identity_container = {
+    name         = "keycloak", image = var.identity_image, essential = true, user = "1000:0", readonlyRootFilesystem = true,
+    command      = ["start", "--optimized"], stopTimeout = 120,
+    portMappings = [for port in [8443, 9000, 7800, 57800] : { containerPort = port, protocol = "tcp" }],
+    mountPoints  = [{ sourceVolume = "identity-data", containerPath = "/opt/keycloak/data", readOnly = false }, { sourceVolume = "identity-tmp", containerPath = "/tmp", readOnly = false }],
+    environment = [for name, value in {
+      NIGSON_IDENTITY_TLS_MODE   = var.tls_mode,
+      APP_ENV                    = var.environment, KC_HOSTNAME = "https://${var.public_hostname}", KC_HOSTNAME_ADMIN = "https://${var.admin_hostname}",
+      KC_DB_URL                  = "jdbc:postgresql://${aws_db_instance.identity.address}:5432/keycloak", KC_DB_USERNAME = "nigson_identity",
+      KC_PROXY_TRUSTED_ADDRESSES = join(",", var.trusted_proxy_cidrs), NIGSON_IDENTITY_POLICY_REVISION = var.policy_revision
+    } : { name = name, value = value }],
+    secrets = [for name, ref in {
+      KC_DB_PASSWORD          = var.secret_refs.database_password, NIGSON_IDENTITY_CERT_PEM = var.secret_refs.tls_certificate,
+      NIGSON_IDENTITY_KEY_PEM = var.secret_refs.tls_key, NIGSON_IDENTITY_DB_CA_PEM = var.secret_refs.database_ca
+    } : { name = name, valueFrom = ref } if ref != null && (var.tls_mode == "secret-pem" || !contains(["NIGSON_IDENTITY_CERT_PEM", "NIGSON_IDENTITY_KEY_PEM"], name))],
+    linuxParameters  = { capabilities = { drop = ["ALL"] }, initProcessEnabled = true },
+    logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.identity.name, awslogs-region = data.aws_region.current.region, awslogs-stream-prefix = "keycloak" } }
+  }
+}
+
 resource "aws_ecs_task_definition" "identity" {
   lifecycle { create_before_destroy = true }
   # Keep running and rollback revisions available after template updates.
@@ -295,25 +318,8 @@ resource "aws_ecs_task_definition" "identity" {
   }
   volume { name = "identity-data" }
   volume { name = "identity-tmp" }
-  container_definitions = jsonencode([{
-    name         = "keycloak", image = var.identity_image, essential = true, user = "1000:0", readonlyRootFilesystem = true,
-    command      = ["start", "--optimized"], stopTimeout = 120,
-    portMappings = [for port in [8443, 9000, 7800, 57800] : { containerPort = port, protocol = "tcp" }],
-    mountPoints  = [{ sourceVolume = "identity-data", containerPath = "/opt/keycloak/data", readOnly = false }, { sourceVolume = "identity-tmp", containerPath = "/tmp", readOnly = false }],
-    environment = [for name, value in {
-      NIGSON_IDENTITY_TLS_MODE   = var.tls_mode,
-      APP_ENV                    = var.environment, KC_HOSTNAME = "https://${var.public_hostname}", KC_HOSTNAME_ADMIN = "https://${var.admin_hostname}",
-      KC_DB_URL                  = "jdbc:postgresql://${aws_db_instance.identity.address}:5432/keycloak", KC_DB_USERNAME = "nigson_identity",
-      KC_PROXY_TRUSTED_ADDRESSES = join(",", var.trusted_proxy_cidrs), NIGSON_IDENTITY_POLICY_REVISION = var.policy_revision
-    } : { name = name, value = value }],
-    secrets = [for name, ref in {
-      KC_DB_PASSWORD          = var.secret_refs.database_password, NIGSON_IDENTITY_CERT_PEM = var.secret_refs.tls_certificate,
-      NIGSON_IDENTITY_KEY_PEM = var.secret_refs.tls_key, NIGSON_IDENTITY_DB_CA_PEM = var.secret_refs.database_ca
-    } : { name = name, valueFrom = ref } if ref != null && (var.tls_mode == "secret-pem" || !contains(["NIGSON_IDENTITY_CERT_PEM", "NIGSON_IDENTITY_KEY_PEM"], name))],
-    linuxParameters  = { capabilities = { drop = ["ALL"] }, initProcessEnabled = true },
-    logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.identity.name, awslogs-region = data.aws_region.current.region, awslogs-stream-prefix = "keycloak" } }
-  }])
-  tags = local.tags
+  container_definitions = jsonencode([local.identity_container])
+  tags                  = local.tags
 }
 resource "aws_ecs_service" "identity" {
   count                              = var.provision_tasks && var.provision_service ? 1 : 0
@@ -490,9 +496,14 @@ resource "aws_ecs_task_definition" "bootstrap" {
   }
   volume { name = "identity-data" }
   volume { name = "identity-tmp" }
-  container_definitions = jsonencode([for container in jsondecode(aws_ecs_task_definition.identity[0].container_definitions) : merge(container, {
+  container_definitions = jsonencode([merge(local.identity_container, {
     command = ["bootstrap-admin", "user"],
-    secrets = concat(container.secrets, [{ name = "KC_BOOTSTRAP_ADMIN_USERNAME", valueFrom = var.bootstrap_secret_refs.username }, { name = "KC_BOOTSTRAP_ADMIN_PASSWORD", valueFrom = var.bootstrap_secret_refs.password }])
+    secrets = [for name, secret in {
+      for entry in concat(local.identity_container.secrets, [
+        { name = "KC_BOOTSTRAP_ADMIN_USERNAME", valueFrom = var.bootstrap_secret_refs.username },
+        { name = "KC_BOOTSTRAP_ADMIN_PASSWORD", valueFrom = var.bootstrap_secret_refs.password }
+      ]) : entry.name => entry
+    } : secret]
   })])
   tags = local.tags
 }
