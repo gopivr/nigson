@@ -372,3 +372,17 @@ are reported with fixed diagnostic categories rather than raw arguments.
 
 After merging, start a fresh runtime-plan, review it, then runtime-apply. No image
 rebuild or IAM permission change is required for this correction.
+
+### Database setup task stops without an exit code
+
+A stopped ECS task may have no container exit code when startup fails (for
+example, secret retrieval, image pull, logging or network initialization). Runtime
+setup records the task ARN and sanitized stop categories in `deployment.json`.
+`TaskFailedToStart` is recorded as `FAILED_TO_START`; other missing exit outcomes
+remain `UNKNOWN`. Neither outcome starts subsequent setup steps or automatic retries.
+
+In AWS Console, open **ECS → Clusters → nigson-stage → Tasks**, filter for stopped
+tasks and open the database setup task from the receipt. Inspect **Stopped reason**
+and the `runtime-setup` container **Reason**. Share those messages with sensitive
+values removed. Container logs may be absent if the container never started.
+Correct the reported startup cause before running setup again.

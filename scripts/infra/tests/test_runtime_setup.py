@@ -467,3 +467,49 @@ class IdentityBootstrapConfigurationTests(unittest.TestCase):
         self.assertNotIn('jsondecode(aws_ecs_task_definition.identity[0].container_definitions)',source)
         self.assertIn('container_definitions = jsonencode([local.identity_container])',source)
         self.assertIn('jsonencode([merge(local.identity_container, {',source)
+
+
+class StoppedTaskDiagnosticTests(unittest.TestCase):
+    def test_startup_reason_is_classified_without_provider_payload(self):
+        task={'stopCode':'TaskFailedToStart','stoppedReason':
+              'ResourceInitializationError: unable to pull secrets: secretsmanager AccessDeniedException private-value',
+              'containers':[{'name':'runtime-setup','reason':'private-password'}]}
+        result=R.stopped_task_diagnostic(task,'runtime-setup')
+        self.assertEqual(result['stop_code'],'TaskFailedToStart')
+        self.assertIn('SECRET_RETRIEVAL_FAILED',result['categories'])
+        self.assertIn('ACCESS_DENIED',result['categories'])
+        self.assertNotIn('private-',json.dumps(result))
+        self.assertNotIn('exit_code',result)
+
+    def test_missing_exit_code_and_unknown_reason_never_become_success(self):
+        result=R.stopped_task_diagnostic({'stoppedReason':'private-value'},'runtime-setup')
+        self.assertEqual(result['stop_code'],'UNKNOWN')
+        self.assertFalse(result['container_present'])
+        self.assertNotIn('exit_code',result)
+
+    def test_image_platform_and_network_errors_are_distinguished(self):
+        for message,category in [('CannotPullContainerError: no matching manifest','IMAGE_PLATFORM_MISMATCH'),
+                                 ('CannotStartContainerError: exec format error','EXEC_FORMAT_ERROR'),
+                                 ('ResourceInitializationError: i/o timeout','NETWORK_TIMEOUT')]:
+            with self.subTest(message=message):
+                result=R.stopped_task_diagnostic({'stopCode':'TaskFailedToStart','stoppedReason':message},'runtime-setup')
+                self.assertIn(category,result['categories'])
+
+    def test_missing_exit_stops_setup_and_saves_sanitized_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            events=[];pipeline=Pipeline(Path(directory),events);aws=AWS(events)
+            original=aws.call
+            def call(service,operation,**kwargs):
+                result=original(service,operation,**kwargs)
+                if operation=='describe-tasks' and aws.setup:
+                    result['tasks'][0].update(stopCode='TaskFailedToStart',stoppedReason='ResourceInitializationError: private-value',containers=[])
+                return result
+            aws.call=call
+            setup=R.RuntimeSetup(pipeline,aws,release(),True,realm_check=lambda issuer:None)
+            with self.assertRaises(RuntimeError) as caught:
+                with patch.object(R.defaults,'derive',side_effect=lambda applied,*args:dict(applied,**configuration(),publish_task_definitions=True,activate_identity=False,activate_applications=False,cpu_architecture='ARM64',image_digests={n:v['image'].split('@')[1] for n,v in release()['components'].items() if n!='migration'},migration_image_digest=release()['components']['migration']['image'].split('@')[1])),patch.object(R.defaults,'seed_internal'):
+                    setup.run()
+            self.assertIn('TaskFailedToStart',str(caught.exception))
+            self.assertNotIn('private-value',str(caught.exception))
+            self.assertNotIn('migration',events)
+            self.assertEqual(setup.runner.record['setup_tasks']['database']['status'],'FAILED_TO_START')

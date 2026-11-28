@@ -306,6 +306,40 @@ def guard_plan(plan):
         raise RuntimePlanRejected(violations)
 
 
+def stopped_task_diagnostic(task, container_name):
+    """Classify ECS startup failures without logging provider payloads or secrets."""
+    stop_code = task.get('stopCode')
+    allowed_codes = {'TaskFailedToStart','EssentialContainerExited','UserInitiated',
+                     'ServiceSchedulerInitiated','SpotInterruption','TerminationNotice'}
+    result = {'stop_code': stop_code if stop_code in allowed_codes else 'UNKNOWN'}
+    containers = [item for item in task.get('containers', []) if item.get('name') == container_name]
+    text = str(task.get('stoppedReason', '')) + '\n' + '\n'.join(str(item.get('reason','')) for item in containers)
+    categories = []
+    for marker, category in (
+        ('ResourceInitializationError','RESOURCE_INITIALIZATION_ERROR'),
+        ('CannotPullContainerError','IMAGE_PULL_FAILED'),
+        ('CannotStartContainerError','CONTAINER_START_FAILED'),
+        ('AccessDeniedException','ACCESS_DENIED'), ('AccessDenied','ACCESS_DENIED'),
+        ('unable to pull secrets','SECRET_RETRIEVAL_FAILED'),
+        ('unable to retrieve secret','SECRET_RETRIEVAL_FAILED'),
+        ('secretsmanager','SECRETS_MANAGER'), ('kms:Decrypt','KMS_DECRYPT'),
+        ('failed to initialize logging driver','LOG_INITIALIZATION_FAILED'),
+        ('failed to create Cloudwatch log stream','LOG_INITIALIZATION_FAILED'),
+        ('exec format error','EXEC_FORMAT_ERROR'),
+        ('no matching manifest','IMAGE_PLATFORM_MISMATCH'),
+        ('i/o timeout','NETWORK_TIMEOUT'), ('context deadline exceeded','NETWORK_TIMEOUT'),
+        ('ResourceNotFoundException','RESOURCE_NOT_FOUND'),
+        ('does not have the AWSCURRENT','SECRET_CURRENT_VERSION_MISSING'),
+    ):
+        if marker.lower() in text.lower() and category not in categories:
+            categories.append(category)
+    result['categories'] = categories or ['UNCLASSIFIED_STOP_REASON']
+    result['container_present'] = len(containers) == 1
+    if len(containers) == 1 and type(containers[0].get('exitCode')) is int:
+        result['exit_code'] = containers[0]['exitCode']
+    return result
+
+
 def check_realm(issuer):
     # Validate the public route and realm over real, certificate-verified HTTPS.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -411,7 +445,15 @@ class RuntimeSetup:
             raise RuntimeError('Runtime '+mode+' setup is UNKNOWN; inspect the receipt before retrying')
         exits=[container.get('exitCode') for container in tasks[0].get('containers',[]) if container.get('name')=='runtime-setup']
         if len(exits)!=1 or type(exits[0]) is not int:
-            raise RuntimeError('Runtime '+mode+' exit status is UNKNOWN')
+            diagnostic=stopped_task_diagnostic(tasks[0], 'runtime-setup')
+            receipt['stopped_task']=diagnostic
+            if diagnostic['stop_code']=='TaskFailedToStart':
+                receipt['status']='FAILED_TO_START'
+            runner.save()
+            summary=diagnostic['stop_code']+'; '+', '.join(diagnostic['categories'])
+            raise RuntimeError('Runtime '+mode+' task has no exit code: '+summary+
+                '. Inspect this stopped ECS task in nigson-stage: '+receipt['task_arn']+
+                '. No subsequent setup steps were started; do not blindly retry')
         receipt['status']='SUCCEEDED' if exits[0]==0 else 'FAILED';runner.save()
         if exits[0]!=0:raise RuntimeError('Runtime '+mode+' setup failed; inspect its private task logs; no automatic retry')
 
