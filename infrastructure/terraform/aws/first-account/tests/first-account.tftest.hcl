@@ -158,8 +158,9 @@ run "runtime_templates_precede_service_creation" {
 run "image_layers_use_restricted_s3_gateway_egress" {
   command = plan
   override_resource {
-    target = module.network.aws_vpc_endpoint.s3
-    values = { prefix_list_id = "pl-0123456789abcdef0" }
+    target          = module.network.aws_vpc_endpoint.s3
+    override_during = plan
+    values          = { prefix_list_id = "pl-0123456789abcdef0" }
   }
   assert {
     condition     = toset(keys(aws_vpc_security_group_egress_rule.image_layers)) == toset(["commerce", "experience", "integration", "identity", "migrations"])
