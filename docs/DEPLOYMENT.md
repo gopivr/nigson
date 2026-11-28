@@ -252,17 +252,24 @@ remain separate prerequisites.
 References: [AWS ALB HTTPS target behavior](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html)
 and [Keycloak keystore configuration](https://www.keycloak.org/server/enabletls).
 
-### Runtime setup reports a foundation network rule change
+### Missing owner database egress during first setup
 
-If setup stops at `aws_vpc_security_group_egress_rule.owner_database["commerce"]`
-(or another root network rule), reconcile the base network before activating
-services. After merging the fix, run **Backend — AWS Infrastructure → apply**,
-then start a new runtime-plan/deploy run. A rule replacement requires review in
-the infrastructure workflow; runtime setup continues to reject it.
+For `aws_vpc_security_group_egress_rule.owner_database["commerce"]` (and the
+other active owners), an `actions: create` plan now qualifies for a narrowly
+validated repair. Setup checks the existing owner and database group IDs, ARNs,
+tags and shared VPC in the Terraform plan, and permits only TCP 5432 between those
+groups. No public CIDR, prefix list, unrelated destination, rule update, replacement
+or deletion is accepted. Missing/unknown bindings still require foundation reconciliation.
 
-Application/ALB and migration-task security groups use standalone outbound rule
-resources. Do not add inline `egress = []` to those groups: it can revoke the
-standalone database, DNS and service routes on a later apply. The database-only
-group deliberately retains its empty outbound policy. No allow-all rule is added.
+After merging this fix, a new **runtime-plan**, then **runtime-apply**, can create
+that verified missing rule without a separate foundation apply. If using the
+OIDC **Backend — Deploy Release** first-setup path, run **bootstrap** once to install
+the setup role's new creation-only permission. Ordinary releases gain no network
+write permissions. Rule tagging is allowed only during egress-rule creation.
+
+Other root network changes continue to require **Backend — AWS Infrastructure →
+apply** and review. Application/ALB and migration-task groups use standalone
+outbound rules; do not add inline `egress = []` to them, as it can erase those
+rules on a later apply. The database-only group retains its empty outbound policy.
 
 See the [AWS provider rule-ownership guidance](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group).

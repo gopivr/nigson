@@ -249,3 +249,67 @@ class EgressOwnershipTests(unittest.TestCase):
     def test_referenced_destination_group_does_not_own_the_outbound_rule(self):
         source='resource "aws_security_group" "database" {\n  egress = []\n}\nresource "aws_vpc_security_group_egress_rule" "database" {\n  security_group_id = var.task_group\n  referenced_security_group_id = aws_security_group.database.id\n}\n'
         self.assertEqual(conflicting_egress_owners(source),set())
+
+
+class MissingDatabaseRuleRepairTests(unittest.TestCase):
+    def plan(self, owner='commerce', phase=1):
+        vpc='vpc-01234567';source='sg-01234567';target='sg-89abcdef'
+        def group(address, name, group_id, service=None):
+            tags={'Application':'nigson','Environment':'stage'}
+            if service:tags['Service']=service
+            return {'address':address,'type':'aws_security_group','values':{
+                'id':group_id,'arn':f'arn:aws:ec2:{REGION}:{ACCOUNT}:security-group/{group_id}',
+                'name':name,'vpc_id':vpc,'tags_all':tags}}
+        return {'planned_values':{
+            'outputs':{'deployment_configuration':{'value':{'variables':{'environment':'stage','region':REGION,'expected_account_id':ACCOUNT,'product_phase':phase}}}},
+            'root_module':{'child_modules':[
+                {'resources':[{'address':'module.network.aws_vpc.main','values':{'id':vpc}}]},
+                {'resources':[group(f'module.compute.aws_security_group.service["{owner}"]','nigson-stage-'+owner,source,owner)]},
+                {'resources':[group('module.database.aws_security_group.database','nigson-stage-commerce-database',target)]}]}},
+            'resource_changes':[{'address':f'aws_vpc_security_group_egress_rule.owner_database["{owner}"]',
+                'type':'aws_vpc_security_group_egress_rule','change':{'actions':['create'],'before':None,
+                'after_unknown':{'id':True,'security_group_rule_id':True},
+                'after':{'security_group_id':source,'referenced_security_group_id':target,'ip_protocol':'tcp','from_port':5432,'to_port':5432,
+                    'cidr_ipv4':None,'cidr_ipv6':None,'prefix_list_id':None,'tags_all':{'Application':'nigson','Environment':'stage'}}}}]}
+
+    def test_only_confirmed_missing_owner_database_rules_are_repaired(self):
+        for owner in ['commerce','experience','integration']:
+            with self.subTest(owner=owner):R.guard_plan(self.plan(owner))
+        plan=self.plan();plan['resource_changes'][0]['change']['after_unknown']['tags_all']={'Application':False,'Environment':False}
+        R.guard_plan(plan)
+        R.guard_plan(self.plan('ai',5))
+        with self.assertRaises(ValueError):R.guard_plan(self.plan('ai',1))
+
+    def test_broader_destinations_ports_protocols_and_unbound_groups_are_denied(self):
+        for key,value in [('security_group_id','sg-aaaaaaaa'),('referenced_security_group_id','sg-bbbbbbbb'),
+                          ('ip_protocol','-1'),('ip_protocol','udp'),('from_port',0),('to_port',65535),
+                          ('from_port',5432.0),('cidr_ipv4','0.0.0.0/0'),('cidr_ipv6','::/0'),('prefix_list_id','pl-01234567')]:
+            plan=self.plan();plan['resource_changes'][0]['change']['after'][key]=value
+            with self.subTest(key=key,value=value),self.assertRaises(ValueError):R.guard_plan(plan)
+
+    def test_updates_replacements_imports_and_renames_still_require_foundation_reconciliation(self):
+        for actions in [['update'],['delete'],['delete','create'],['create','delete']]:
+            plan=self.plan();plan['resource_changes'][0]['change']['actions']=actions
+            with self.subTest(actions=actions),self.assertRaises(ValueError):R.guard_plan(plan)
+        for field,value in [('before',{'id':'existing-rule'}),('importing',{'id':'sgr-01234567'})]:
+            plan=self.plan();plan['resource_changes'][0]['change'][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):R.guard_plan(plan)
+        plan=self.plan();plan['resource_changes'][0]['previous_address']='different.owner_database'
+        with self.assertRaises(ValueError):R.guard_plan(plan)
+
+    def test_missing_unknown_or_foreign_state_bindings_are_denied(self):
+        plan=self.plan();plan['planned_values']={}
+        with self.assertRaises(ValueError):R.guard_plan(plan)
+        for key in ['security_group_id','referenced_security_group_id','from_port','to_port','tags_all']:
+            plan=self.plan();plan['resource_changes'][0]['change']['after_unknown'][key]=True
+            with self.subTest(unknown=key),self.assertRaises(ValueError):R.guard_plan(plan)
+        for module in [1,2]:
+            for key,value in [('vpc_id','vpc-ffffffff'),('name','other-environment'),('arn',f'arn:aws:ec2:{REGION}:999999999999:security-group/sg-01234567'),('tags_all',{'Application':'other','Environment':'stage'})]:
+                plan=self.plan();plan['planned_values']['root_module']['child_modules'][module]['resources'][0]['values'][key]=value
+                with self.subTest(module=module,key=key),self.assertRaises(ValueError):R.guard_plan(plan)
+
+    def test_other_root_network_rules_cannot_use_the_database_rule_exception(self):
+        for address in ['aws_vpc_security_group_egress_rule.owner_dns["commerce-tcp"]','aws_vpc_security_group_ingress_rule.owner_database["commerce"]',
+                        'aws_vpc_security_group_egress_rule.owner_database["identity"]']:
+            plan=self.plan();plan['resource_changes'][0]['address']=address
+            with self.subTest(address=address),self.assertRaises(ValueError):R.guard_plan(plan)

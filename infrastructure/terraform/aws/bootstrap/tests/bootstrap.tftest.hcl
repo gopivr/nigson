@@ -176,6 +176,14 @@ run "runtime_policy_chunks_preserve_statements_and_aws_limits" {
     github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
   }
   assert {
+    condition = one([for statement in local.runtime_setup_statements : statement if try(statement.Sid, "") == "RepairOwnerDatabaseEgress"]).Resource == "arn:aws:ec2:eu-west-1:123456789012:security-group/*" && one([for statement in local.runtime_setup_statements : statement if try(statement.Sid, "") == "RepairOwnerDatabaseEgress"]).Condition.StringEquals["aws:ResourceTag/Environment"] == "stage" && toset(one([for statement in local.runtime_setup_statements : statement if try(statement.Sid, "") == "RepairOwnerDatabaseEgress"]).Condition.StringEquals["aws:ResourceTag/Service"]) == toset(["commerce", "experience", "integration", "ai"])
+    error_message = "Database egress creation must stay within tagged owner groups in this environment/account/region."
+  }
+  assert {
+    condition = one([for statement in local.runtime_setup_statements : statement if try(statement.Sid, "") == "TagNewDatabaseRule"]).Condition.StringEquals["ec2:CreateAction"] == "AuthorizeSecurityGroupEgress" && one([for statement in local.runtime_setup_statements : statement if try(statement.Sid, "") == "TagNewDatabaseRule"]).Resource == "arn:aws:ec2:eu-west-1:123456789012:security-group-rule/*" && !strcontains(aws_iam_role_policy.github_deploy.policy, "ec2:AuthorizeSecurityGroupEgress") && !strcontains(jsonencode(local.runtime_setup_statements), "ec2:RevokeSecurityGroup")
+    error_message = "Only new rules may be tagged; ordinary deployment must not gain network mutation, and runtime setup must not revoke rules."
+  }
+  assert {
     condition = flatten([for index in range(length(aws_iam_policy.github_runtime_setup)) : [for statement in jsondecode(aws_iam_policy.github_runtime_setup[tostring(index)].policy).Statement : jsonencode(statement)]]) == [for statement in local.runtime_setup_statements : jsonencode(statement)]
     error_message = "Chunking must preserve every heterogeneous IAM statement exactly once and in order."
   }

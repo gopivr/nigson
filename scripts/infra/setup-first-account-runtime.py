@@ -54,6 +54,80 @@ def validate_inputs(applied, resolved, release):
     return resolved
 
 
+def missing_owner_database_rule(plan, resource):
+    """Allow only a missing, state-bound owner -> PostgreSQL outbound rule."""
+    match = re.fullmatch(r'aws_vpc_security_group_egress_rule\.owner_database\["(commerce|experience|integration|ai)"\]', resource.get('address', ''))
+    detail = resource.get('change', {})
+    if (not match or resource.get('type') != 'aws_vpc_security_group_egress_rule'
+            or detail.get('actions') != ['create'] or detail.get('before') is not None
+            or detail.get('importing') or resource.get('previous_address')):
+        return False
+    owner = match.group(1)
+    planned = plan.get('planned_values', {})
+    metadata = planned.get('outputs', {}).get('deployment_configuration', {}).get('value') or {}
+    if not isinstance(metadata, dict):
+        return False
+    variables = metadata.get('variables') or {}
+    if not isinstance(variables, dict):
+        return False
+    if (variables.get('environment') != 'stage' or type(variables.get('product_phase')) is not int
+            or variables['product_phase'] not in range(1, 6) or (owner == 'ai' and variables['product_phase'] != 5)):
+        return False
+    account, region = variables.get('expected_account_id', ''), variables.get('region', '')
+    if not isinstance(account, str) or not re.fullmatch(r'[0-9]{12}', account) or not isinstance(region, str) or not re.fullmatch(r'[a-z]{2}-[a-z]+-[0-9]+', region):
+        return False
+    resources = {}
+    def collect(module):
+        for item in module.get('resources', []):
+            resources[item['address']] = item
+        for child in module.get('child_modules', []):
+            collect(child)
+    collect(planned.get('root_module', {}))
+    source = resources.get(f'module.compute.aws_security_group.service["{owner}"]', {})
+    target = resources.get('module.database.aws_security_group.database', {})
+    vpc = resources.get('module.network.aws_vpc.main', {}).get('values', {}).get('id')
+    if not isinstance(vpc, str) or not re.fullmatch(r'vpc-[a-f0-9]{8,17}', vpc):
+        return False
+    for group, name, service in [(source, f'nigson-stage-{owner}', owner), (target, 'nigson-stage-commerce-database', None)]:
+        values = group.get('values') or {}
+        if not isinstance(values, dict):
+            return False
+        group_id = values.get('id', '')
+        tags = values.get('tags_all') or {}
+        if not isinstance(tags, dict):
+            return False
+        if (group.get('type') != 'aws_security_group' or not isinstance(group_id, str)
+                or not re.fullmatch(r'sg-[a-f0-9]{8,17}', group_id)
+                or values.get('arn') != f'arn:aws:ec2:{region}:{account}:security-group/{group_id}'
+                or values.get('name') != name or values.get('vpc_id') != vpc
+                or tags.get('Application') != 'nigson' or tags.get('Environment') != 'stage'
+                or (service is not None and tags.get('Service') != service)):
+            return False
+    after, unknown = detail.get('after') or {}, detail.get('after_unknown') or {}
+    if not isinstance(after, dict) or not isinstance(unknown, dict):
+        return False
+    fields = ['security_group_id', 'referenced_security_group_id', 'ip_protocol', 'from_port', 'to_port', 'cidr_ipv4', 'cidr_ipv6', 'prefix_list_id', 'tags_all']
+    def contains_unknown(value):
+        if isinstance(value, dict):
+            return any(contains_unknown(item) for item in value.values())
+        if isinstance(value, list):
+            return any(contains_unknown(item) for item in value)
+        return value not in (None, False)
+    if any(contains_unknown(unknown.get(field)) for field in fields):
+        return False
+    tags = after.get('tags_all') or {}
+    if not isinstance(tags, dict):
+        return False
+    return (source['values']['id'] != target['values']['id']
+        and after.get('security_group_id') == source['values']['id']
+        and after.get('referenced_security_group_id') == target['values']['id']
+        and after.get('ip_protocol') == 'tcp'
+        and type(after.get('from_port')) is int and after['from_port'] == 5432
+        and type(after.get('to_port')) is int and after['to_port'] == 5432
+        and all(after.get(field) is None or after.get(field) == '' for field in ['cidr_ipv4', 'cidr_ipv6', 'prefix_list_id'])
+        and tags.get('Application') == 'nigson' and tags.get('Environment') == 'stage')
+
+
 # Runtime setup never replaces/deletes infrastructure or updates the database instance.
 def guard_plan(plan):
     for change in plan.get('resource_changes', []):
@@ -62,9 +136,11 @@ def guard_plan(plan):
             continue
         address = change['address']
         if address.startswith(('aws_vpc_security_group_egress_rule.', 'aws_vpc_security_group_ingress_rule.')):
+            if missing_owner_database_rule(plan, change):
+                continue
             raise ValueError('Runtime setup requires foundation network reconciliation: ' + address +
                 ' (actions: ' + '/'.join(actions) + '). Run Backend — AWS Infrastructure with action apply from the updated default branch, '
-                'reviewing any rule replacement there, then start a new runtime/deploy run. Runtime setup does not modify foundation network rules.')
+                'reviewing any rule replacement there, then start a new runtime/deploy run. Only missing, plan-verified owner-to-database TCP 5432 rules may be created by runtime setup.')
         if 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
             raise ValueError('Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address)
         if change.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:
