@@ -622,3 +622,20 @@ output "deployment_configuration" {
     }
   }
 }
+
+
+# ECR layer downloads use S3 gateway addresses outside the VPC CIDR.
+# Setup tasks share the migration security group; all image consumers need this.
+resource "aws_vpc_security_group_egress_rule" "image_layers" {
+  for_each = merge(module.compute.service_security_group_ids, {
+    identity   = module.identity.identity_security_group_id
+    migrations = module.database.migration_task_security_group_id
+  })
+  security_group_id = each.value
+  prefix_list_id    = module.network.s3_prefix_list_id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  description       = "ECR image layers through the regional S3 gateway endpoint"
+  tags              = { Application = "nigson", Environment = var.environment, Service = each.key }
+}
