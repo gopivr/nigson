@@ -3,7 +3,7 @@ import {HttpClient,HttpHeaders} from '@angular/common/http';
 import {of,tap,catchError,throwError,finalize} from 'rxjs';
 import {SessionService} from './session.service';
 export interface AffiliateLink {code:string;productId:string;path:string;}
-export interface AffiliateEarnings {currency:string;pending:string;available:string;held:string;reversed:string;items:{orderId:string;orderNumber:string;earned:string;reversed:string;net:string;state:string;availableAt:string|null}[];page:number;size:number;totalElements:number;totalPages:number;}
+export interface AffiliateEarnings {currency:string;pending:string;available:string;held:string;reversed:string;items:{orderId:string;orderNumber:string;earned:string;reversed:string;net:string;state:string;reason:string|null;availableAt:string|null}[];page:number;size:number;totalElements:number;totalPages:number;}
 export function affiliateUrl(path:string,origin=window.location.origin):string {
  if(!/^\/api\/v1\/affiliate-links\/[a-f0-9]{32}$/.test(path))throw new Error('Invalid referral link.');
  const url=new URL(path,origin);

@@ -129,6 +129,8 @@ export class ProductCardComponent implements OnInit {
 
     if (this.p.skuId && this.p.skuId !== this.p.id && this.p.stockStatus) {
       loadPrice(this.p.skuId);
+    } else if (!this.p?.id) {
+      this.priceLoading.set(false);
     } else {
       this.catalog.getProduct(this.p.id).subscribe({
         next: product => {

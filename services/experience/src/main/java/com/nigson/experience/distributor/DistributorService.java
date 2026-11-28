@@ -109,6 +109,13 @@ public final class DistributorService {
     UUID id = EventCodec.uuid7(clock.instant());
     var req = EventCodec.JSON.valueToTree(input);
     var saved = store.executeLocal(who(actor.party()), "API-092", key, req, db -> {
+      // Serialise submissions for this customer so simultaneous browser requests cannot create two active paths.
+      db.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, actor.party().toString());
+      Long existing = db.queryForObject(
+          "SELECT count(*) FROM experience.distributor_application WHERE party_id=? AND status IN ('SUBMITTED','UNDER_REVIEW','ACTIVATION_PENDING','APPROVED','SUSPENSION_PENDING','SUSPENDED')",
+          Long.class, actor.party());
+      if (existing != null && existing > 0)
+        throw rule();
       var files = new ArrayList<Map<String, Object>>();
       for (var doc : typedDocuments) {
         var rows = db.queryForList(
@@ -159,7 +166,7 @@ public final class DistributorService {
     if (page < 0 || size < 1 || size > 100 || !(sort.equals("submittedAt,asc") || sort.equals("submittedAt,desc")))
       throw ApiValues.invalid();
     if (state != null && !Set.of("SUBMITTED", "UNDER_REVIEW", "ACTIVATION_PENDING", "APPROVED", "REJECTED",
-        "SUSPENSION_PENDING", "SUSPENDED").contains(state))
+        "SUSPENSION_PENDING", "SUSPENDED", "CLOSED").contains(state))
       throw ApiValues.invalid();
     String direction = sort.endsWith("asc") ? "ASC" : "DESC";
     Long total = jdbc.queryForObject(
@@ -303,6 +310,15 @@ public final class DistributorService {
       if (current != expected || !state.equals(prior))
         throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
       if (in.decision().equals("APPROVE")) {
+        // Lock every application for the customer before selecting the active path. This prevents two reviewers
+        // from approving separate legacy applications concurrently.
+        db.queryForList("SELECT id FROM experience.distributor_application WHERE party_id=? FOR UPDATE",
+            old.get("party_id"));
+        Long activeOther = db.queryForObject(
+            "SELECT count(*) FROM experience.distributor_application WHERE party_id=? AND id<>? AND status IN ('ACTIVATION_PENDING','APPROVED','SUSPENSION_PENDING','SUSPENDED')",
+            Long.class, old.get("party_id"), id);
+        if (activeOther != null && activeOther > 0)
+          throw rule();
         Long dirty = db.queryForObject(
             "SELECT count(*) FROM experience.application_document d JOIN experience.file_asset f ON f.id=d.file_asset_id JOIN experience.distributor_application a ON a.id=d.application_id WHERE a.id=? AND (f.owner_party_id IS DISTINCT FROM a.party_id OR f.classification IS DISTINCT FROM 'PRIVATE' OR f.scan_status IS DISTINCT FROM 'CLEAN' OR f.linked_resource_id IS DISTINCT FROM a.id)",
             Long.class, id);
@@ -365,6 +381,12 @@ public final class DistributorService {
                 acknowledged, ack.organizationId(), ack.revision(), ts(clock.instant()), id, finalCommand, finalTarget);
             if (n != 1)
               throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
+            if ("APPROVED".equals(acknowledged)) {
+              db.update(
+                  "UPDATE experience.distributor_application SET status='CLOSED',decision_payload=decision_payload || ?::jsonb,version=version+1,updated_at=?,updated_by='partner-application-close' WHERE party_id=? AND id<>? AND status IN ('SUBMITTED','UNDER_REVIEW')",
+                  EventCodec.JSON.writeValueAsString(Map.of("closedReason", "Another partner type was approved")),
+                  ts(clock.instant()), (UUID) old.get("party_id"), id);
+            }
             return new PlatformStore.Response(202,
                 EventCodec.JSON.valueToTree(
                     application(id, acknowledged, ack.organizationId(), pending.submittedAt(), pending.version() + 1)),

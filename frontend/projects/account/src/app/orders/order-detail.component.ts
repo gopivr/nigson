@@ -4,7 +4,7 @@ import { timer, filter, switchMap, catchError, EMPTY, take } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute } from '@angular/router';
-import { OrderService, BackendOrder, OrderTracking, OrderReturns, OrderReturn } from 'shared-ui';
+import { OrderService, BackendOrder, OrderTracking, OrderReturns, OrderReturn, OrderItem, ReviewService, WriteReviewComponent } from 'shared-ui';
 import { 
   LucideArrowLeft, LucideXCircle, LucideTruck
 } from '@lucide/angular';
@@ -14,7 +14,7 @@ import {
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterLink,
-    LucideArrowLeft, LucideXCircle, LucideTruck
+    LucideArrowLeft, LucideXCircle, LucideTruck, WriteReviewComponent
   ],
   template: `
     <div class="space-y-6">
@@ -40,8 +40,8 @@ import {
             </div>
             <div class="text-right">
               <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Status</p>
-              <span class="inline-block mt-1 rounded-full px-3 py-1 text-xs font-bold" [ngClass]="statusColor(order()?.status ?? '')">
-                {{ statusLabel(order()?.status ?? '') }}
+              <span class="inline-block mt-1 rounded-full px-3 py-1 text-xs font-bold" [ngClass]="statusColor(displayStatus())">
+                {{ statusLabel(displayStatus()) }}
               </span>
               <div class="mt-2" *ngIf="canCancel()">
                 <button
@@ -116,6 +116,14 @@ import {
                       <span class="font-medium text-muted-ink">{{ formatPrice(item.unitPriceMinorUnits) }} &times; {{ item.quantity }}</span>
                       <span class="font-bold text-ink">{{ formatPrice(item.unitPriceMinorUnits * item.quantity) }}</span>
                     </div>
+                    <div *ngIf="order()?.status === 'DELIVERED'" class="mt-3">
+                      <button *ngIf="!reviewState(item.lineId) && item.productId" type="button" (click)="reviewItem.set(item)" class="rounded-full border border-brand px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand hover:text-white">
+                        Write a review
+                      </button>
+                      <span *ngIf="reviewState(item.lineId) as state" class="inline-flex rounded-full bg-surface-alt px-3 py-1.5 text-xs font-semibold text-muted-ink">
+                        {{ reviewStateLabel(state) }}
+                      </span>
+                    </div>
                   </div>
                 </li>
               </ul>
@@ -188,7 +196,7 @@ import {
                 <div class="flex justify-between text-muted-ink"><dt>Shipping</dt><dd>{{ formatPrice(order()?.shippingMinorUnits ?? 0) }}</dd></div>
                 <div class="flex justify-between text-muted-ink"><dt>Tax</dt><dd>{{ formatPrice(order()?.taxMinorUnits ?? 0) }}</dd></div>
                 <div class="mt-4 border-t border-hairline pt-4 flex justify-between text-base font-extrabold text-ink">
-                  <dt>Total Paid</dt><dd>{{ formatPrice(order()?.totalMinorUnits ?? 0) }}</dd>
+                  <dt>{{ paymentTotalLabel() }}</dt><dd>{{ formatPrice(order()?.totalMinorUnits ?? 0) }}</dd>
                 </div>
               </dl>
             </div>
@@ -198,6 +206,9 @@ import {
               <p class="text-sm font-bold text-ink">{{ order()?.buyerContact?.fullName }}</p>
               <p class="mt-1 text-xs text-muted-ink leading-relaxed">
                 {{ order()?.deliveryAddress?.line1 }}<br/>
+                <ng-container *ngIf="order()?.deliveryAddress?.line2">
+                  {{ order()?.deliveryAddress?.line2 }}<br/>
+                </ng-container>
                 {{ order()?.deliveryAddress?.city }}, {{ order()?.deliveryAddress?.state }} {{ order()?.deliveryAddress?.postalCode }}<br/>
                 {{ order()?.deliveryAddress?.countryCode }}
               </p>
@@ -208,11 +219,13 @@ import {
           </div>
         </div>
       </ng-container>
+      <nigson-write-review *ngIf="reviewItem() as item" [productId]="item.productId!" [orderLineId]="item.lineId" [productName]="item.name" (close)="reviewItem.set(null)" (submitted)="reviewItem.set(null)" />
     </div>
   `
 })
 export class OrderDetailComponent implements OnInit {
   private orderSvc = inject(OrderService);
+  private reviewSvc = inject(ReviewService);
   private destroyRef = inject(DestroyRef);
   route = inject(ActivatedRoute);
 
@@ -222,6 +235,7 @@ export class OrderDetailComponent implements OnInit {
   readonly loading = signal(true);
   readonly cancelling = signal(false);
   readonly returning = signal(false);
+  readonly reviewItem = signal<OrderItem | null>(null);
   returnLineId = '';
   returnQuantity = 1;
   returnReason = '';
@@ -241,6 +255,7 @@ export class OrderDetailComponent implements OnInit {
           this.loading.set(false);
           this.scrollToTracking();
           this.loadReturns(o.orderId || id);
+          this.reviewSvc.getMyReviews().subscribe();
           this.orderSvc.getTracking(id).subscribe(t => {
             if (t) this.tracking.set(t);
           });
@@ -331,14 +346,30 @@ export class OrderDetailComponent implements OnInit {
     return 'A refund is being processed. We will update this request when it is confirmed.';
   }
 
+  reviewState(orderLineId: string) { return this.reviewSvc.reviewForLine(orderLineId)?.state; }
+
+  reviewStateLabel(state: string): string {
+    return ({ PENDING: 'Review awaiting moderation', PUBLISHED: 'Review published', REJECTED: 'Review not published', WITHDRAWN: 'Review withdrawn' } as Record<string, string>)[state] ?? 'Review submitted';
+  }
+
   getTimeline(): string[] {
-    return ['PENDING', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
+    return this.isCashOnDelivery() ? ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'] : ['PENDING', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
   }
 
   isStepDone(step: string, status: string): boolean {
     const order = this.getTimeline();
-    const current = order.indexOf(status);
+    const displayStatus = this.isCashOnDelivery() && status === 'PENDING' ? 'CONFIRMED' : status;
+    const current = order.indexOf(displayStatus);
     return current >= 0 && current >= order.indexOf(step);
+  }
+
+  isCashOnDelivery(): boolean { return this.order()?.paymentMethod === 'CASH_ON_DELIVERY'; }
+  displayStatus(): string {
+    return this.isCashOnDelivery() && this.order()?.status === 'PENDING' ? 'CONFIRMED' : this.order()?.status ?? '';
+  }
+  paymentTotalLabel(): string {
+    if (this.isCashOnDelivery() && this.order()?.paymentStatus === 'UNPAID') return 'Amount due on delivery';
+    return this.order()?.paymentStatus === 'PAID' ? 'Total paid' : 'Order total';
   }
 
   canCancel(): boolean {

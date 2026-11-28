@@ -29,6 +29,7 @@ class PandagoAdapterTest {
     String pem;
     String expectedPickupCode = "7F3A9C21B4";
     String expectedNotes = "2nd Floor, Door B - leave at the door";
+    String expectedSenderNotes;
     final PandagoAdapter.Location destination = new PandagoAdapter.Location("Synthetic delivery address", new BigDecimal("6.45"), new BigDecimal("3.39"));
 
     @BeforeAll static void keys() throws Exception { var generator = KeyPairGenerator.getInstance("RSA"); generator.initialize(2048); keys = generator.generateKeyPair(); }
@@ -44,8 +45,11 @@ class PandagoAdapterTest {
     }
     @AfterEach void stop() { TransactionSynchronizationManager.setActualTransactionActive(false); server.stop(0); }
     PandagoAdapter adapter(String vendor) {
+        return adapter(vendor, null);
+    }
+    PandagoAdapter adapter(String vendor, String senderNotes) {
         String base = "http://127.0.0.1:" + server.getAddress().getPort();
-        return new PandagoAdapter("test", ProviderHttp.Mode.MOCK, base, base, "mock-client", "mock-key", "pandago.api.ng.*", vendor, pem, clock);
+        return new PandagoAdapter("test", ProviderHttp.Mode.MOCK, base, base, "mock-client", "mock-key", "pandago.api.ng.*", vendor, pem, senderNotes, clock);
     }
     void handle(HttpExchange exchange) throws Exception {
         String path = exchange.getRequestURI().getPath(), method = exchange.getRequestMethod();
@@ -80,6 +84,8 @@ class PandagoAdapterTest {
         if (path.equals("/ng/api/v1/quotes")) {
             assertThat(method).isEqualTo("POST"); var body = EventCodec.JSON.readTree(input);
             assertThat(body.path("sender").path("client_vendor_id").asString()).isEqualTo("mock-outlet");
+            if (expectedSenderNotes == null) assertThat(body.path("sender").has("notes")).isFalse();
+            else assertThat(body.path("sender").path("notes").asString()).isEqualTo(expectedSenderNotes);
             assertThat(body.path("recipient").path("location").path("latitude").decimalValue()).isEqualByComparingTo(destination.latitude());
             assertThat(body.has("preordered_for")).isTrue();
             if (expectedPreorder == null) assertThat(body.path("preordered_for").isNull()).isTrue();
@@ -94,7 +100,8 @@ class PandagoAdapterTest {
             else assertThat(body.path("preordered_for").asLong()).isEqualTo(expectedPreorder.getEpochSecond());
             if (expectedNotes == null) assertThat(body.path("recipient").has("notes")).isFalse();
             else assertThat(body.path("recipient").path("notes").asString()).isEqualTo(expectedNotes);
-            assertThat(body.path("sender").has("notes")).isFalse();
+            if (expectedSenderNotes == null) assertThat(body.path("sender").has("notes")).isFalse();
+            else assertThat(body.path("sender").path("notes").asString()).isEqualTo(expectedSenderNotes);
             assertThat(body.path("pickup_tasks").path("pickup_code").asString()).isEqualTo(expectedPickupCode);
             if (orders.containsKey(reference)) { reply(exchange, 409, Map.of("error", "duplicate_reference")); return; }
             bookings.incrementAndGet(); var order = Map.<String, Object>of("order_id", "order-1", "client_order_id", wrongReference ? UUID.randomUUID().toString() : reference, "status", "NEW"); orders.put(reference, order);
@@ -224,6 +231,11 @@ class PandagoAdapterTest {
         assertThat(order.status()).isEqualTo("NEW");
         assertThat(bookings.get()).isEqualTo(1);
         expectedNotes = "2nd Floor, Door B - leave at the door";
+    }
+    @Test void sendsConfiguredStoreInstructionsAsSenderNotes() {
+        expectedSenderNotes = "Ground Floor, Main Gate - ask for Nigson dispatch desk; show the pickup code before collection.";
+        adapter = adapter("mock-outlet", expectedSenderNotes);
+        assertThat(book(UUID.randomUUID()).status()).isEqualTo("NEW");
     }
     static final class TestClock extends Clock {
         Instant now = Instant.parse("2026-11-07T12:00:00Z");

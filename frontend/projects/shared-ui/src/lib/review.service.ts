@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { HttpClient, HttpParams } from "@angular/common/http";
-import { Observable, of, tap, catchError, map, throwError } from "rxjs";
+import { Observable, of, tap, catchError, map, throwError, switchMap } from "rxjs";
+import { BffSession, SessionService } from "./session.service";
 
 /**
  * Backend Engagement Review (API-097 - TASK-52, TASK-55)
@@ -33,11 +34,23 @@ export interface EngagementReviewPage {
   size: number;
 }
 
+export interface OwnReview {
+  id: string;
+  productId: string;
+  orderLineId: string;
+  rating: number;
+  state: "PENDING" | "PUBLISHED" | "REJECTED" | "WITHDRAWN";
+  version: number;
+  createdAt: string;
+}
+
 @Injectable({ providedIn: "root" })
 export class ReviewService {
   private http = inject(HttpClient);
+  private session = inject(SessionService);
 
   readonly reviews = signal<BackendReview[]>([]);
+  readonly ownReviews = signal<OwnReview[]>([]);
   readonly loading = signal(false);
 
   /** TASK-52: Get verified public reviews for a product UUID */
@@ -73,15 +86,43 @@ export class ReviewService {
     title?: string;
     body: string;
   }): Observable<any> {
-    const headers = {
-      "Idempotency-Key": crypto.randomUUID()
-    };
-    return this.http.post<any>("/api/v1/reviews", payload, { headers }).pipe(
+    const session$: Observable<BffSession> = this.session.csrfToken()
+      ? of<BffSession>({ authenticated: this.session.authenticated(), csrfToken: this.session.csrfToken() })
+      : this.session.loadSession();
+
+    return session$.pipe(
+      switchMap(session => {
+        if (!session.authenticated || !session.csrfToken) {
+          return throwError(() => new Error("AUTH_REQUIRED"));
+        }
+        return this.http.post<any>("/api/v1/me/reviews", payload, {
+          headers: {
+            "Idempotency-Key": crypto.randomUUID(),
+            "X-CSRF-TOKEN": session.csrfToken
+          },
+          withCredentials: true
+        });
+      }),
       catchError(err => {
         console.error("[ReviewService] submitReview failed:", err);
         return throwError(() => err);
       })
     );
+  }
+
+  getMyReviews(): Observable<OwnReview[]> {
+    return this.http.get<{ items?: OwnReview[] }>("/api/v1/me/reviews").pipe(
+      map(page => page?.items ?? []),
+      tap(items => this.ownReviews.set(items)),
+      catchError(err => {
+        console.warn("[ReviewService] getMyReviews failed:", err);
+        return of([]);
+      })
+    );
+  }
+
+  reviewForLine(orderLineId: string): OwnReview | undefined {
+    return this.ownReviews().find(review => review.orderLineId === orderLineId);
   }
 
   /** TASK-53: Compute real average rating and star breakdown from review array */

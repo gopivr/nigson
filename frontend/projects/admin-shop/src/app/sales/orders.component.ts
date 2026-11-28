@@ -53,7 +53,7 @@ import { LucideEye } from '@lucide/angular';
             </td>
             <td class="px-6 py-4"><p class="font-medium">{{ o.items[0]?.name || 'No product' }}</p><p class="text-xs text-muted-ink">{{ o.items[0]?.qty || 0 }} × {{ o.items[0]?.sku }}<span *ngIf="o.items.length > 1"> · +{{ o.items.length - 1 }} more</span></p></td>
             <td class="px-5 py-4 font-semibold">{{ o.total | currency:'NGN':'symbol-narrow':'1.0-0' }}</td>
-            <td class="px-6 py-4"><lib-badge [tone]="getTone(o.paymentStatus)">{{ o.paymentStatus }}</lib-badge></td>
+            <td class="px-6 py-4"><lib-badge [tone]="getTone(o.paymentStatus)">{{ o.paymentMethod === 'Cash on Delivery' && o.paymentStatus === 'Pending' ? 'COD · Due' : o.paymentStatus }}</lib-badge><span class="mt-1 block text-[10px] text-muted-ink">{{ o.paymentMethod }}</span></td>
             <td class="px-5 py-4"><lib-badge [tone]="getTone(progress(o))">{{ progress(o) }}</lib-badge></td>
             <td class="px-5 py-4"><span *ngIf="attention(o) as issue" class="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">{{ issue }}</span><span *ngIf="!attention(o)" class="text-xs text-muted-ink">—</span></td>
             <td class="px-6 py-4 text-right">
@@ -109,7 +109,7 @@ import { LucideEye } from '@lucide/angular';
         <div *ngIf="viewOrder.cancellation" class="mb-4 rounded-xl border border-hairline bg-surface-alt p-4 text-sm">
           <p>Cancellation: {{ viewOrder.cancellation.state }}</p>
           <p *ngIf="viewOrder.cancellation.refundState">Refund: {{ viewOrder.cancellation.refundState }}</p>
-          <button *ngIf="viewOrder.cancellation.state === 'CANCELLED' && viewOrder.cancellation.refundId && viewOrder.cancellation.refundState === 'REQUESTED' && admin.session.hasRole('FINANCE')"
+          <button *ngIf="viewOrder.cancellation.state === 'CANCELLED' && viewOrder.cancellation.refundId && viewOrder.cancellation.refundState === 'REQUESTED' && canApproveRefund()"
             (click)="reviewRefund()" [disabled]="reviewingRefund()" class="mt-3 rounded-xl bg-brand px-4 py-2 font-semibold text-white disabled:opacity-50">
             {{ reviewingRefund() ? 'Checking refund...' : 'Review and approve refund' }}
           </button>
@@ -139,12 +139,12 @@ import { LucideEye } from '@lucide/angular';
               <p *ngIf="item.receiptReference" class="mt-1 text-xs text-muted-ink">Receipt: <span class="font-mono">{{ item.receiptReference }}</span> &bull; {{ item.restock ? 'Restocked' : 'Not restocked' }}</p>
               <p *ngIf="item.refundId" class="mt-1 text-xs text-muted-ink">Refund: {{ item.refundState }} ({{ item.refundId }})</p>
               <div class="mt-2 flex flex-wrap gap-2">
-                <ng-container *ngIf="item.state === 'REQUESTED' && admin.session.hasRole('OPERATIONS')">
+                <ng-container *ngIf="item.state === 'REQUESTED' && canOperateOrders()">
                   <button (click)="beginReturn(item, 'APPROVE')" [disabled]="returnBusy()" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Approve</button>
                   <button (click)="beginReturn(item, 'REJECT')" [disabled]="returnBusy()" class="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 disabled:opacity-50">Reject</button>
                 </ng-container>
-                <button *ngIf="item.state === 'APPROVED' && admin.session.hasRole('OPERATIONS')" (click)="beginReturn(item, 'RECEIVE')" [disabled]="returnBusy()" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Record receipt</button>
-                <button *ngIf="item.state === 'RECEIVED' && !item.refundId && admin.session.hasRole('FINANCE')" (click)="beginReturn(item, 'REFUND')" [disabled]="returnBusy()" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Request refund</button>
+                <button *ngIf="item.state === 'APPROVED' && canOperateOrders()" (click)="beginReturn(item, 'RECEIVE')" [disabled]="returnBusy()" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Record receipt</button>
+                <button *ngIf="item.state === 'RECEIVED' && !item.refundId && canApproveRefund()" (click)="beginReturn(item, 'REFUND')" [disabled]="returnBusy()" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Request refund</button>
               </div>
               <p *ngIf="item.state === 'RECEIVED' && !item.refundId && !returns()!.paystackRefundAvailable" class="mt-2 text-xs text-amber-700">
                 No verified Paystack settlement is available. Resolve payment and refund outside this automated flow.
@@ -182,23 +182,23 @@ import { LucideEye } from '@lucide/angular';
 
         <div class="rounded-xl border border-hairline bg-surface-alt/40 p-4">
           <h3 class="font-bold">Fulfilment</h3>
-          <p class="mt-1 text-sm text-muted-ink">Create a local test shipment from the order's allocated stock, then dispatch and confirm delivery.</p>
+          <p class="mt-1 text-sm text-muted-ink">PandaGo bookings are created automatically after checkout is eligible. Dispatch and delivery updates remain visible here.</p>
           <p *ngIf="fulfillmentError()" role="alert" class="mt-2 text-sm text-rose-700">{{ fulfillmentError() }}</p>
           <p *ngIf="shipment()" class="mt-2 text-sm font-medium">Shipment: {{ shipment()!.status }}</p>
+          <div *ngIf="shipment()?.status === 'CREATED'" class="mt-2 flex flex-wrap items-center gap-2 text-xs text-amber-700">
+            <span>PandaGo booking is being confirmed.</span>
+            <button type="button" (click)="refreshFulfillment()" [disabled]="fulfillmentBusy()" class="rounded-lg border border-amber-300 px-2.5 py-1 font-semibold disabled:opacity-50">Refresh fulfilment</button>
+          </div>
           <div *ngIf="cancellationBlocksFulfillment()" role="status" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             <p class="font-semibold">Cancellation pending — fulfilment actions are unavailable.</p>
             <p class="mt-1 text-xs">{{ cancellationFulfillmentMessage() }}</p>
           </div>
-          <div *ngIf="admin.session.hasRole('OPERATIONS') && !cancellationBlocksFulfillment()" class="mt-3 flex flex-wrap gap-2">
-            <button *ngIf="viewOrder.rawState === 'PROCESSING' && !shipment()" (click)="createShipment()" [disabled]="fulfillmentBusy()" class="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{{ fulfillmentBusy() ? 'Creating...' : 'Create shipment' }}</button>
-            <button *ngIf="shipment()?.status === 'READY' || shipment()?.status === 'CREATED'" (click)="dispatchShipment()" [disabled]="fulfillmentBusy()" class="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{{ fulfillmentBusy() ? 'Dispatching...' : 'Dispatch shipment' }}</button>
+          <div *ngIf="canOperateOrders() && !cancellationBlocksFulfillment()" class="mt-3 flex flex-wrap gap-2">
+            <button *ngIf="shipment()?.status === 'READY'" (click)="dispatchShipment()" [disabled]="fulfillmentBusy()" class="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{{ fulfillmentBusy() ? 'Dispatching...' : 'Dispatch shipment' }}</button>
             <button *ngIf="shipment()?.status === 'SHIPPED'" (click)="deliverShipment()" [disabled]="fulfillmentBusy()" class="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{{ fulfillmentBusy() ? 'Recording...' : 'Mark delivered' }}</button>
           </div>
         </div>
-        <div class="mt-4 flex items-center gap-2">
-          <p class="text-sm">Shipping and delivery update from recorded fulfillment operations.</p>
-          <button *ngIf="viewOrder.rawState === 'PAID' && (!viewOrder.cancellation || viewOrder.cancellation.state === 'REJECTED') && admin.session.hasRole('OPERATIONS')" (click)="admin.setOrderStatus(viewOrder.id, 'Processing')" class="rounded-xl bg-brand px-4 py-2 font-bold text-white">Release for processing</button>
-        </div>
+        <p class="mt-4 text-sm">Shipping and delivery update from recorded fulfillment operations.</p>
       </div>
     </div>
   `
@@ -239,7 +239,7 @@ export class AdminOrdersComponent implements OnInit {
     this.viewOrder = order;
     this.shipment.set(null);
     this.fulfillmentError.set(null);
-    if (this.admin.session.hasRole('OPERATIONS')) this.loadFulfillment(order.id);
+    if (this.canOperateOrders()) this.loadFulfillment(order.id);
     this.loadReturns(order.id);
   }
 
@@ -260,25 +260,34 @@ export class AdminOrdersComponent implements OnInit {
     });
   }
 
-  createShipment() {
-    if (!this.viewOrder || this.fulfillmentBusy() || this.cancellationBlocksFulfillment()) return;
-    this.fulfillmentBusy.set(true); this.fulfillmentError.set(null);
-    this.admin.getOrderFulfillment(this.viewOrder.id).pipe(
-      switchMap(view => this.admin.createManualShipment(this.viewOrder!.id, view.lines)),
-      finalize(() => this.fulfillmentBusy.set(false))
-    ).subscribe({ next: shipment => this.shipment.set(shipment), error: () => { this.loadFulfillment(this.viewOrder!.id); this.fulfillmentError.set(this.admin.errors()['Fulfillment'] || 'Shipment could not be created.'); } });
+  refreshFulfillment() {
+    if (this.viewOrder && !this.fulfillmentBusy()) this.loadFulfillment(this.viewOrder.id);
   }
 
   dispatchShipment() {
-    const shipment = this.shipment(); if (!shipment || this.fulfillmentBusy() || this.cancellationBlocksFulfillment()) return;
+    const order = this.viewOrder; if (!order || !this.shipment() || this.fulfillmentBusy() || this.cancellationBlocksFulfillment()) return;
     this.fulfillmentBusy.set(true); this.fulfillmentError.set(null);
-    this.admin.dispatchShipment(shipment).pipe(finalize(() => this.fulfillmentBusy.set(false))).subscribe({ next: result => { this.shipment.set(result); this.refreshOrders(); }, error: () => this.fulfillmentError.set(this.admin.errors()['Fulfillment'] || 'Shipment could not be dispatched.') });
+    this.admin.getOrderFulfillment(order.id).pipe(
+      switchMap(view => {
+        if (!view.shipment || view.shipment.status !== 'READY') return EMPTY;
+        this.shipment.set(view.shipment);
+        return this.admin.dispatchShipment(view.shipment);
+      }),
+      finalize(() => this.fulfillmentBusy.set(false))
+    ).subscribe({ next: result => { this.shipment.set(result); this.refreshOrders(); }, error: () => { this.loadFulfillment(order.id); this.fulfillmentError.set(this.admin.errors()['Fulfillment'] || 'Shipment could not be dispatched.'); } });
   }
 
   deliverShipment() {
-    const shipment = this.shipment(); if (!shipment || this.fulfillmentBusy() || this.cancellationBlocksFulfillment()) return;
+    const order = this.viewOrder; if (!order || !this.shipment() || this.fulfillmentBusy() || this.cancellationBlocksFulfillment()) return;
     this.fulfillmentBusy.set(true); this.fulfillmentError.set(null);
-    this.admin.deliverShipment(shipment).pipe(finalize(() => this.fulfillmentBusy.set(false))).subscribe({ next: result => { this.shipment.set(result); this.refreshOrders(); }, error: () => this.fulfillmentError.set(this.admin.errors()['Fulfillment'] || 'Delivery could not be recorded.') });
+    this.admin.getOrderFulfillment(order.id).pipe(
+      switchMap(view => {
+        if (!view.shipment || view.shipment.status !== 'SHIPPED') return EMPTY;
+        this.shipment.set(view.shipment);
+        return this.admin.deliverShipment(view.shipment);
+      }),
+      finalize(() => this.fulfillmentBusy.set(false))
+    ).subscribe({ next: result => { this.shipment.set(result); this.refreshOrders(); }, error: () => { this.loadFulfillment(order.id); this.fulfillmentError.set(this.admin.errors()['Fulfillment'] || 'Delivery could not be recorded.'); } });
   }
 
   private loadReturns(orderId: string) {
@@ -364,7 +373,7 @@ export class AdminOrdersComponent implements OnInit {
   reviewRefund() {
     const order = this.viewOrder;
     const id = order?.cancellation?.refundId;
-    if (!order || !id || this.reviewingRefund() || !this.admin.session.hasRole('FINANCE')) return;
+    if (!order || !id || this.reviewingRefund() || !this.canApproveRefund()) return;
     this.reviewingRefund.set(true);
     this.refundError.set(null);
     this.admin.getRefund(id).pipe(
@@ -422,6 +431,9 @@ export class AdminOrdersComponent implements OnInit {
     return !!state && state !== 'REJECTED';
   }
 
+  /** A full Admin may perform both order-operations and refund actions. */
+  canOperateOrders(): boolean { return this.admin.session.hasRole('ADMIN') || this.admin.session.hasRole('OPERATIONS'); }
+  canApproveRefund(): boolean { return this.admin.session.hasRole('ADMIN') || this.admin.session.hasRole('FINANCE'); }
   cancellationFulfillmentMessage(): string {
     const state = this.viewOrder?.cancellation?.state;
     if (state === 'WAITING_PAYMENT') return 'Waiting for the payment outcome before cancellation can finish.';

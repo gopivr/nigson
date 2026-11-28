@@ -48,20 +48,23 @@ public final class PandagoAdapter {
     private static final Set<String> REASONS = Set.of("ADDRESS_INCOMPLETE_MISSTATED", "BAD_WEATHER", "CLOSED", "COURIER_ACCIDENT", "COURIER_UNREACHABLE", "DELIVERY_ETA_TOO_LONG", "DUPLICATE_ORDER", "FOOD_QUALITY_SPILLAGE", "ITEM_UNAVAILABLE", "LATE_DELIVERY", "MISTAKE_ERROR", "NO_COURIER", "OUTSIDE_DELIVERY_AREA", "OUTSIDE_SERVICE_HOURS", "REASON_UNKNOWN", "TECHNICAL_PROBLEM", "TOO_BUSY", "UNABLE_TO_FIND", "UNABLE_TO_PAY", "UNREACHABLE", "WRONG_ORDER_ITEMS_DELIVERED");
     private final ProviderHttp api, auth;
     private final ProviderHttp.Mode mode;
-    private final String clientId, keyId, scope, vendorId, accountHash;
+    private final String clientId, keyId, scope, vendorId, accountHash, senderNotes;
     private final PrivateKey privateKey;
     private final Clock clock;
     private String accessToken;
     private Instant tokenExpiry = Instant.EPOCH;
 
     public PandagoAdapter(String environment, ProviderHttp.Mode mode, String apiBase, String authBase, String clientId, String keyId, String scope, String vendorId, String pem, Clock clock) {
+        this(environment, mode, apiBase, authBase, clientId, keyId, scope, vendorId, pem, null, clock);
+    }
+    public PandagoAdapter(String environment, ProviderHttp.Mode mode, String apiBase, String authBase, String clientId, String keyId, String scope, String vendorId, String pem, String senderNotes, Clock clock) {
         if (mode == null || clock == null || !"pandago.api.ng.*".equals(scope)) throw invalid();
         this.clientId = identifier(clientId); this.keyId = identifier(keyId); this.vendorId = identifier(vendorId);
         if (mode == ProviderHttp.Mode.TEST && (!"https://api-infra-eu-central-1.stg.ondemandrider.net".equals(apiBase) || !"https://sts-st.deliveryhero.io".equals(authBase)) ||
             mode == ProviderHttp.Mode.LIVE && (!"https://ondemand-api-glovoapp.deliveryhero.io".equals(apiBase) || !"https://sts.deliveryhero.io".equals(authBase))) throw new IllegalArgumentException("PANDAGO_MODE_TARGET_MISMATCH");
         api = new ProviderHttp(environment, mode, apiBase, "pandago-mock", Set.of("api-infra-eu-central-1.stg.ondemandrider.net", "ondemand-api-glovoapp.deliveryhero.io"), clientId, keyId, vendorId);
         auth = new ProviderHttp(environment, mode, authBase, "pandago-mock", Set.of("sts-st.deliveryhero.io", "sts.deliveryhero.io"), clientId, keyId);
-        this.mode = mode; this.scope = scope; this.clock = clock;
+        this.mode = mode; this.scope = scope; this.clock = clock; this.senderNotes = senderNotes == null ? null : text(senderNotes, 2048);
         try {
             if (pem == null || pem.length() > 16384 || !pem.strip().startsWith("-----BEGIN PRIVATE KEY-----") || !pem.strip().endsWith("-----END PRIVATE KEY-----")) throw invalid();
             byte[] der = Base64.getDecoder().decode(pem.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "").replaceAll("\\s", ""));
@@ -142,7 +145,8 @@ public final class PandagoAdapter {
         Objects.requireNonNull(destination);
         Instant scheduled = preorderedFor(preorderedFor);
         var request = EventCodec.JSON.createObjectNode();
-        request.putObject("sender").put("client_vendor_id", vendorId);
+        var senderNode = request.putObject("sender").put("client_vendor_id", vendorId);
+        if (senderNotes != null) senderNode.put("notes", senderNotes);
         request.putObject("recipient").putObject("location").put("address", destination.address()).put("latitude", destination.latitude()).put("longitude", destination.longitude());
         preordered(request, scheduled);
         var response = call("POST", "/quotes", request, false);
@@ -214,6 +218,8 @@ public final class PandagoAdapter {
         Instant scheduled = preorderedFor(preorderedFor);
         var request = EventCodec.JSON.createObjectNode();
         request.put("client_order_id", clientOrderId.toString());
+        var senderNode = request.putObject("sender").put("client_vendor_id", vendorId);
+        if (senderNotes != null) senderNode.put("notes", senderNotes);
         var recipientNode = request.putObject("recipient").put("name", recipient.name()).put("phone_number", recipient.phone());
         if (recipient.notes() != null) recipientNode.put("notes", recipient.notes());
         request.putObject("pickup_tasks").put("pickup_code", code);

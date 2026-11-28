@@ -52,6 +52,7 @@ export * from './lib/quote.service';
 export * from './lib/account.service';
 
 export * from './lib/review.service';
+export * from './lib/write-review.component';
 
 export * from './lib/marketing.service';
 

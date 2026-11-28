@@ -10,6 +10,7 @@ import { SessionService } from "./session.service";
 export interface OrderItem {
   lineId: string;
   skuId: string;
+  productId?: string;
   sku: string;
   name: string;
   quantity: number;
@@ -19,6 +20,8 @@ export interface OrderItem {
 
 export interface OrderAddress {
   line1: string;
+  /** Floor, door and rider instructions recorded at checkout. */
+  line2?: string;
   city: string;
   state: string;
   countryCode: string;
@@ -56,6 +59,7 @@ export interface BackendOrder {
   orderNumber: string;
   status: "PENDING" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "PAYMENT_HOLD" | "REFUNDING" | "REFUNDED";
   paymentStatus: "UNPAID" | "PENDING" | "PAID" | "PARTIALLY_REFUNDED" | "REFUNDED" | "FAILED";
+  paymentMethod: "HOSTED" | "CASH_ON_DELIVERY";
   items: OrderItem[];
   subtotalMinorUnits: number;
   discountMinorUnits: number;
@@ -197,11 +201,13 @@ export class OrderService {
       orderNumber: raw?.orderNumber || '',
       status: raw?.status,
       paymentStatus: raw?.paymentStatus,
+      paymentMethod: raw?.paymentMethod === 'CASH_ON_DELIVERY' ? 'CASH_ON_DELIVERY' : 'HOSTED',
       cancellation: raw?.cancellation ?? null,
       cancellationAllowed: raw?.cancellationAllowed === true,
       items: lines.map((l: any) => ({
         lineId: l.id || l.lineId,
         skuId: l.skuId,
+        productId: l.productId || '',
         sku: l.skuCode || l.sku || '',
         name: l.name || '',
         quantity: Number(l.quantity) || 1,
@@ -217,6 +223,7 @@ export class OrderService {
       currency: raw?.currency || 'NGN',
       deliveryAddress: raw?.address ? {
         line1: raw.address.line1 || '',
+        line2: raw.address.line2 || '',
         city: raw.address.city || '',
         state: raw.address.region || raw.address.state || '',
         countryCode: raw.address.countryCode || 'NG',

@@ -14,6 +14,7 @@ const order: BackendOrder = {
   orderNumber: 'NIG_01a1e1f37f847c1c97906a048b3b651e',
   status: 'PAID',
   paymentStatus: 'PAID',
+  paymentMethod: 'HOSTED',
   items: [{
     lineId: 'line-1', skuId: 'sku-1', sku: 'NX-PB20-BLK',
     name: 'Nexa Power Bank 20000 mAh', quantity: 1, unitPriceMinorUnits: 2499900

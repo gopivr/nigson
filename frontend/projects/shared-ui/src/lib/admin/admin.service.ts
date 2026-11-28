@@ -49,9 +49,11 @@ export type AdminPage = {
   image: string; status: "Published" | "Draft"; updatedAt: string;
 };
 
+export type AdminReviewStatus = "Pending" | "Published" | "Withdrawn" | "Rejected";
 export type AdminReview = {
-  id: string; version?: number; state?: string; sku: string; product: string; author: string; rating: number;
-  text: string; date: string; status: "Published" | "Hidden";
+  id: string; version?: number; state?: string; kind?: string; productId?: string | null;
+  sku: string; product: string; author: string; title?: string | null;
+  rating: number | null; text: string; verifiedPurchase?: boolean; date?: string; status: AdminReviewStatus;
 };
 
 export type LeadStatus = "Pending" | "Under Review" | "Approved" | "Rejected";
@@ -122,7 +124,7 @@ export type AdminOrder = {
   id: string; version?: number; rawState?: string; number: string; date: string;
   customer: { name: string; email: string; phone: string; address: string };
   items: { lineId?: string; sku: string; name: string; qty: number; price: number }[];
-  total: number; paymentStatus: "Paid" | "Pending" | "Refunded";
+  total: number; paymentStatus: "Paid" | "Pending" | "Refunded"; paymentMethod?: "Online" | "Cash on Delivery";
   status: AdminOrderStatus; delivery: string; timeline: { label: string; date: string }[];
 };
 
@@ -503,7 +505,7 @@ export class AdminService {
     if (!this.session.authenticated() || !this.session.isStaff()) return;
     this.http.get<any[]>('/api/v1/markets').subscribe({ next: rows => this.distributorMarket.set(rows.find(row => row.code === 'NG') ?? null), error: error => this.errors.update(all => ({ ...all, markets: this.message(error) })) });
     if (this.session.hasRole('CONTENT_EDITOR') || this.session.hasRole('OPERATIONS')) this.loadStaffProducts().subscribe();
-    if (this.session.hasRole('OPERATIONS')) { this.loadStaffOrders().subscribe(); this.loadStockLocations().subscribe(); this.loadStockMovements().subscribe(); }
+    if (this.session.hasRole('OPERATIONS') || this.session.hasRole('ADMIN')) { this.loadStaffOrders().subscribe(); this.loadStockLocations().subscribe(); this.loadStockMovements().subscribe(); }
     if (this.session.hasRole('SALES')) { this.loadStaffCustomers().subscribe(); this.loadStaffQuotes().subscribe(); this.loadStaffInquiries().subscribe(); this.loadStaffApplications().subscribe(); }
     if (this.session.hasRole('ADMIN')) this.loadStaffUsers().subscribe();
     if (this.session.hasRole('CONTENT_PUBLISHER')) this.loadStaffReviews().subscribe();
@@ -758,6 +760,7 @@ export class AdminService {
       afterSales: attention.get(order.id) ?? null,
       customer: { name: order.address?.recipient || '', email: '', phone: order.address?.phone || '', address: [order.address?.line1, order.address?.city, order.address?.region].filter(Boolean).join(', ') },
       items: (order.lines || []).map((line: any) => ({ lineId: line.id, sku: line.skuCode, name: line.name, qty: Number(line.quantity), price: Number(line.unitAmount) })), total: Number(order.totals.grandTotal), paymentStatus: order.paymentStatus === 'PAID' ? 'Paid' as const : order.paymentStatus === 'REFUNDED' ? 'Refunded' as const : 'Pending' as const,
+      paymentMethod: order.paymentMethod === 'CASH_ON_DELIVERY' ? 'Cash on Delivery' as const : 'Online' as const,
       status: ({ PENDING: 'Pending', PAID: 'Confirmed', PROCESSING: 'Processing', SHIPPED: 'Shipped', DELIVERED: 'Delivered', CANCELLED: 'Cancelled' } as any)[order.status] || order.status,
       delivery: order.fulfillmentStatus, timeline: []
       }));
@@ -854,16 +857,22 @@ export class AdminService {
       paystackRefundAvailable: raw?.paystackRefundAvailable === true
     };
   }
-  setOrderStatus(id: string, status: string): void {
+  releaseOrderForProcessing(id: string): Observable<AdminOrder[]> {
     const order = this.orders().find(row => row.id === id);
+    return this.http.post(`/api/v1/staff/orders/${id}/processing`, { reason: 'Order released for processing by operations' }, { headers: this.headers(order?.version) }).pipe(
+      switchMap(() => this.loadStaffOrders()),
+      catchError(error => this.fail('Order processing', error))
+    );
+  }
+  setOrderStatus(id: string, status: string): void {
     if (status !== 'Processing') { this.errors.update(all => ({ ...all, Orders: 'Shipping and delivery require a recorded shipment and stock allocation. They cannot be changed as a display status.' })); return; }
-    this.http.post(`/api/v1/staff/orders/${id}/processing`, { reason: 'Order released for processing by operations' }, { headers: this.headers(order?.version) }).pipe(switchMap(() => this.loadStaffOrders()), catchError(error => this.fail('Order processing', error))).subscribe({ error: () => { } });
+    this.releaseOrderForProcessing(id).subscribe({ error: () => { } });
   }
   getOrderFulfillment(orderId: string): Observable<{ orderId: string; lines: Array<{ orderLineId: string; balanceId: string; quantity: string }>; shipment: { id: string; status: string; version: number; trackingUrl: string | null } | null }> {
     return this.http.get<{ orderId: string; lines: Array<{ orderLineId: string; balanceId: string; quantity: string }>; shipment: { id: string; status: string; version: number; trackingUrl: string | null } | null }>(`/api/v1/staff/orders/${orderId}/fulfillment`).pipe(catchError(error => this.fail('Fulfillment', error)));
   }
-  createManualShipment(orderId: string, lines: Array<{ orderLineId: string; balanceId: string; quantity: string }>): Observable<any> {
-    return this.http.post(`/api/v1/staff/orders/${orderId}/shipments`, { lines, provider: 'MANUAL', providerReference: `LOCAL-${orderId.slice(0, 8)}` }, { headers: this.headers().set('Idempotency-Key', crypto.randomUUID()) }).pipe(catchError(error => this.fail('Fulfillment', error)));
+  bookPandagoShipment(orderId: string, lines: Array<{ orderLineId: string; balanceId: string; quantity: string }>): Observable<any> {
+    return this.http.post(`/api/v1/staff/orders/${orderId}/shipments`, { lines, provider: 'PANDAGO' }, { headers: this.headers().set('Idempotency-Key', crypto.randomUUID()) }).pipe(catchError(error => this.fail('Fulfillment', error)));
   }
   dispatchShipment(shipment: { id: string; version: number }): Observable<any> {
     return this.http.post(`/api/v1/staff/shipments/${shipment.id}/dispatch`, { reason: 'Local test shipment dispatched by operations' }, { headers: this.headers(shipment.version).set('Idempotency-Key', crypto.randomUUID()) }).pipe(catchError(error => this.fail('Fulfillment', error)));
@@ -1107,10 +1116,37 @@ export class AdminService {
     }).pipe(catchError(error=>throwError(()=>error)));
   }
   loadStaffReviews(): Observable<AdminReview[]> {
-    return this.table('Reviews', this.rows('/api/v1/staff/reviews').pipe(map(rows => rows.map(row => ({ id: row.id, sku: '', product: row.productId || '', author: row.authorName || row.author || 'Customer', rating: row.rating, text: row.text || row.body, date: row.createdAt, status: row.state === 'PUBLISHED' ? 'Published' as const : 'Hidden' as const, version: row.version, state: row.state })))), this.reviews);
+    return this.table('Reviews', this.rows('/api/v1/staff/reviews').pipe(map(rows => {
+      const staffProducts = new Map(this.products().map(p => [p.id, p]));
+      const publicProducts = new Map(this.catalog.products().map(p => [p.id, p]));
+      return rows.map(row => {
+        const match = row.productId ? (staffProducts.get(row.productId) || publicProducts.get(row.productId)) : undefined;
+        const status: AdminReviewStatus =
+          row.state === 'PUBLISHED' ? 'Published' :
+          row.state === 'WITHDRAWN' ? 'Withdrawn' :
+          row.state === 'REJECTED' ? 'Rejected' :
+          'Pending';
+        return {
+          id: row.id,
+          sku: match?.sku || '',
+          productId: row.productId || null,
+          product: match?.name || row.productId || '',
+          author: row.authorName || row.author || (row.verifiedPurchase ? 'Verified Buyer' : 'Customer'),
+          title: row.title || null,
+          kind: row.kind || 'PRODUCT',
+          rating: row.rating ?? null,
+          text: row.text || row.body || '',
+          verifiedPurchase: Boolean(row.verifiedPurchase),
+          date: row.createdAt,
+          status,
+          version: row.version,
+          state: row.state
+        };
+      });
+    })), this.reviews);
   }
-  moderateReview(id: string, decision: 'PUBLISH' | 'WITHDRAW' | 'REJECT'): Observable<any> {
-    return defer(() => { const row = this.reviews().find(row => row.id === id); if (row?.version == null) throw new Error('Reload the current review before moderating.'); return this.http.post<any>(`/api/v1/staff/reviews/${id}/moderation`, { decision, reason: 'Review moderated by content publisher' }, { headers: this.headers(row.version) }); }).pipe(switchMap(result => this.loadStaffReviews().pipe(map(() => result))), catchError(error => this.fail('Review moderation', error)));
+  moderateReview(id: string, decision: 'PUBLISH' | 'WITHDRAW' | 'REJECT', reason = 'Review moderated by content publisher'): Observable<any> {
+    return defer(() => { const row = this.reviews().find(row => row.id === id); if (row?.version == null) throw new Error('Reload the current review before moderating.'); return this.http.post<any>(`/api/v1/staff/reviews/${id}/moderation`, { decision, reason }, { headers: this.headers(row.version) }); }).pipe(switchMap(result => this.loadStaffReviews().pipe(map(() => result))), catchError(error => this.fail('Review moderation', error)));
   }
   loadCommerceReport(from?: string, to?: string): Observable<any> { return this.http.get('/api/v1/staff/reports/commerce', { context: new HttpContext().set(LOCAL_API_FAILURE_CODES,['422:FEATURE_DISABLED']), params: { from: from || new Date(Date.now() - 30 * 86400000).toISOString(), to: to || new Date().toISOString(), currency: 'NGN' } }).pipe(catchError(error => throwError(() => error))); }
   loadEngagementReport(from?: string, to?: string): Observable<any> { return this.http.get('/api/v1/staff/reports/engagement', { params: { from: from || new Date(Date.now() - 30 * 86400000).toISOString(), to: to || new Date().toISOString() } }).pipe(catchError(error => this.fail('Engagement report', error))); }

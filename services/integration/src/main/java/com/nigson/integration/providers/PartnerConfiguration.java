@@ -22,7 +22,7 @@ public class PartnerConfiguration {
   try {
    var path=java.nio.file.Path.of(e.getRequiredProperty("PANDAGO_PRIVATE_KEY_FILE"));
    if(!java.nio.file.Files.isRegularFile(path)||java.nio.file.Files.size(path)>16384)throw new IllegalArgumentException("PANDAGO_PRIVATE_KEY_FILE_INVALID");
-   return new PandagoAdapter(e.getRequiredProperty("APP_ENV"),ProviderHttp.Mode.valueOf(e.getRequiredProperty("PANDAGO_MODE")),e.getRequiredProperty("PANDAGO_BASE_URL"),e.getRequiredProperty("PANDAGO_AUTH_BASE_URL"),e.getRequiredProperty("PANDAGO_CLIENT_ID"),e.getRequiredProperty("PANDAGO_KEY_ID"),e.getRequiredProperty("PANDAGO_SCOPE"),e.getRequiredProperty("PANDAGO_CLIENT_VENDOR_ID"),java.nio.file.Files.readString(path),java.time.Clock.systemUTC());
+   return new PandagoAdapter(e.getRequiredProperty("APP_ENV"),ProviderHttp.Mode.valueOf(e.getRequiredProperty("PANDAGO_MODE")),e.getRequiredProperty("PANDAGO_BASE_URL"),e.getRequiredProperty("PANDAGO_AUTH_BASE_URL"),e.getRequiredProperty("PANDAGO_CLIENT_ID"),e.getRequiredProperty("PANDAGO_KEY_ID"),e.getRequiredProperty("PANDAGO_SCOPE"),e.getRequiredProperty("PANDAGO_CLIENT_VENDOR_ID"),java.nio.file.Files.readString(path),e.getRequiredProperty("NIGSON_PANDAGO_SENDER_NOTES"),java.time.Clock.systemUTC());
   }catch(java.io.IOException failure){throw new IllegalArgumentException("PANDAGO_PRIVATE_KEY_FILE_UNREADABLE");}
  }
  @Bean @ConditionalOnProperty(name="NIGSON_TERMII_ENABLED",havingValue="true")
