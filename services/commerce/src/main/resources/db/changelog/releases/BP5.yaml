@@ -23,6 +23,12 @@
         "file": "../062-bp5-constraints.yaml",
         "relativeToChangelogFile": true
       }
+    },
+    {
+      "include": {
+        "file": "../063-bp5-selected-cart-checkout.yaml",
+        "relativeToChangelogFile": true
+      }
     }
   ]
 }

@@ -54,6 +54,8 @@ resource "aws_iam_role" "task" {
 }
 
 resource "aws_ecs_task_definition" "migration" {
+  lifecycle { create_before_destroy = true }
+  skip_destroy             = true
   for_each                 = var.migration_password_secret_arns
   family                   = "nigson-${var.environment}-${each.key}-migration-${var.migration_release}"
   requires_compatibilities = ["FARGATE"]

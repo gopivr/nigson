@@ -204,18 +204,23 @@ export class CatalogService {
 
   readonly CAT_IMG: Record<string, string> = {
     'Power Banks': '/assets/cat-powerbank.jpg',
+    'Power': '/assets/home-category-power.png',
     'Earbuds': '/assets/cat-earbuds.jpg',
+    'Audio': '/assets/home-category-audio.png',
     'Cables': '/assets/cat-cable.jpg',
+    'Mobile Accessories': '/assets/home-category-mobile-accessories.png',
     'Chargers': '/assets/cat-charger.jpg',
+    'Charging': '/assets/home-category-charging.png',
     'Extension Sockets': '/assets/cat-powerbank.jpg',
     'Motion-Activated Lights': '/assets/hero-accessories.jpg',
     'Wireless Chargers': '/assets/cat-charger.jpg',
     'Car Chargers': '/assets/cat-charger.jpg',
+    'Car Accessories': '/assets/home-category-car-accessories.png',
     'Home Chargers': '/assets/cat-charger.jpg',
     'Adapters': '/assets/cat-charger.jpg',
     'Power Strips': '/assets/cat-powerbank.jpg',
     'Lighting': '/assets/hero-accessories.jpg',
-    'FMCG': '/assets/hero-accessories.jpg',
+    'FMCG': '/assets/home-category-fmcg.png',
   };
   readonly FALLBACK_IMG = '/assets/hero-accessories.jpg';
 
@@ -329,7 +334,7 @@ export class CatalogService {
     const category = detail?.categories?.[0];
     const override = this.getProductOverride(item.id) || (sku?.code ? this.getProductOverride(sku.code) : null);
     const assetImages: string[] = (detail?.assets ?? []).map((a: any) => this.resolveImageUrl(a.url)).filter(Boolean);
-    const primaryImage = item.imageUrl ? this.resolveImageUrl(item.imageUrl) : this.FALLBACK_IMG;
+    const primaryImage = item.imageUrl ? this.resolveImageUrl(item.imageUrl) : '';
     const specs = detail?.specifications || {};
 
     const product: Product = {
@@ -343,7 +348,7 @@ export class CatalogService {
       categoryId: category?.id || '',
       categoryName: category?.name || '',
       description: (detail?.description || item.name || '').trim(),
-      images: assetImages.length ? assetImages : [primaryImage],
+      images: assetImages.length ? assetImages : (primaryImage ? [primaryImage] : []),
       publicationStatus: item.available ? 'PUBLISHED' : 'UNAVAILABLE',
       brand: detail?.brand?.name || item.brandName || '',
       tags: [],
@@ -581,7 +586,7 @@ export class CatalogService {
   }
 
   primaryImage(product: Product): string {
-    return product.images?.[0] ?? this.imageFor(product.categoryName ?? '');
+    return product.images?.[0] || this.imageFor(product.categoryName ?? '');
   }
 
   // ─── Helpers ─────────────────────────────────────────────────────────────

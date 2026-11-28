@@ -120,14 +120,18 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
           
           <div>
             <label class="mb-2 block text-xs font-bold uppercase tracking-widest text-muted-ink">Quote response</label>
-            <textarea rows="3" [(ngModel)]="reply" placeholder="Enter the pricing and lead time you want to send..." class="w-full rounded-[20px] border border-gray-200 bg-white px-5 py-4 text-sm text-ink shadow-sm focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/20"></textarea>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <input type="number" min="0" step="0.01" [(ngModel)]="offerPrice" placeholder="Unit price (NGN)" class="rounded-xl border border-gray-200 px-4 py-3 text-sm" />
+              <input type="date" [(ngModel)]="offerValidUntil" class="rounded-xl border border-gray-200 px-4 py-3 text-sm" />
+            </div>
+            <textarea rows="3" [(ngModel)]="reply" placeholder="Delivery time or terms for the customer..." class="mt-3 w-full rounded-[20px] border border-gray-200 bg-white px-5 py-4 text-sm text-ink shadow-sm focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/20"></textarea>
           </div>
           
           <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <select [(ngModel)]="view().status" (change)="setStatus(view().id, view().status)" class="rounded-full border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-ink shadow-sm outline-none focus:border-gray-300 focus:ring-4 focus:ring-gray-100">
-              <option *ngFor="let s of rawStatuses" [value]="s">{{ s }}</option>
-            </select>
-            <button (click)="sendQuote(view().id)" [disabled]="!reply" class="rounded-full bg-brand px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-600 shadow-sm transition-colors disabled:opacity-50">Send quote</button>
+            <div class="flex gap-3 ml-auto">
+              <button (click)="setStatus(view().id, 'Closed'); view.set(null)" class="rounded-full border border-gray-200 px-5 py-2.5 text-sm font-bold">Close</button>
+              <button (click)="sendQuote(view())" [disabled]="!view().quantity || !offerPrice || !offerValidUntil || sending" class="rounded-full bg-brand px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-600 shadow-sm transition-colors disabled:opacity-50">{{ sending ? 'Sending…' : 'Send offer' }}</button>
+            </div>
           </div>
         </div>
       </div>
@@ -144,6 +148,9 @@ export class AdminQuotesComponent implements OnInit {
   statusFilter = signal('All statuses');
   view = signal<any>(null);
   reply = '';
+  offerPrice = '';
+  offerValidUntil = '';
+  sending = false;
 
   rawStatuses = ["Pending", "Under Review", "Quoted", "Closed"];
   statuses = ["All statuses", ...this.rawStatuses];
@@ -173,6 +180,9 @@ export class AdminQuotesComponent implements OnInit {
   viewDetail(quote: any) {
     this.view.set({ ...quote });
     this.reply = '';
+    this.offerPrice = '';
+    const expiry = new Date(); expiry.setDate(expiry.getDate() + 7);
+    this.offerValidUntil = expiry.toISOString().slice(0, 10);
   }
 
   setStatus(id: string, s: any) {
@@ -182,9 +192,12 @@ export class AdminQuotesComponent implements OnInit {
     }
   }
 
-  sendQuote(id: string) {
-    if (!this.reply.trim()) return;
-    this.setStatus(id, "Quoted");
-    this.view.set(null);
+  sendQuote(row: any) {
+    if (!row || !this.offerPrice || !this.offerValidUntil) return;
+    this.sending = true;
+    this.admin.sendQuoteOffer(row, String(this.offerPrice), `${this.offerValidUntil}T23:59:59Z`, this.reply, String(row.quantity)).subscribe({
+      next: () => { this.sending = false; this.view.set(null); },
+      error: () => { this.sending = false; }
+    });
   }
 }

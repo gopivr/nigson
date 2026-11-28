@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { forkJoin, of, catchError } from 'rxjs';
 import { CatalogService, PageHeaderComponent, Product, QuoteService, ShopService } from 'shared-ui';
 import { LucideCheckCircle2 } from '@lucide/angular';
@@ -99,11 +99,13 @@ interface QuoteSkuOption {
   `
 })
 export class QuoteComponent implements OnInit {
+  private readonly uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   private http = inject(HttpClient);
   private catalog = inject(CatalogService);
   shop = inject(ShopService);
   quoteSvc = inject(QuoteService);
   router = inject(Router);
+  route = inject(ActivatedRoute);
 
   products = signal<Product[]>([]);
   skuOptions = signal<QuoteSkuOption[]>([]);
@@ -124,6 +126,7 @@ export class QuoteComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    const requestedProductId = this.route.snapshot.queryParamMap.get('productId');
     const user = this.shop.user();
     if (user) {
       if (!this.f.name && user.fullName) this.f.name = user.fullName;
@@ -136,9 +139,15 @@ export class QuoteComponent implements OnInit {
       products: this.catalog.loadProducts({ page: 0, size: 100 }).pipe(catchError(() => of({ content: [] as Product[] } as any)))
     }).subscribe({
       next: ({ markets, products }: { markets: Array<{ id: string; code: string }>; products: any }) => {
-        this.marketId.set(markets.find(market => market.code === 'NG')?.id ?? '4a2f96cf-71df-4a6c-b3a1-7718c5f0bdf2');
+        const nigeriaMarket = markets.find(market => market.code === 'NG');
+        this.marketId.set(nigeriaMarket?.id ?? null);
+        if (!nigeriaMarket) this.error.set('Nigeria pricing is not available right now. Please refresh and try again.');
         this.products.set(((products?.content as Product[]) || []).filter((product: Product) => product.publicationStatus === 'PUBLISHED'));
         if (this.products().length === 0) this.error.set('No catalogue products are currently available for quotes.');
+        if (requestedProductId && this.products().some(product => product.id === requestedProductId)) {
+          this.f.productId = requestedProductId;
+          this.onProductChanged(requestedProductId);
+        }
         this.loadingOptions.set(false);
       },
       error: () => {
@@ -163,7 +172,8 @@ export class QuoteComponent implements OnInit {
         if (options.length === 1) {
           this.f.skuId = options[0].id;
         } else if (options.length === 0) {
-          this.f.skuId = product.skuId || product.id || '';
+          // A product UUID is not a SKU UUID. Only use an authoritative SKU.
+          this.f.skuId = product.skuId && this.uuidPattern.test(product.skuId) ? product.skuId : '';
         }
       },
       error: () => this.error.set('Unable to load variants for this product. Please choose another product.')
@@ -180,9 +190,24 @@ export class QuoteComponent implements OnInit {
     }
 
     const product = this.selectedProduct();
-    const skuId = this.f.skuId || product?.skuId || product?.id;
+    const skuId = this.f.skuId || product?.skuId;
     if (!product || !skuId || !this.f.quantity || Number(this.f.quantity) <= 0) {
       this.error.set('Select an available product variant and enter a valid quantity.');
+      return;
+    }
+
+    const marketId = this.marketId();
+    if (!marketId || !this.uuidPattern.test(marketId)) {
+      this.error.set('Nigeria pricing is not configured. Refresh the page before requesting a quote.');
+      return;
+    }
+    if (!this.uuidPattern.test(skuId)) {
+      this.error.set('This product does not have a valid quoteable SKU. Select another product or activate its SKU in Admin.');
+      return;
+    }
+    const quantity = String(this.f.quantity).trim();
+    if (!/^[0-9]+(?:\.[0-9]{1,3})?$/.test(quantity) || Number(quantity) <= 0) {
+      this.error.set('Enter a positive quantity with no more than three decimal places.');
       return;
     }
 
@@ -190,10 +215,10 @@ export class QuoteComponent implements OnInit {
     const skuCode = selectedOption?.code || product.sku || skuId;
 
     this.quoteSvc.submitQuote({
-      marketId: this.marketId() || '4a2f96cf-71df-4a6c-b3a1-7718c5f0bdf2',
-      products: [{ skuId: skuId, quantity: String(this.f.quantity).trim() }],
+      marketId,
+      products: [{ skuId, quantity }],
       subject: `Quote request - ${product.name}`,
-      message: this.f.message.trim(),
+      message: this.f.message.trim() || 'Please provide your best wholesale price and delivery timeline.',
       productName: product.name,
       skuCode: skuCode,
       contact: {
@@ -209,7 +234,8 @@ export class QuoteComponent implements OnInit {
       },
       error: (err) => {
         console.error('[QuoteComponent] submit failed:', err);
-        this.error.set('Failed to submit quote request. Please check your details and try again.');
+        const detail = err?.error?.detail || err?.error?.message;
+        this.error.set(detail ? `Failed to submit quote request: ${detail}` : 'Failed to submit quote request. Please check your details and try again.');
       }
     });
   }

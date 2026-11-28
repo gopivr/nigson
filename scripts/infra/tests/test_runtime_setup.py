@@ -2,6 +2,7 @@
 import copy
 import importlib.util
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -102,6 +103,12 @@ class RuntimeSetupTests(unittest.TestCase):
     def run_setup(self,apply=True,check=None):
         runner=R.RuntimeSetup(self.pipeline,self.aws,release(),apply,realm_check=check or (lambda issuer:self.events.append('realm')))
         runner.run();return runner
+    def test_legacy_release_is_refused_before_terraform_initialization(self):
+        value=release();del value['components']['operations']
+        runner=R.RuntimeSetup(self.pipeline,self.aws,value,False)
+        with self.assertRaisesRegex(ValueError,'scan-qualified operations image'):runner.run()
+        self.assertEqual(self.events,[])
+
     def test_templates_migrations_bootstrap_identity_and_app_activation_are_ordered(self):
         runner=self.run_setup()
         self.assertEqual(runner.runner.record['status'],'RUNTIME_ACTIVATED')
@@ -196,6 +203,19 @@ class RuntimeSetupTests(unittest.TestCase):
         bad=configuration();bad['application_environment']['commerce']['PAYSTACK_SECRET_KEY']='isolated-test-key';self.config=bad
         with self.assertRaisesRegex(ValueError,'Secret values'):self.run_setup()
         self.assertFalse(any(x.startswith('apply:') for x in self.events))
+    def test_foundation_network_drift_requires_foundation_apply_not_a_runtime_exception(self):
+        for kind in ['egress','ingress']:
+            for actions in [['create'],['update'],['delete','create']]:
+                address='aws_vpc_security_group_'+kind+'_rule.owner_database["commerce"]'
+                change={'address':address,'type':'aws_vpc_security_group_'+kind+'_rule','change':{'actions':actions}}
+                with self.subTest(kind=kind,actions=actions),self.assertRaises(ValueError) as error:
+                    R.guard_plan({'resource_changes':[change]})
+                message=str(error.exception)
+                self.assertIn('foundation network reconciliation',message)
+                self.assertIn('actions: '+'/'.join(actions),message)
+                self.assertIn('action apply',message)
+        R.guard_plan({'resource_changes':[{'address':address,'type':change['type'],'change':{'actions':['no-op']}}]})
+
     def test_plan_guard_denies_deletions_and_database_changes(self):
         for address,kind,actions in [('module.compute.aws_ecs_service.service["commerce"]','aws_ecs_service',['delete','create']),('module.identity.aws_db_instance.identity','aws_db_instance',['update']),('module.frontend.aws_cloudfront_distribution.frontend','aws_cloudfront_distribution',['update'])]:
             with self.subTest(address=address),self.assertRaises(ValueError):
@@ -204,3 +224,211 @@ class RuntimeSetupTests(unittest.TestCase):
         self.run_setup()
         self.assertNotIn('get-secret-value',self.events)
         self.assertEqual(self.events.count('describe-secret'),1)
+
+
+def conflicting_egress_owners(source):
+    groups={name:body for name,body in re.findall(r'^resource "aws_security_group" "([^\"]+)" \{\n(.*?)^\}',source,re.MULTILINE|re.DOTALL)}
+    targets=set()
+    for body in re.findall(r'^resource "aws_vpc_security_group_egress_rule" "[^\"]+" \{\n(.*?)^\}',source,re.MULTILINE|re.DOTALL):
+        targets.update(re.findall(r'^\s*security_group_id\s*=\s*aws_security_group\.([A-Za-z0-9_]+)',body,re.MULTILINE))
+    return {name for name in targets if name in groups and re.search(r'^\s*egress\s*(?:=|\{)',groups[name],re.MULTILINE)}
+
+
+class EgressOwnershipTests(unittest.TestCase):
+    def test_static_configuration_cannot_clear_standalone_outbound_rules(self):
+        for path in (ROOT/'infrastructure/terraform/aws/modules').glob('*/main.tf'):
+            with self.subTest(module=path.parent.name):
+                self.assertEqual(conflicting_egress_owners(path.read_text()),set(),
+                    'Inline egress must not compete with standalone outbound rule resources')
+
+    def test_empty_inline_policy_is_detected_but_unmanaged_egress_is_allowed(self):
+        source='resource "aws_security_group" "task" {\n  egress = []\n}\nresource "aws_vpc_security_group_egress_rule" "database" {\n  security_group_id = aws_security_group.task.id\n}\n'
+        self.assertEqual(conflicting_egress_owners(source),{'task'})
+        self.assertEqual(conflicting_egress_owners(source.replace('  egress = []\n','')),set())
+
+    def test_referenced_destination_group_does_not_own_the_outbound_rule(self):
+        source='resource "aws_security_group" "database" {\n  egress = []\n}\nresource "aws_vpc_security_group_egress_rule" "database" {\n  security_group_id = var.task_group\n  referenced_security_group_id = aws_security_group.database.id\n}\n'
+        self.assertEqual(conflicting_egress_owners(source),set())
+
+
+class MissingDatabaseRuleRepairTests(unittest.TestCase):
+    def plan(self, owner='commerce', phase=1):
+        vpc='vpc-01234567';source='sg-01234567';target='sg-89abcdef'
+        def group(address, name, group_id, service=None):
+            tags={'Application':'nigson','Environment':'stage'}
+            if service:tags['Service']=service
+            return {'address':address,'type':'aws_security_group','values':{
+                'id':group_id,'arn':f'arn:aws:ec2:{REGION}:{ACCOUNT}:security-group/{group_id}',
+                'name':name,'vpc_id':vpc,'tags_all':tags}}
+        return {'planned_values':{
+            'outputs':{'deployment_configuration':{'value':{'variables':{'environment':'stage','region':REGION,'expected_account_id':ACCOUNT,'product_phase':phase}}}},
+            'root_module':{'child_modules':[
+                {'resources':[{'address':'module.network.aws_vpc.main','values':{'id':vpc}}]},
+                {'resources':[group(f'module.compute.aws_security_group.service["{owner}"]','nigson-stage-'+owner,source,owner)]},
+                {'resources':[group('module.database.aws_security_group.database','nigson-stage-commerce-database',target)]}]}},
+            'resource_changes':[{'address':f'aws_vpc_security_group_egress_rule.owner_database["{owner}"]',
+                'type':'aws_vpc_security_group_egress_rule','change':{'actions':['create'],'before':None,
+                'after_unknown':{'id':True,'security_group_rule_id':True},
+                'after':{'security_group_id':source,'referenced_security_group_id':target,'ip_protocol':'tcp','from_port':5432,'to_port':5432,
+                    'cidr_ipv4':None,'cidr_ipv6':None,'prefix_list_id':None,'tags_all':{'Application':'nigson','Environment':'stage'}}}}]}
+
+    def test_only_confirmed_missing_owner_database_rules_are_repaired(self):
+        for owner in ['commerce','experience','integration']:
+            with self.subTest(owner=owner):R.guard_plan(self.plan(owner))
+        plan=self.plan();plan['resource_changes'][0]['change']['after_unknown']['tags_all']={'Application':False,'Environment':False}
+        R.guard_plan(plan)
+        R.guard_plan(self.plan('ai',5))
+        with self.assertRaises(ValueError):R.guard_plan(self.plan('ai',1))
+
+    def test_broader_destinations_ports_protocols_and_unbound_groups_are_denied(self):
+        for key,value in [('security_group_id','sg-aaaaaaaa'),('referenced_security_group_id','sg-bbbbbbbb'),
+                          ('ip_protocol','-1'),('ip_protocol','udp'),('from_port',0),('to_port',65535),
+                          ('from_port',5432.0),('cidr_ipv4','0.0.0.0/0'),('cidr_ipv6','::/0'),('prefix_list_id','pl-01234567')]:
+            plan=self.plan();plan['resource_changes'][0]['change']['after'][key]=value
+            with self.subTest(key=key,value=value),self.assertRaises(ValueError):R.guard_plan(plan)
+
+    def test_updates_replacements_imports_and_renames_still_require_foundation_reconciliation(self):
+        for actions in [['update'],['delete'],['delete','create'],['create','delete']]:
+            plan=self.plan();plan['resource_changes'][0]['change']['actions']=actions
+            with self.subTest(actions=actions),self.assertRaises(ValueError):R.guard_plan(plan)
+        for field,value in [('before',{'id':'existing-rule'}),('importing',{'id':'sgr-01234567'})]:
+            plan=self.plan();plan['resource_changes'][0]['change'][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):R.guard_plan(plan)
+        plan=self.plan();plan['resource_changes'][0]['previous_address']='different.owner_database'
+        with self.assertRaises(ValueError):R.guard_plan(plan)
+
+    def test_missing_unknown_or_foreign_state_bindings_are_denied(self):
+        plan=self.plan();plan['planned_values']={}
+        with self.assertRaises(ValueError):R.guard_plan(plan)
+        for key in ['security_group_id','referenced_security_group_id','from_port','to_port','tags_all']:
+            plan=self.plan();plan['resource_changes'][0]['change']['after_unknown'][key]=True
+            with self.subTest(unknown=key),self.assertRaises(ValueError):R.guard_plan(plan)
+        for module in [1,2]:
+            for key,value in [('vpc_id','vpc-ffffffff'),('name','other-environment'),('arn',f'arn:aws:ec2:{REGION}:999999999999:security-group/sg-01234567'),('tags_all',{'Application':'other','Environment':'stage'})]:
+                plan=self.plan();plan['planned_values']['root_module']['child_modules'][module]['resources'][0]['values'][key]=value
+                with self.subTest(module=module,key=key),self.assertRaises(ValueError):R.guard_plan(plan)
+
+    def test_other_root_network_rules_cannot_use_the_database_rule_exception(self):
+        for address in ['aws_vpc_security_group_egress_rule.owner_dns["commerce-tcp"]','aws_vpc_security_group_ingress_rule.owner_database["commerce"]',
+                        'aws_vpc_security_group_egress_rule.owner_database["identity"]']:
+            plan=self.plan();plan['resource_changes'][0]['address']=address
+            with self.subTest(address=address),self.assertRaises(ValueError):R.guard_plan(plan)
+
+
+class DatabasePlanDiagnosticsTests(unittest.TestCase):
+    def change(self):
+        before={'name':'nigson-stage-identity','family':'postgres18','parameter':[
+            {'name':'rds.force_ssl','value':'1','apply_method':'pending-reboot'}]}
+        after=copy.deepcopy(before);after['parameter'][0]['apply_method']='immediate'
+        return {'address':'module.identity.aws_db_parameter_group.identity','type':'aws_db_parameter_group',
+                'change':{'actions':['update'],'before':before,'after':after}}
+
+    def test_apply_method_drift_is_reported_without_allowing_database_mutation(self):
+        with self.assertRaises(R.RuntimePlanRejected) as error:R.guard_plan({'resource_changes':[self.change()]})
+        text=str(error.exception)
+        self.assertIn('rds.force_ssl: 1 -> 1',text)
+        self.assertIn('pending-reboot -> immediate',text)
+        self.assertIn('foundation database reconciliation',text)
+        self.assertEqual(error.exception.changes[0]['changed_fields'],['parameter'])
+
+    def test_all_blockers_are_reported_without_raw_state_or_secret_values(self):
+        first=self.change()
+        second={'address':'module.database.aws_db_instance.database','type':'aws_db_instance','change':{'actions':['update'],
+            'before':{'password':'isolated-never-log-old'},'after':{'password':'isolated-never-log-new'}}}
+        with self.assertRaises(R.RuntimePlanRejected) as error:R.guard_plan({'resource_changes':[first,second]})
+        self.assertEqual(len(error.exception.changes),2)
+        self.assertIn(first['address'],str(error.exception));self.assertIn(second['address'],str(error.exception))
+        self.assertNotIn('isolated-never-log',str(error.exception)+json.dumps(error.exception.changes))
+
+    def test_unknown_parameter_values_are_redacted(self):
+        change=self.change()
+        change['change']['before']['parameter'].append({'name':'custom_parameter','value':'isolated-private-old','apply_method':'pending-reboot'})
+        change['change']['after']['parameter'].append({'name':'custom_parameter','value':'isolated-private-new','apply_method':'pending-reboot'})
+        summary=R.safe_plan_change(change)
+        self.assertNotIn('isolated-private',json.dumps(summary))
+        self.assertEqual(next(p for p in summary['parameter_changes'] if p['name']=='custom_parameter')['after'],'<redacted>')
+
+    def test_noop_parameter_group_is_not_a_blocker(self):
+        change=self.change();change['change']['actions']=['no-op'];change['change']['after']=copy.deepcopy(change['change']['before'])
+        R.guard_plan({'resource_changes':[change]})
+
+    def test_runtime_artifact_contains_only_sanitized_blocked_plan(self):
+        with tempfile.TemporaryDirectory() as folder:
+            events=[];pipeline=Pipeline(folder,events);pipeline.changes=[self.change()]
+            config=configuration()
+            def derive(applied,infrastructure,selected,aws):
+                value=copy.deepcopy(applied);value.update(config)
+                value.update(publish_task_definitions=True,activate_identity=False,activate_applications=False,cpu_architecture='ARM64',
+                    image_digests={n:v['image'].split('@')[1] for n,v in selected['components'].items() if n!='migration'},migration_image_digest=selected['components']['migration']['image'].split('@')[1])
+                return value
+            with patch.object(R.defaults,'derive',side_effect=derive):
+                setup=R.RuntimeSetup(pipeline,AWS(events),release(),True)
+                with self.assertRaises(R.RuntimePlanRejected):setup.run()
+            saved=json.loads((Path(folder)/'.build/backend-deploy/deployment.json').read_text())
+            self.assertEqual(saved['blocked_plan']['phase'],'runtime-activation-preview')
+            self.assertEqual(saved['blocked_plan']['changes'][0]['parameter_changes'][0]['apply_method_after'],'immediate')
+            self.assertFalse(any(event.startswith('apply:') or event=='run-task' for event in events))
+
+
+class TaskRevisionGuardTests(unittest.TestCase):
+    def change(self, address='aws_ecs_task_definition.setup["database"]', actions=None, skip=True):
+        return {'address':address,'type':'aws_ecs_task_definition', 'change':{
+            'actions':actions or ['create','delete'], 'before':{'family':'existing'},
+            'after':{'family':'existing','skip_destroy':skip}}}
+
+    def test_known_templates_can_register_revisions(self):
+        addresses=['aws_ecs_task_definition.setup["database"]','aws_ecs_task_definition.setup["realm"]',
+            'module.identity.aws_ecs_task_definition.identity[0]', 'module.identity.aws_ecs_task_definition.bootstrap[0]',
+            'module.compute.aws_ecs_task_definition.service["commerce"]',
+            'module.migrations[0].aws_ecs_task_definition.migration["integration"]']
+        for address in addresses:
+            with self.subTest(address=address):R.guard_plan({'resource_changes':[self.change(address)]})
+
+    def test_destructive_or_unrecognized_changes_are_blocked(self):
+        changes=[self.change(actions=['delete']), self.change(actions=['delete','create']),
+            self.change(skip=False),self.change('module.identity.aws_ecs_task_definition.unrelated[0]')]
+        for change in changes:
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                R.guard_plan({'resource_changes':[change]})
+
+    def test_imports_and_moves_are_blocked(self):
+        for field in ['importing','previous_address']:
+            change=self.change()
+            if field=='importing':change['change'][field]={'id':'foreign'}
+            else:change[field]='foreign'
+            with self.subTest(field=field),self.assertRaises(ValueError):R.guard_plan({'resource_changes':[change]})
+
+
+class DeposedTaskRevisionTests(unittest.TestCase):
+    def plan(self):
+        address='module.identity.aws_ecs_task_definition.identity[0]'
+        before={'family':'nigson-stage-identity','skip_destroy':True,
+                'arn':'arn:aws:ecs:us-east-2:123456789012:task-definition/nigson-stage-identity:1'}
+        survivor=dict(before,arn=before['arn'][:-1]+'2')
+        return {'resource_changes':[{'address':address,'type':'aws_ecs_task_definition','deposed':'1234abcd',
+            'change':{'actions':['delete'],'before':before,'after':None}}],
+            'planned_values':{'root_module':{'child_modules':[{'resources':[{
+                'address':address,'type':'aws_ecs_task_definition','values':survivor}]}]}}}
+
+    def test_retained_deposed_revision_with_surviving_template_is_allowed(self):
+        R.guard_plan(self.plan())
+
+    def test_current_deletion_and_nonretained_cleanup_are_blocked(self):
+        for mutation in ['not-deposed','not-retained','no-survivor','same-revision','foreign-family','foreign-account','survivor-not-retained','unknown-survivor']:
+            plan=self.plan();change=plan['resource_changes'][0]
+            survivor=plan['planned_values']['root_module']['child_modules'][0]['resources'][0]['values']
+            if mutation=='not-deposed':del change['deposed']
+            elif mutation=='not-retained':change['change']['before']['skip_destroy']=False
+            elif mutation=='no-survivor':plan['planned_values']={}
+            elif mutation=='same-revision':survivor['arn']=change['change']['before']['arn']
+            elif mutation=='foreign-family':survivor['arn']=survivor['arn'].replace('stage-identity','stage-commerce')
+            elif mutation=='foreign-account':survivor['arn']=survivor['arn'].replace('123456789012','999999999999')
+            elif mutation=='survivor-not-retained':survivor['skip_destroy']=False
+            elif mutation=='unknown-survivor':survivor['arn']=None
+            with self.subTest(mutation=mutation),self.assertRaises(R.RuntimePlanRejected):R.guard_plan(plan)
+
+    def test_blocked_diagnostic_identifies_deposed_and_retention_flags(self):
+        plan=self.plan();plan['planned_values']={}
+        with self.assertRaises(R.RuntimePlanRejected) as caught:R.guard_plan(plan)
+        self.assertIn('deposed revision: true',str(caught.exception))
+        self.assertIn('retention enabled before: true',str(caught.exception))

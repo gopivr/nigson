@@ -13,25 +13,25 @@ import { RouterLink } from '@angular/router';
         <!-- We use a background color placeholder if the image fails, but try to load the asset -->
         <div class="absolute inset-0 h-full w-full bg-ink"></div>
         <img
-          src="assets/hero-accessories.jpg"
+          src="/assets/hero-accessories.jpg"
           alt=""
-          class="absolute inset-0 h-full w-full object-cover opacity-30"
+          class="absolute inset-0 h-full w-full object-cover opacity-90 brightness-110"
           onerror="this.style.display='none'"
         />
-        <div class="absolute inset-0 bg-gradient-to-br from-black via-black/70 to-brand/70"></div>
+        <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/15"></div>
         <div class="relative p-10">
           <a routerLink="/" class="inline-flex items-center gap-2.5">
             <span class="grid h-10 w-10 place-items-center rounded-md bg-brand text-white font-extrabold text-lg">
               N
             </span>
-            <span class="font-extrabold text-xl tracking-tight">NIGSON</span>
+            <span class="font-extrabold text-xl tracking-tight text-white">NIGSON</span>
           </a>
         </div>
         <div class="relative p-10">
           <p class="text-[11px] font-semibold uppercase tracking-[0.25em] text-white/60">
             Nigson Group
           </p>
-          <h2 class="mt-3 text-3xl md:text-4xl font-extrabold leading-tight max-w-md">
+          <h2 class="mt-3 text-3xl md:text-4xl font-extrabold leading-tight max-w-md text-white">
             Building Value.<br />Delivering Excellence.
           </h2>
           <p class="mt-4 text-white/70 max-w-md leading-relaxed">

@@ -883,16 +883,17 @@ export class AdminService {
   loadStaffQuotes(): Observable<AdminQuote[]> {
     this.quoteLoadError.set(null);
     return this.table('Quote requests', this.rows('/api/v1/staff/leads?type=QUOTE').pipe(map(rows => rows.map(row => {
-      let qty = 0;
-      const qtyMatch = (row.message || '').match(/(?:Qty|Quantity):\s*([0-9.]+)/i);
-      if (qtyMatch) {
-        qty = Number(qtyMatch[1]) || 0;
+      const requestedItem = Array.isArray(row.requestedItems) ? row.requestedItems[0] : null;
+      let qty = Number(requestedItem?.quantity) || 0;
+      if (!qty) {
+        const qtyMatch = (row.message || '').match(/(?:Qty|Quantity):\s*([0-9.]+)/i);
+        if (qtyMatch) qty = Number(qtyMatch[1]) || 0;
       }
 
-      let sku = '';
-      const skuMatch = (row.message || '').match(/SKU:\s*([A-Za-z0-9_-]+)/i);
-      if (skuMatch) {
-        sku = skuMatch[1];
+      let sku = requestedItem?.skuId || '';
+      if (!sku) {
+        const skuMatch = (row.message || '').match(/SKU:\s*([A-Za-z0-9_-]+)/i);
+        if (skuMatch) sku = skuMatch[1];
       }
 
       let product = row.subject || 'Quote request';
@@ -923,6 +924,58 @@ export class AdminService {
     const row = this.quotes().find(row => row.id === id);
     const state = ({ Pending: 'NEW', 'Under Review': 'IN_PROGRESS', Quoted: 'RESOLVED', Closed: 'CLOSED' } as any)[status];
     this.updateLead(id, row?.version, state, 'Quote request status updated by staff').pipe(switchMap(() => this.loadStaffQuotes()), catchError(error => this.fail('Quote request update', error))).subscribe({ error: () => { } });
+  }
+  sendQuoteOffer(row: AdminQuote, unitPrice: string, validUntil: string, terms: string, quantity?: string): Observable<any> {
+    const customers$ = this.customers().length ? of(this.customers()) : this.loadStaffCustomers();
+    return customers$.pipe(
+      switchMap(customers => {
+        const customer = customers.find(c => c.email.toLowerCase() === row.email.toLowerCase());
+        if (!customer?.id) throw new Error('Customer account could not be matched to this request.');
+        const products$ = this.products().length ? of(this.products()) : this.loadStaffProducts();
+        return products$.pipe(
+          switchMap(products => {
+        const product = products.find(p => p.sku.toLowerCase() === row.sku.toLowerCase() || p.skuId === row.sku);
+        if (!product?.skuId) throw new Error('Product SKU could not be matched to this request.');
+        return this.http.get<any[]>('/api/v1/markets').pipe(map(markets => ({ product, markets, customer })));
+          })
+        );
+      }),
+      switchMap(markets => {
+        const market = markets.markets.find((m: any) => m.code === 'NG');
+        if (!market?.id) throw new Error('Nigeria market is not configured.');
+        const values = {
+          partyId: markets.customer.id,
+          marketId: market.id,
+          sourceLeadId: row.id,
+          validUntil: new Date(validUntil).toISOString(),
+          terms: terms.trim() || 'Offer prepared by Nigson.',
+          lines: [{ skuId: markets.product.skuId, quantity: String(quantity || row.quantity || 1), agreedUnitAmount: unitPrice, discountAmount: '0', taxAmount: '0' }]
+        };
+        return this.rows('/api/v1/staff/quotes').pipe(
+          switchMap(quotes => {
+            const existing = quotes.find((quote: any) => quote.sourceLeadId === row.id);
+            if (existing?.state === 'OFFERED') return of(existing);
+            if (existing && existing.state !== 'DRAFT') throw new Error(`This quote cannot be sent from its current ${existing.state} state.`);
+            if (existing) {
+              const revision = { validUntil: values.validUntil, terms: values.terms, lines: values.lines };
+              return this.http.post<any>(`/api/v1/staff/quotes/${existing.id}/revisions`, revision, { headers: this.headers(existing.version).set('Idempotency-Key', crypto.randomUUID()) });
+            }
+            return this.http.post<any>('/api/v1/staff/quotes', values, { headers: this.headers().set('Idempotency-Key', crypto.randomUUID()) });
+          })
+        );
+      }),
+      switchMap(quote => quote.state === 'OFFERED' ? of(quote) : this.http.post<any>(`/api/v1/staff/quotes/${quote.id}/revisions/${quote.revisionId}/approval`, { approve: true, reason: 'Approved by full Admin before sending to the customer.' }, { headers: this.headers(quote.version).set('Idempotency-Key', crypto.randomUUID()) })),
+      switchMap(approved => approved.state === 'OFFERED' ? of(approved) : this.http.post<any>(`/api/v1/staff/quotes/${approved.id}/offer`, { revisionId: approved.revisionId, reason: terms.trim() || 'Offer sent to customer.' }, { headers: this.headers(approved.version).set('Idempotency-Key', crypto.randomUUID()) })),
+      switchMap(result => this.loadStaffQuotes().pipe(
+        switchMap(rows => {
+          const current = rows.find(item => item.id === row.id);
+          if (!current || current.status === 'Quoted') return of(result);
+          return this.updateLead(row.id, current.version, 'RESOLVED', 'Priced quote offer sent to customer.').pipe(map(() => result));
+        })
+      )),
+      switchMap(result => this.loadStaffQuotes().pipe(map(() => result))),
+      catchError(error => this.fail('Send quote offer', error))
+    );
   }
   loadStaffInquiries(): Observable<AdminInquiry[]> {
     return this.table(

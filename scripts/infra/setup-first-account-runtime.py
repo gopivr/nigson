@@ -54,17 +54,214 @@ def validate_inputs(applied, resolved, release):
     return resolved
 
 
-# Runtime setup never replaces/deletes infrastructure or updates the database instance.
+def missing_owner_database_rule(plan, resource):
+    """Allow only a missing, state-bound owner -> PostgreSQL outbound rule."""
+    match = re.fullmatch(r'aws_vpc_security_group_egress_rule\.owner_database\["(commerce|experience|integration|ai)"\]', resource.get('address', ''))
+    detail = resource.get('change', {})
+    if (not match or resource.get('type') != 'aws_vpc_security_group_egress_rule'
+            or detail.get('actions') != ['create'] or detail.get('before') is not None
+            or detail.get('importing') or resource.get('previous_address')):
+        return False
+    owner = match.group(1)
+    planned = plan.get('planned_values', {})
+    metadata = planned.get('outputs', {}).get('deployment_configuration', {}).get('value') or {}
+    if not isinstance(metadata, dict):
+        return False
+    variables = metadata.get('variables') or {}
+    if not isinstance(variables, dict):
+        return False
+    if (variables.get('environment') != 'stage' or type(variables.get('product_phase')) is not int
+            or variables['product_phase'] not in range(1, 6) or (owner == 'ai' and variables['product_phase'] != 5)):
+        return False
+    account, region = variables.get('expected_account_id', ''), variables.get('region', '')
+    if not isinstance(account, str) or not re.fullmatch(r'[0-9]{12}', account) or not isinstance(region, str) or not re.fullmatch(r'[a-z]{2}-[a-z]+-[0-9]+', region):
+        return False
+    resources = {}
+    def collect(module):
+        for item in module.get('resources', []):
+            resources[item['address']] = item
+        for child in module.get('child_modules', []):
+            collect(child)
+    collect(planned.get('root_module', {}))
+    source = resources.get(f'module.compute.aws_security_group.service["{owner}"]', {})
+    target = resources.get('module.database.aws_security_group.database', {})
+    vpc = resources.get('module.network.aws_vpc.main', {}).get('values', {}).get('id')
+    if not isinstance(vpc, str) or not re.fullmatch(r'vpc-[a-f0-9]{8,17}', vpc):
+        return False
+    for group, name, service in [(source, f'nigson-stage-{owner}', owner), (target, 'nigson-stage-commerce-database', None)]:
+        values = group.get('values') or {}
+        if not isinstance(values, dict):
+            return False
+        group_id = values.get('id', '')
+        tags = values.get('tags_all') or {}
+        if not isinstance(tags, dict):
+            return False
+        if (group.get('type') != 'aws_security_group' or not isinstance(group_id, str)
+                or not re.fullmatch(r'sg-[a-f0-9]{8,17}', group_id)
+                or values.get('arn') != f'arn:aws:ec2:{region}:{account}:security-group/{group_id}'
+                or values.get('name') != name or values.get('vpc_id') != vpc
+                or tags.get('Application') != 'nigson' or tags.get('Environment') != 'stage'
+                or (service is not None and tags.get('Service') != service)):
+            return False
+    after, unknown = detail.get('after') or {}, detail.get('after_unknown') or {}
+    if not isinstance(after, dict) or not isinstance(unknown, dict):
+        return False
+    fields = ['security_group_id', 'referenced_security_group_id', 'ip_protocol', 'from_port', 'to_port', 'cidr_ipv4', 'cidr_ipv6', 'prefix_list_id', 'tags_all']
+    def contains_unknown(value):
+        if isinstance(value, dict):
+            return any(contains_unknown(item) for item in value.values())
+        if isinstance(value, list):
+            return any(contains_unknown(item) for item in value)
+        return value not in (None, False)
+    if any(contains_unknown(unknown.get(field)) for field in fields):
+        return False
+    tags = after.get('tags_all') or {}
+    if not isinstance(tags, dict):
+        return False
+    return (source['values']['id'] != target['values']['id']
+        and after.get('security_group_id') == source['values']['id']
+        and after.get('referenced_security_group_id') == target['values']['id']
+        and after.get('ip_protocol') == 'tcp'
+        and type(after.get('from_port')) is int and after['from_port'] == 5432
+        and type(after.get('to_port')) is int and after['to_port'] == 5432
+        and all(after.get(field) is None or after.get(field) == '' for field in ['cidr_ipv4', 'cidr_ipv6', 'prefix_list_id'])
+        and tags.get('Application') == 'nigson' and tags.get('Environment') == 'stage')
+
+
+def safe_plan_change(resource):
+    """Report infrastructure drift without task payloads, state or secret values."""
+    change = resource.get('change', {})
+    before, after = change.get('before') or {}, change.get('after') or {}
+    keys = set(before) | set(after)
+    result = {'address':resource['address'], 'type':resource.get('type'), 'actions':change.get('actions',[]),
+              'changed_fields':sorted(key for key in keys if before.get(key) != after.get(key))}
+    if resource.get('type') == 'aws_ecs_task_definition':
+        result['deposed_revision'] = bool(resource.get('deposed'))
+        result['retention_enabled_before'] = before.get('skip_destroy') is True
+    if resource.get('type') == 'aws_db_parameter_group':
+        allowed = {'rds.force_ssl':{'0','1'}, 'log_statement':{'none','ddl','mod','all'},
+                   'log_min_error_statement':{'debug5','debug4','debug3','debug2','debug1','info','notice','warning','error','log','fatal','panic'}}
+        def parameters(values):
+            return {entry['name']:entry for entry in (values.get('parameter') or []) if isinstance(entry,dict) and 'name' in entry}
+        old, new = parameters(before), parameters(after)
+        changes = []
+        for name in sorted(set(old) | set(new)):
+            previous, desired = old.get(name,{}), new.get(name,{})
+            if previous == desired:
+                continue
+            def value(entry):
+                raw = entry.get('value')
+                return 'unset' if raw is None else raw if isinstance(raw,str) and raw in allowed.get(name,set()) else '<redacted>'
+            def method(entry):
+                raw = entry.get('apply_method')
+                return 'unset' if raw is None else raw if isinstance(raw,str) and raw in {'immediate','pending-reboot'} else '<redacted>'
+            # Only known TLS/logging values are safe to print. Other parameter values stay redacted.
+            safe_name = name if re.fullmatch(r'[A-Za-z0-9_.-]{1,128}',name) else '<redacted>'
+            changes.append({'name':safe_name,'before':value(previous),'after':value(desired),
+                            'apply_method_before':method(previous),'apply_method_after':method(desired)})
+        result['parameter_changes'] = changes
+    return result
+
+
+class RuntimePlanRejected(ValueError):
+    def __init__(self, violations):
+        self.changes = [details for _,details in violations]
+        lines = []
+        for reason, details in violations[:50]:
+            line = reason + ' (actions: ' + '/'.join(details['actions']) + '; changed fields: ' + ', '.join(details['changed_fields']) + ')'
+            if 'deposed_revision' in details:
+                line += '; deposed revision: ' + str(details['deposed_revision']).lower()
+                line += '; retention enabled before: ' + str(details['retention_enabled_before']).lower()
+            for parameter in details.get('parameter_changes',[]):
+                line += '\n  parameter ' + parameter['name'] + ': ' + parameter['before'] + ' -> ' + parameter['after']
+                line += '; apply method: ' + parameter['apply_method_before'] + ' -> ' + parameter['apply_method_after']
+            lines.append(line)
+        if len(violations)>50:
+            lines.append('Additional blockers are recorded in the sanitized deployment artifact.')
+        super().__init__('Runtime plan blocked ('+str(len(violations))+' resource changes):\n'+'\n'.join(lines))
+
+
+def task_revision_change(resource):
+    """Only known runtime templates may register a replacement revision."""
+    if resource.get('type') != 'aws_ecs_task_definition':
+        return False
+    address = resource.get('address', '')
+    if not re.fullmatch(
+        r'(?:aws_ecs_task_definition\.setup\["(?:database|realm)"\]|'
+        r'module\.identity\.aws_ecs_task_definition\.(?:identity|bootstrap)\[0\]|'
+        r'module\.(?:compute\.aws_ecs_task_definition\.service|migrations\[0\]\.aws_ecs_task_definition\.migration)\["(?:commerce|experience|integration|ai)"\])', address):
+        return False
+    change = resource['change']
+    return (change.get('actions') == ['create', 'delete']
+            and bool(change.get('before'))
+            and (change.get('after') or {}).get('skip_destroy') is True
+            and not change.get('importing') and not resource.get('previous_address'))
+
+
+def retained_deposed_revision(plan, resource):
+    """Permit state cleanup only; skip_destroy prevents ECS deregistration."""
+    change = resource.get('change', {})
+    before = change.get('before') or {}
+    deposed = resource.get('deposed')
+    if (not isinstance(deposed, str) or not re.fullmatch(r'[0-9a-f]{8}', deposed)
+            or change.get('actions') != ['delete'] or change.get('after') is not None
+            or before.get('skip_destroy') is not True or change.get('importing')
+            or resource.get('previous_address')):
+        return False
+    # Reuse the exact template allowlist without permitting general deletions.
+    probe = dict(resource, change=dict(change, actions=['create','delete'], after={'skip_destroy':True}))
+    if not task_revision_change(probe):
+        return False
+    candidates = []
+    def collect(module):
+        candidates.extend(item for item in module.get('resources', [])
+                          if item.get('address') == resource['address'])
+        for child in module.get('child_modules', []):
+            collect(child)
+    collect(plan.get('planned_values', {}).get('root_module', {}))
+    if len(candidates) != 1:
+        return False
+    survivor = candidates[0]
+    values = survivor.get('values') or {}
+    old, new = before.get('arn'), values.get('arn')
+    pattern = r'arn:aws:ecs:([a-z]{2}-[a-z]+-[0-9]+):([0-9]{12}):task-definition/(nigson-stage-[A-Za-z0-9_-]+):([0-9]+)'
+    previous = re.fullmatch(pattern, old) if isinstance(old,str) else None
+    current = re.fullmatch(pattern, new) if isinstance(new,str) else None
+    return (survivor.get('type') == 'aws_ecs_task_definition'
+            and values.get('skip_destroy') is True and previous is not None and current is not None
+            and previous.groups()[:3] == current.groups()[:3] and old != new
+            and before.get('family') == values.get('family') == current.group(3))
+
+
+# Report all blockers before any apply; runtime never changes RDS configuration.
 def guard_plan(plan):
-    for change in plan.get('resource_changes', []):
-        actions = change['change']['actions']
+    violations = []
+    for resource in plan.get('resource_changes', []):
+        actions = resource['change']['actions']
         if actions in [['no-op'], ['read']]:
             continue
-        address = change['address']
-        if 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
-            raise ValueError('Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address)
-        if change.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:
-            raise ValueError('Runtime setup refuses foundational resource changes: ' + address)
+        address = resource['address']
+        reason = None
+        if resource.get('type') == 'aws_db_parameter_group':
+            reason = ('Runtime setup requires foundation database reconciliation: ' + address +
+                '. Review Backend — AWS Infrastructure action plan, then apply the approved foundation changes. '
+                'Runtime setup does not modify RDS parameters or reboot databases')
+        elif address.startswith(('aws_vpc_security_group_egress_rule.', 'aws_vpc_security_group_ingress_rule.')):
+            if missing_owner_database_rule(plan, resource):
+                continue
+            reason = ('Runtime setup requires foundation network reconciliation: ' + address +
+                '. Run Backend — AWS Infrastructure with action apply from the updated default branch, reviewing any rule replacement there. '
+                'Only missing, plan-verified owner-to-database TCP 5432 rules may be created by runtime setup')
+        elif task_revision_change(resource) or retained_deposed_revision(plan, resource):
+            continue
+        elif 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
+            reason = 'Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address
+        elif resource.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:
+            reason = 'Runtime setup refuses foundational resource changes: ' + address
+        if reason:
+            violations.append((reason,safe_plan_change(resource)))
+    if violations:
+        raise RuntimePlanRejected(violations)
 
 
 def check_realm(issuer):
@@ -105,12 +302,18 @@ class RuntimeSetup:
         # Do not print raw plans/configuration; validate before emitting safe addresses.
         self.pipeline.tf(self.platform, *args, capture=True)
         document = json.loads(self.pipeline.tf(self.platform, 'show', '-json', str(plan), capture=True))
-        guard_plan(document)
+        try:
+            guard_plan(document)
+        except RuntimePlanRejected as error:
+            if self.runner is not None:
+                self.runner.record['blocked_plan']={'phase':label,'changes':error.changes}
+                self.runner.save()
+            raise
         for change in document.get('resource_changes', []):
             if change['change']['actions'] != ['no-op']:
                 print('/'.join(change['change']['actions']) + ': ' + change['address'])
         if apply:
-            self.pipeline.tf(self.platform, 'apply', '-input=false', '-lock-timeout=5m', str(plan), capture=True)
+            self.pipeline.tf(self.platform, 'apply', '-json', '-input=false', '-lock-timeout=5m', str(plan), capture=True)
         return document
 
     def check_secret_versions(self, infrastructure):
@@ -213,6 +416,8 @@ class RuntimeSetup:
         receipt['status'] = 'SUCCEEDED'; runner.save()
 
     def run(self):
+        if 'operations' not in self.release['components']:
+            raise ValueError('Publish a new complete image release including the scan-qualified operations image before initial setup')
         self.pipeline.prepare_bootstrap()
         bootstrap = json.loads(self.pipeline.tf(self.pipeline.bootstrap, 'output', '-json', 'configuration', capture=True))
         inputs, backend = infra.inputs_module.render(bootstrap)
@@ -226,8 +431,6 @@ class RuntimeSetup:
             raise ValueError('Apply foundation infrastructure first')
         if self.applied['activate_applications']:
             raise ValueError('Applications already activated; use Backend — Deploy Release')
-        if 'operations' not in self.release['components']:
-            raise ValueError('Publish a new complete image release including the scan-qualified operations image before initial setup')
         infrastructure = state['values']['outputs']['infrastructure']['value']
         self.runner = deploy.Deployer(self.release,self.aws,self.pipeline.root/'.build/backend-deploy')
         runner = self.runner

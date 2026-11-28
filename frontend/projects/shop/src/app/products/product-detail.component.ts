@@ -131,7 +131,7 @@ import { ProductCardComponent } from './product-card.component';
               <ui-stock-status [status]="product()?.stockStatus"></ui-stock-status>
               <ui-qty-stepper *ngIf="productWithPrice()" [product]="productWithPrice()" [image]="gallery()[0]"></ui-qty-stepper>
 
-              <a [routerLink]="['/quote']" title="Request a quote" aria-label="Request a quote" class="inline-flex items-center gap-2 rounded-full border border-ink text-ink px-6 py-3 text-sm font-semibold hover:bg-ink hover:text-white transition-colors">
+              <a [routerLink]="['/quote']" [queryParams]="{ productId: product()!.id }" title="Request a quote" aria-label="Request a quote" class="inline-flex items-center gap-2 rounded-full border border-ink text-ink px-6 py-3 text-sm font-semibold hover:bg-ink hover:text-white transition-colors">
                 <svg lucideFileText class="h-4 w-4"></svg> Request quote
               </a>
             </div>

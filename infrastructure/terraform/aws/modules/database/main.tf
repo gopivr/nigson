@@ -26,7 +26,6 @@ resource "aws_security_group" "migration_tasks" {
   name        = "nigson-${var.environment}-owner-migrations"
   description = "One-shot owner migration tasks; no ingress and only database/AWS endpoint egress"
   vpc_id      = var.vpc_id
-  egress      = []
   tags        = merge(local.tags, { Service = "owner-migrations" })
 }
 
@@ -79,6 +78,8 @@ resource "aws_db_parameter_group" "database" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # Match AWS's recorded method; its default cannot be changed independently of the value.
+    apply_method = "pending-reboot"
   }
   parameter {
     name  = "log_statement"

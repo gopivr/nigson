@@ -74,24 +74,32 @@
   <!-- ── BEST SELLERS ───────────────────────────────────────────────────── -->
   <section id="best-sellers" class="px-4 py-10 sm:px-8 sm:py-32 lg:px-12" *ngIf="bestSellers().visible">
     <div class="mx-auto max-w-[1440px]">
-      <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">Customer Favourites</p>
-      <h2 class="display-type max-w-4xl text-balance text-2xl font-bold leading-[1.05] sm:text-6xl">
-        {{bestSellers().t('heading') || 'THE PRODUCTS PEOPLE COME BACK FOR.'}}
-      </h2>
-      <div class="mt-8 sm:mt-14 grid gap-x-4 gap-y-8 sm:gap-y-12 grid-cols-2 lg:grid-cols-4">
-        <article *ngFor="let product of products" class="group">
-          <div class="aspect-square overflow-hidden bg-surface cursor-pointer" [routerLink]="['/products', product.product.sku]">
-            <img [src]="product.image" [alt]="product.name" loading="lazy" width="700" height="700" class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+      <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">{{bestSellers().t('eyebrow') || 'Customer Favourites'}}</p>
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <h2 class="display-type max-w-4xl text-balance text-2xl font-bold leading-[1.05] sm:text-6xl">
+          {{bestSellers().t('heading') || 'THE PRODUCTS PEOPLE COME BACK FOR.'}}
+        </h2>
+        <a
+          *ngIf="!catalog.catalogueUnavailable()"
+          routerLink="/products"
+          class="display-type inline-flex shrink-0 items-center gap-2 text-xs sm:text-sm font-semibold text-primary transition-[gap] hover:gap-3 self-start sm:self-end"
+        >
+          View More <svg lucideArrowRight class="h-4 w-4"></svg>
+        </a>
+      </div>
+      <div *ngIf="catalog.loading() && !products().length" class="mt-8 sm:mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div *ngFor="let i of [1, 2, 3, 4]" class="animate-pulse rounded-2xl border border-border bg-background overflow-hidden">
+          <div class="aspect-[4/3] bg-surface-alt"></div>
+          <div class="p-5 space-y-3">
+            <div class="h-3 w-1/3 bg-surface-alt rounded"></div>
+            <div class="h-5 w-3/4 bg-surface-alt rounded"></div>
+            <div class="h-6 w-1/3 bg-surface-alt rounded mt-4"></div>
+            <div class="h-9 w-full bg-surface-alt rounded-full mt-4"></div>
           </div>
-          <div class="pt-5">
-            <h3 class="display-type font-semibold cursor-pointer hover:text-primary transition-colors" [routerLink]="['/products', product.product.sku]">{{product.name}}</h3>
-            <p class="mt-1 text-sm text-muted-foreground">{{product.detail}}</p>
-            <div class="mt-4 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3">
-              <span class="display-type font-semibold">{{product.price}}</span>
-              <ui-qty-stepper [product]="product.product" [image]="product.image" class="w-full xl:w-auto xl:scale-[0.85] xl:origin-right"></ui-qty-stepper>
-            </div>
-          </div>
-        </article>
+        </div>
+      </div>
+      <div *ngIf="products().length" class="mt-8 sm:mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <app-product-card *ngFor="let product of products()" [p]="product"></app-product-card>
       </div>
     </div>
   </section>
@@ -151,7 +159,7 @@
         <div class="bg-background px-4 py-8 sm:px-6 sm:py-10 text-center">
           <svg lucideTruck class="mx-auto h-7 w-7 text-primary" strokeWidth="1.7"></svg>
           <h3 class="display-type mt-5 font-semibold">{{benefitCards()[0]?.title || 'Fast Delivery'}}</h3>
-          <p class="mt-2 text-sm text-muted-foreground">{{benefitCards()[0]?.desc || 'Across India, with care.'}}</p>
+          <p class="mt-2 text-sm text-muted-foreground">{{benefitCards()[0]?.desc || 'Across Nigeria, with care.'}}</p>
         </div>
         <div class="bg-background px-4 py-8 sm:px-6 sm:py-10 text-center">
           <svg lucideShieldCheck class="mx-auto h-7 w-7 text-primary" strokeWidth="1.7"></svg>
@@ -242,7 +250,8 @@
             <h3 class="display-type mt-2 text-2xl sm:text-5xl lg:text-6xl leading-[1.05] font-bold">{{carouselSlides()[mod(pos + o)].title}}</h3>
             <p class="mt-2 text-xs sm:text-base leading-5 sm:leading-7" [ngClass]="carouselSlides()[mod(pos + o)].tone === 'dark' ? 'text-primary-foreground/75' : 'text-muted-foreground'">{{carouselSlides()[mod(pos + o)].desc}}</p>
             <a
-              [routerLink]="carouselSlides()[mod(pos + o)].link"
+              [routerLink]="linkRoute(carouselSlides()[mod(pos + o)].link, '/products')"
+              [fragment]="linkFragment(carouselSlides()[mod(pos + o)].link, '/products')"
               [queryParams]="carouselSlides()[mod(pos + o)].queryParams"
               [tabIndex]="o === 0 ? 0 : -1"
               class="mt-4 sm:mt-8 inline-flex h-10 sm:h-12 w-fit items-center gap-2 rounded-[var(--radius)] bg-primary px-5 sm:px-6 text-xs sm:text-sm font-medium tracking-wide text-primary-foreground uppercase transition-colors hover:bg-brand-bright"
