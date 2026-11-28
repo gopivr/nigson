@@ -423,3 +423,20 @@ Run infrastructure **plan**, review the recovery plan, then infrastructure
 Recovery does not claim full foundation reconciliation; review a full foundation
 plan again after runtime installation is complete. Targeting is restricted to
 this partial-installation recovery, not used for ordinary foundation applies.
+
+### Database setup exits with a nonzero status
+
+Open `/nigson/stage/commerce` in CloudWatch Logs and the stream
+`database-setup/runtime-setup/<task-id>` printed by the workflow. The deployment
+receipt records the exit code and exact log location. Do not retry database setup
+blindly: an earlier database transaction may already have completed.
+
+The operations image reports fixed `RUNTIME_PROVISIONING_FAILED` categories,
+setup phase and recognized SQLSTATE codes; it never logs SQL or credentials.
+For example, SQLSTATE `42501` means insufficient database privilege, while `28P01`
+means authentication failed. Resolve the reported cause rather than granting
+broader permissions speculatively. Historical operations images emit a generic
+failure only; publish a new scan-qualified backend image release to include the
+improved diagnostics, then select that release for setup. If identity is already
+activated, the same-release resume guard still applies; do not change releases
+without checking compatibility.

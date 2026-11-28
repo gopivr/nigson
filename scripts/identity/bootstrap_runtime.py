@@ -11,6 +11,55 @@ from admin import Admin
 from database import bootstrap as identity_database
 
 
+
+SAFE_FAILURE_CODES = {
+    'RUNTIME_SETUP_CONFIGURATION_REQUIRED', 'RUNTIME_DATABASE_TARGET_REJECTED',
+    'POSTGRESQL_18_REQUIRED', 'OWNER_ROLE_PRIVILEGE_DRIFT', 'OWNER_SCHEMA_DRIFT',
+    'APPROVED_PGVECTOR_VERSION_REQUIRED', 'OWNER_LOGIN_REJECTED', 'FIRST_ACCOUNT_STAGING_ONLY',
+    'UNEXPECTED_REALM', 'UNEXPECTED_SETUP_MODE', 'IDENTITY_DATABASE_INPUT_REQUIRED',
+    'VERIFIED_IDENTITY_DATABASE_TLS_REQUIRED', 'DEDICATED_IDENTITY_BOOTSTRAP_REQUIRED',
+    'IDENTITY_ROLE_PRIVILEGE_DRIFT', 'IDENTITY_DATABASE_OWNER_DRIFT',
+}
+
+
+def failure_category(error):
+    if isinstance(error, ValueError) and str(error) in SAFE_FAILURE_CODES:
+        return str(error)
+    if isinstance(error, psycopg.Error):
+        state = error.sqlstate
+        categories = {'42501':'DATABASE_INSUFFICIENT_PRIVILEGE', '28P01':'DATABASE_AUTHENTICATION_FAILED',
+                      '28000':'DATABASE_AUTHORIZATION_FAILED', '3D000':'DATABASE_NOT_FOUND',
+                      '42P04':'DATABASE_ALREADY_EXISTS', '42710':'DATABASE_OBJECT_ALREADY_EXISTS',
+                      '3F000':'DATABASE_SCHEMA_NOT_FOUND', '23505':'DATABASE_UNIQUE_VIOLATION',
+                      '40P01':'DATABASE_DEADLOCK', '40001':'DATABASE_SERIALIZATION_FAILURE'}
+        if state in categories:
+            return categories[state] + ' SQLSTATE=' + state
+        # Connection failures often have no SQLSTATE. Never print libpq error text.
+        if isinstance(error, psycopg.OperationalError):
+            return 'DATABASE_CONNECTION_FAILED'
+        return 'DATABASE_OPERATION_FAILED'
+    return 'UNCLASSIFIED_SETUP_FAILURE'
+
+
+class SetupPhaseFailure(Exception):
+    def __init__(self, phase, category):
+        self.phase, self.category = phase, category
+
+
+def run_phase(phase, operation, *args):
+    print('RUNTIME_SETUP_PHASE=' + phase, flush=True)
+    try:
+        return operation(*args)
+    except Exception as error:
+        raise SetupPhaseFailure(phase, failure_category(error)) from None
+
+
+def safe_failure_message(error):
+    if isinstance(error, SetupPhaseFailure):
+        return 'RUNTIME_PROVISIONING_FAILED phase=' + error.phase + ' category=' + error.category
+    return 'RUNTIME_PROVISIONING_FAILED phase=configuration category=' + failure_category(error)
+
+
 def required(name):
     value=os.environ.get(name,'')
     if not value:raise ValueError('RUNTIME_SETUP_CONFIGURATION_REQUIRED')
@@ -64,20 +113,20 @@ def main():
             ca=Path(folder)/'rds.pem';ca.write_text(required('SETUP_DB_CA_PEM'));ca.chmod(0o600)
             owners=json.loads(required('SETUP_OWNERS'))
             credentials={'nigson_'+owner+'_'+kind:required('SETUP_'+owner.upper()+'_'+kind.upper()+'_PASSWORD') for owner in owners for kind in ['migrator','app']}
-            database_roles(required('SETUP_DATABASE_HOST'),required('SETUP_DATABASE_ADMIN_USER'),required('SETUP_DATABASE_ADMIN_PASSWORD'),str(ca),owners,credentials)
+            run_phase('owner_database', database_roles, required('SETUP_DATABASE_HOST'),required('SETUP_DATABASE_ADMIN_USER'),required('SETUP_DATABASE_ADMIN_PASSWORD'),str(ca),owners,credentials)
             dsn=psycopg.conninfo.make_conninfo(host=required('SETUP_IDENTITY_DATABASE_HOST'),port=5432,dbname='postgres',user=required('SETUP_IDENTITY_ADMIN_USER'),password=required('SETUP_IDENTITY_ADMIN_PASSWORD'),sslmode='verify-full',sslrootcert=str(ca))
-            identity_database(dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),'stage')
+            run_phase('identity_database', identity_database, dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),'stage')
     elif mode=='realm':
         policy=json.loads(zlib.decompress(base64.b64decode(required('SETUP_REALM_POLICY'))))
         if policy.get('realm')!='nigson-stage':raise ValueError('UNEXPECTED_REALM')
         secrets={client['clientId']:required('SETUP_CLIENT_'+client['clientId'].removeprefix('nigson-').upper()) for client in policy['clients']}
         admin=Admin(required('SETUP_ADMIN_ORIGIN'),None)
-        admin.login(required('SETUP_BOOTSTRAP_USER'),required('SETUP_BOOTSTRAP_PASSWORD'))
-        admin.provision(policy,secrets)
+        run_phase('realm_login', admin.login, required('SETUP_BOOTSTRAP_USER'),required('SETUP_BOOTSTRAP_PASSWORD'))
+        run_phase('realm_provision', admin.provision, policy,secrets)
     else:raise ValueError('UNEXPECTED_SETUP_MODE')
     print('RUNTIME_'+mode.upper()+'_PROVISIONED')
 
 
 if __name__=='__main__':
     try:main()
-    except Exception:raise SystemExit('RUNTIME_PROVISIONING_FAILED: verify task configuration and database/identity readiness; no credentials were logged') from None
+    except Exception as error:raise SystemExit(safe_failure_message(error)) from None

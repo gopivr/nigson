@@ -454,8 +454,14 @@ class RuntimeSetup:
             raise RuntimeError('Runtime '+mode+' task has no exit code: '+summary+
                 '. Inspect this stopped ECS task in nigson-stage: '+receipt['task_arn']+
                 '. No subsequent setup steps were started; do not blindly retry')
-        receipt['status']='SUCCEEDED' if exits[0]==0 else 'FAILED';runner.save()
-        if exits[0]!=0:raise RuntimeError('Runtime '+mode+' setup failed; inspect its private task logs; no automatic retry')
+        receipt['exit_code']=exits[0]
+        receipt['status']='SUCCEEDED' if exits[0]==0 else 'FAILED'
+        receipt['log_group']='/nigson/stage/commerce'
+        receipt['log_stream']=mode+'-setup/runtime-setup/'+receipt['task_arn'].rsplit('/',1)[1]
+        runner.save()
+        if exits[0]!=0:
+            raise RuntimeError('Runtime '+mode+' setup failed (exit '+str(exits[0])+'). CloudWatch log group: '+
+                receipt['log_group']+'; stream: '+receipt['log_stream']+'; no automatic retry')
 
     def run_bootstrap(self, infrastructure):
         runner = self.runner
