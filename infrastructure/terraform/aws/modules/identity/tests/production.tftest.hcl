@@ -50,6 +50,10 @@ variables {
 run "bootstrap_closed" {
   command = apply
   assert {
+    condition = one([for parameter in aws_db_parameter_group.identity.parameter : parameter if parameter.name == "rds.force_ssl"]).value == "1" && one([for parameter in aws_db_parameter_group.identity.parameter : parameter if parameter.name == "rds.force_ssl"]).apply_method == "pending-reboot"
+    error_message = "Identity must retain forced TLS and the existing pending-reboot method instead of generating perpetual parameter-group updates."
+  }
+  assert {
     condition     = aws_ecs_service.identity[0].desired_count == 0 && !aws_ecs_service.identity[0].network_configuration[0].assign_public_ip
     error_message = "Identity must remain closed until explicit provisioning/activation."
   }

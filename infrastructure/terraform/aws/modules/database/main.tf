@@ -78,6 +78,8 @@ resource "aws_db_parameter_group" "database" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # Match AWS's recorded method; its default cannot be changed independently of the value.
+    apply_method = "pending-reboot"
   }
   parameter {
     name  = "log_statement"

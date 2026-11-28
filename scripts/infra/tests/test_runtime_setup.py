@@ -313,3 +313,58 @@ class MissingDatabaseRuleRepairTests(unittest.TestCase):
                         'aws_vpc_security_group_egress_rule.owner_database["identity"]']:
             plan=self.plan();plan['resource_changes'][0]['address']=address
             with self.subTest(address=address),self.assertRaises(ValueError):R.guard_plan(plan)
+
+
+class DatabasePlanDiagnosticsTests(unittest.TestCase):
+    def change(self):
+        before={'name':'nigson-stage-identity','family':'postgres18','parameter':[
+            {'name':'rds.force_ssl','value':'1','apply_method':'pending-reboot'}]}
+        after=copy.deepcopy(before);after['parameter'][0]['apply_method']='immediate'
+        return {'address':'module.identity.aws_db_parameter_group.identity','type':'aws_db_parameter_group',
+                'change':{'actions':['update'],'before':before,'after':after}}
+
+    def test_apply_method_drift_is_reported_without_allowing_database_mutation(self):
+        with self.assertRaises(R.RuntimePlanRejected) as error:R.guard_plan({'resource_changes':[self.change()]})
+        text=str(error.exception)
+        self.assertIn('rds.force_ssl: 1 -> 1',text)
+        self.assertIn('pending-reboot -> immediate',text)
+        self.assertIn('foundation database reconciliation',text)
+        self.assertEqual(error.exception.changes[0]['changed_fields'],['parameter'])
+
+    def test_all_blockers_are_reported_without_raw_state_or_secret_values(self):
+        first=self.change()
+        second={'address':'module.database.aws_db_instance.database','type':'aws_db_instance','change':{'actions':['update'],
+            'before':{'password':'isolated-never-log-old'},'after':{'password':'isolated-never-log-new'}}}
+        with self.assertRaises(R.RuntimePlanRejected) as error:R.guard_plan({'resource_changes':[first,second]})
+        self.assertEqual(len(error.exception.changes),2)
+        self.assertIn(first['address'],str(error.exception));self.assertIn(second['address'],str(error.exception))
+        self.assertNotIn('isolated-never-log',str(error.exception)+json.dumps(error.exception.changes))
+
+    def test_unknown_parameter_values_are_redacted(self):
+        change=self.change()
+        change['change']['before']['parameter'].append({'name':'custom_parameter','value':'isolated-private-old','apply_method':'pending-reboot'})
+        change['change']['after']['parameter'].append({'name':'custom_parameter','value':'isolated-private-new','apply_method':'pending-reboot'})
+        summary=R.safe_plan_change(change)
+        self.assertNotIn('isolated-private',json.dumps(summary))
+        self.assertEqual(next(p for p in summary['parameter_changes'] if p['name']=='custom_parameter')['after'],'<redacted>')
+
+    def test_noop_parameter_group_is_not_a_blocker(self):
+        change=self.change();change['change']['actions']=['no-op'];change['change']['after']=copy.deepcopy(change['change']['before'])
+        R.guard_plan({'resource_changes':[change]})
+
+    def test_runtime_artifact_contains_only_sanitized_blocked_plan(self):
+        with tempfile.TemporaryDirectory() as folder:
+            events=[];pipeline=Pipeline(folder,events);pipeline.changes=[self.change()]
+            config=configuration()
+            def derive(applied,infrastructure,selected,aws):
+                value=copy.deepcopy(applied);value.update(config)
+                value.update(publish_task_definitions=True,activate_identity=False,activate_applications=False,cpu_architecture='ARM64',
+                    image_digests={n:v['image'].split('@')[1] for n,v in selected['components'].items() if n!='migration'},migration_image_digest=selected['components']['migration']['image'].split('@')[1])
+                return value
+            with patch.object(R.defaults,'derive',side_effect=derive):
+                setup=R.RuntimeSetup(pipeline,AWS(events),release(),True)
+                with self.assertRaises(R.RuntimePlanRejected):setup.run()
+            saved=json.loads((Path(folder)/'.build/backend-deploy/deployment.json').read_text())
+            self.assertEqual(saved['blocked_plan']['phase'],'runtime-activation-preview')
+            self.assertEqual(saved['blocked_plan']['changes'][0]['parameter_changes'][0]['apply_method_after'],'immediate')
+            self.assertFalse(any(event.startswith('apply:') or event=='run-task' for event in events))

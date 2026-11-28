@@ -128,23 +128,80 @@ def missing_owner_database_rule(plan, resource):
         and tags.get('Application') == 'nigson' and tags.get('Environment') == 'stage')
 
 
-# Runtime setup never replaces/deletes infrastructure or updates the database instance.
+def safe_plan_change(resource):
+    """Report infrastructure drift without task payloads, state or secret values."""
+    change = resource.get('change', {})
+    before, after = change.get('before') or {}, change.get('after') or {}
+    keys = set(before) | set(after)
+    result = {'address':resource['address'], 'type':resource.get('type'), 'actions':change.get('actions',[]),
+              'changed_fields':sorted(key for key in keys if before.get(key) != after.get(key))}
+    if resource.get('type') == 'aws_db_parameter_group':
+        allowed = {'rds.force_ssl':{'0','1'}, 'log_statement':{'none','ddl','mod','all'},
+                   'log_min_error_statement':{'debug5','debug4','debug3','debug2','debug1','info','notice','warning','error','log','fatal','panic'}}
+        def parameters(values):
+            return {entry['name']:entry for entry in (values.get('parameter') or []) if isinstance(entry,dict) and 'name' in entry}
+        old, new = parameters(before), parameters(after)
+        changes = []
+        for name in sorted(set(old) | set(new)):
+            previous, desired = old.get(name,{}), new.get(name,{})
+            if previous == desired:
+                continue
+            def value(entry):
+                raw = entry.get('value')
+                return 'unset' if raw is None else raw if isinstance(raw,str) and raw in allowed.get(name,set()) else '<redacted>'
+            def method(entry):
+                raw = entry.get('apply_method')
+                return 'unset' if raw is None else raw if isinstance(raw,str) and raw in {'immediate','pending-reboot'} else '<redacted>'
+            # Only known TLS/logging values are safe to print. Other parameter values stay redacted.
+            safe_name = name if re.fullmatch(r'[A-Za-z0-9_.-]{1,128}',name) else '<redacted>'
+            changes.append({'name':safe_name,'before':value(previous),'after':value(desired),
+                            'apply_method_before':method(previous),'apply_method_after':method(desired)})
+        result['parameter_changes'] = changes
+    return result
+
+
+class RuntimePlanRejected(ValueError):
+    def __init__(self, violations):
+        self.changes = [details for _,details in violations]
+        lines = []
+        for reason, details in violations[:50]:
+            line = reason + ' (actions: ' + '/'.join(details['actions']) + '; changed fields: ' + ', '.join(details['changed_fields']) + ')'
+            for parameter in details.get('parameter_changes',[]):
+                line += '\n  parameter ' + parameter['name'] + ': ' + parameter['before'] + ' -> ' + parameter['after']
+                line += '; apply method: ' + parameter['apply_method_before'] + ' -> ' + parameter['apply_method_after']
+            lines.append(line)
+        if len(violations)>50:
+            lines.append('Additional blockers are recorded in the sanitized deployment artifact.')
+        super().__init__('Runtime plan blocked ('+str(len(violations))+' resource changes):\n'+'\n'.join(lines))
+
+
+# Report all blockers before any apply; runtime never changes RDS configuration.
 def guard_plan(plan):
-    for change in plan.get('resource_changes', []):
-        actions = change['change']['actions']
+    violations = []
+    for resource in plan.get('resource_changes', []):
+        actions = resource['change']['actions']
         if actions in [['no-op'], ['read']]:
             continue
-        address = change['address']
-        if address.startswith(('aws_vpc_security_group_egress_rule.', 'aws_vpc_security_group_ingress_rule.')):
-            if missing_owner_database_rule(plan, change):
+        address = resource['address']
+        reason = None
+        if resource.get('type') == 'aws_db_parameter_group':
+            reason = ('Runtime setup requires foundation database reconciliation: ' + address +
+                '. Review Backend — AWS Infrastructure action plan, then apply the approved foundation changes. '
+                'Runtime setup does not modify RDS parameters or reboot databases')
+        elif address.startswith(('aws_vpc_security_group_egress_rule.', 'aws_vpc_security_group_ingress_rule.')):
+            if missing_owner_database_rule(plan, resource):
                 continue
-            raise ValueError('Runtime setup requires foundation network reconciliation: ' + address +
-                ' (actions: ' + '/'.join(actions) + '). Run Backend — AWS Infrastructure with action apply from the updated default branch, '
-                'reviewing any rule replacement there, then start a new runtime/deploy run. Only missing, plan-verified owner-to-database TCP 5432 rules may be created by runtime setup.')
-        if 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
-            raise ValueError('Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address)
-        if change.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:
-            raise ValueError('Runtime setup refuses foundational resource changes: ' + address)
+            reason = ('Runtime setup requires foundation network reconciliation: ' + address +
+                '. Run Backend — AWS Infrastructure with action apply from the updated default branch, reviewing any rule replacement there. '
+                'Only missing, plan-verified owner-to-database TCP 5432 rules may be created by runtime setup')
+        elif 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
+            reason = 'Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address
+        elif resource.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:
+            reason = 'Runtime setup refuses foundational resource changes: ' + address
+        if reason:
+            violations.append((reason,safe_plan_change(resource)))
+    if violations:
+        raise RuntimePlanRejected(violations)
 
 
 def check_realm(issuer):
@@ -185,7 +242,13 @@ class RuntimeSetup:
         # Do not print raw plans/configuration; validate before emitting safe addresses.
         self.pipeline.tf(self.platform, *args, capture=True)
         document = json.loads(self.pipeline.tf(self.platform, 'show', '-json', str(plan), capture=True))
-        guard_plan(document)
+        try:
+            guard_plan(document)
+        except RuntimePlanRejected as error:
+            if self.runner is not None:
+                self.runner.record['blocked_plan']={'phase':label,'changes':error.changes}
+                self.runner.save()
+            raise
         for change in document.get('resource_changes', []):
             if change['change']['actions'] != ['no-op']:
                 print('/'.join(change['change']['actions']) + ': ' + change['address'])

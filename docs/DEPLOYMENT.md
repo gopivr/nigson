@@ -273,3 +273,19 @@ outbound rules; do not add inline `egress = []` to them, as it can erase those
 rules on a later apply. The database-only group retains its empty outbound policy.
 
 See the [AWS provider rule-ownership guidance](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group).
+
+### RDS parameter groups repeatedly change the SSL apply method
+
+If a plan shows `rds.force_ssl` staying at `1` while its `apply_method` changes
+from `pending-reboot` to `immediate`, the configuration is conflicting with AWS's
+recorded default. Both commerce and identity parameter groups explicitly retain
+`pending-reboot`. Forced TLS stays enabled; no database reboot step is added.
+After merging this fix, start a new runtime-plan on the updated default branch.
+A container image rebuild is not needed for this Terraform-only change.
+
+The [provider documents this perpetual-diff behavior](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/db_parameter_group).
+If other changes remain, setup reports all blockers in one error and records a
+sanitized `blocked_plan` in the deployment outcome artifact. It includes changed
+attribute names and safe TLS/logging parameter differences, not raw plans or secret
+values. Runtime setup continues to reject actual RDS parameter or instance changes;
+review those through the foundation plan/apply workflow.
