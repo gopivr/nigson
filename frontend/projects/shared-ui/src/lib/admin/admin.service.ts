@@ -672,7 +672,17 @@ export class AdminService {
         if (!payload.sku?.trim()) throw new Error('The product draft was created, but a SKU code is required. Reload drafts before retrying.');
         const body = { code: payload.sku.trim(), variantName: payload.name.trim(), unit: 'unit', quantityScale: 0, packSize: '1', carrierPackaging: payload.carrierPackaging };
         return this.http.post<any>(`/api/v1/staff/products/${product.id}/skus`, body, { headers: this.headers(product.version) }).pipe(
-          switchMap(() => this.http.get<any>(`/api/v1/staff/products/${product.id}`)),
+          switchMap(sku => {
+            if (typeof sku?.id !== 'string' || !sku.id) throw new Error('The SKU was saved, but its ID was not returned. Reload the product before setting selling prices.');
+            return this.http.get<any>(`/api/v1/staff/products/${product.id}`).pipe(
+              map(saved => {
+                const skus = Array.isArray(saved?.skus) ? saved.skus : [];
+                return skus.some((existing: any) => existing?.id === sku.id)
+                  ? saved
+                  : { ...saved, skus: [...skus, sku] };
+              })
+            );
+          }),
           catchError(skuErr => {
             (skuErr as any).createdProduct = product;
             return throwError(() => skuErr);

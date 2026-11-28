@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import {signal} from '@angular/core';
-import {of,Subject} from 'rxjs';
+import {firstValueFrom,of,Subject} from 'rxjs';
 import {describe,it,expect,vi} from 'vitest';
 import {AdminService} from './admin.service';
 import {LOCAL_API_FAILURE_CODES} from '../api-errors.service';
@@ -25,6 +25,30 @@ describe('Admin product loading',()=>{
   expect(service.products().find(p=>p.id==='active')?.price).toBe(100);
   service.loadStaffProducts().subscribe();
   expect(http.get.mock.calls.filter(([url])=>url.startsWith('/api/v1/staff/products'))).toHaveLength(2);
+ });
+});
+
+describe('Admin product creation',()=>{
+ it('retains the SKU ID from creation when the product refresh omits its SKU list',async()=>{
+  const service=Object.create(AdminService.prototype) as any;
+  const product={id:'new-product',version:0};
+  const sku={id:'new-sku',code:'NEW-SKU',packSize:'1'};
+  const http={
+   get:vi.fn((url:string)=>url==='/api/v1/staff/products/new-product'?of({...product,version:1,skus:[]}):of([])),
+   post:vi.fn((url:string)=>of(url.endsWith('/skus')?sku:product))
+  };
+  Object.assign(service,{
+   http,
+   headers:()=>({}),
+   productBody:()=>({}),
+   log:vi.fn(),
+   loadStaffProducts:()=>of([])
+  });
+
+  const saved=await firstValueFrom(service.createProduct({name:'New product',sku:'NEW-SKU',carrierPackaging:{}}));
+
+  expect(saved.skus).toContainEqual(sku);
+  expect(saved.skus[0].id).toBe('new-sku');
  });
 });
 

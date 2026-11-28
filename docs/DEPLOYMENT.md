@@ -73,6 +73,21 @@ releases. Production is not deployed by the staging UI workflow.
   Buildx builder and selects it explicitly for publication, retaining SBOM and
   provenance. Start a new manual run after the fix is on `main`; an old failed
   run retains its old workflow revision.
+- **Timed out waiting for ECR scan:** the publisher resolves the immutable image
+  index to the requested Linux platform and scans that image digest. Attestation
+  manifests are excluded. The summary records both published and scanned digests.
+  It reports permanent AWS scan errors immediately; a remaining timeout includes
+  the last status. Check registry scan filters and the named digest in ECR.
+  HIGH/CRITICAL findings still block publication. No new IAM permissions are needed.
+- **Image has HIGH/CRITICAL findings:** scanning succeeded and blocked the image.
+  Download `backend-image-scan-findings-…` from the workflow run's artifacts. It
+  contains CVE IDs and package versions; enhanced scans may include fixed versions.
+  Use those findings to update affected base-image pins or application dependencies,
+  rebuild under a new commit tag and rescan. Do not bypass the gate or overwrite
+  existing immutable tags. The Java container security pins are documented in
+  [Dependency versions](DEPENDENCY_LOCK.md#production-java-container-security-pins).
+  Basic-scan findings may require the linked vendor
+  advisory to identify the patched package version.
 - **Missing public site key:** set the repository variable before rerunning build.
 - **Release plan changes CloudFront settings beyond the static release path:** the
   guard now prints changed field paths without their values. Review those fields
@@ -94,7 +109,7 @@ workflow to deploy the resulting new release. Existing immutable release objects
 | --- | --- |
 | `backend-infrastructure-validate.yml` | Offline validation of first-account Terraform and helpers |
 | `backend-images-publish.yml` | Publish immutable backend images; requires configured OIDC role |
-| `backend-deploy.yml` | Deploy reviewed backend manifests; requires runtime setup |
+| `backend-deploy.yml` | Deploy latest successful environment image release; requires runtime setup |
 
 Backend image publishing and deployment require the configured application
 release roles and manifests. They are not prerequisites for publishing the static
@@ -140,16 +155,76 @@ environment and account, then assumes it through GitHub OIDC. You do not need
 or optional environment-specific `AWS_EXPECTED_ACCOUNT_ID` variable and runs
 only from the default branch.
 
-This role can inspect migration receipts and services, read task definitions,
-update the named application services and pass only their task/execution roles
-to ECS. It cannot create services, register task definitions, launch migrations,
-change Terraform, read secrets or publish/delete images. Read access to task
-definitions is region-scoped because that ECS API does not support resource-level
-IAM permissions. Service updates and rollback are restricted to this environment's
-cluster, service names and task-definition families.
+1. Run **Backend — Build and Publish Images** for the target environment. A complete release artifact is published only after every required image passes scanning.
+2. Run **Backend — Deploy Release** and select **stage** or **prod**. No manifest paths or image digests are required.
+3. Check the job and its `backend-deployment-…` artifact for migration, rollout and rollback results.
 
-Existing prerequisites remain: provision and activate the backend services,
-register reviewed task definitions, complete owner migrations, and commit both
-release/rollback manifests before running the deployment workflow. On the first
-installation, the foundation-only bootstrap does not perform those activation steps.
-See [backend release operations](runbooks/deploy.md).
+Deploy selects the newest successful default-branch image publication with a complete
+release artifact for that environment. It pins the artifact ID, verifies its provenance,
+rechecks ECR scans, registers immutable task revisions, runs owner migrations, then
+updates identity and application services. Failed application rollouts restore the
+captured running revisions. Identity schema upgrades require a compatibility review
+before rollback; failed or uncertain migrations stop deployment.
+
+Run **bootstrap** once after adopting this workflow to refresh deployment-role
+permissions. The role is restricted to the environment's task families, migration
+launches, services and required task/execution roles. It cannot create services,
+change Terraform, administer IAM, read secrets or publish/delete images.
+
+First-time runtime setup is still required: provision and activate services, populate
+real secrets, register approved task templates and configure migration networking.
+The foundation-only bootstrap leaves applications inactive; deployment checks this
+before making changes. Terraform retains service configuration ownership while the
+release workflow owns the deployed task revision. Configuration updates use the latest
+registered family template on the next release. See [backend release operations](runbooks/deploy.md).
+
+### Deploy fails with “One-time runtime setup is incomplete”
+
+The foundation installation has no application ECS services or task templates.
+A successful image build alone does not create them. Repeating infrastructure
+`apply` will not activate them: that workflow explicitly rejects runtime changes.
+The deployment artifact records `PREFLIGHT_BLOCKED` and each service's readiness.
+
+Follow [first runtime setup, section 5](../infrastructure/terraform/aws/first-account/README.md#5-configure-and-activate-the-actual-application):
+prepare database roles/schemas, real app/migration secrets and Keycloak DB/TLS/client
+configuration; publish task templates with the release's immutable image digests;
+run owner migrations; then activate identity and applications through reviewed
+runtime Terraform plans against the existing first-account state. The activation
+flags are `publish_task_definitions`, `activate_identity` and `activate_applications`.
+The example tfvars file is only a shape example and does not contain a working
+runtime configuration. Never flip all three flags using only the foundation defaults.
+
+Once runtime services are healthy, rerun **Backend — Deploy Release**, selecting
+only the environment. A preflight failure has not changed services or run migrations.
+
+### Identity TLS is provisioned automatically
+
+The regional ACM certificate covers `api.stage.nigson.com`, `auth.stage.nigson.com`
+and `identity-admin.stage.nigson.com`. Terraform attaches it to the HTTPS listeners;
+ACM handles public certificate renewal. Do not request a second exportable public
+certificate for Keycloak or copy an ACM private key into Secrets Manager.
+
+The first-account identity tasks use `generated` target TLS. Each task generates a
+private RSA PKCS12 keystore at startup in its private writable data volume, with a
+random password and owner-only file permissions. Replacement/restart generates a
+new key. The self-signed target certificate has a ten-year validity and is never
+served directly to browsers. The ALBs continue using HTTPS on ports 8443/9000 to
+reach Keycloak, with task ingress restricted to the existing security groups.
+ALBs do not validate target certificate trust; public identity comes from the ACM
+listener certificate. No key is stored in Terraform state, the image or workflow artifacts.
+
+You no longer need values in `nigson/stage/identity/tls_key` or `tls_certificate`.
+Existing secret containers are retained to avoid destructive infrastructure changes,
+but generated-mode tasks neither read them nor receive permission to read them.
+The Keycloak database password and regional database CA secret remain required.
+Legacy environment roots keep their explicit secret-PEM mode for compatibility.
+
+To adopt this change, publish a new identity image using **Build and Publish Images**
+and provision the updated first-account task configuration with that digest. Existing
+task templates need the new `NIGSON_IDENTITY_TLS_MODE=generated` setting and reduced
+secret references; publishing a new image alone does not change their configuration.
+This addresses TLS provisioning; database/realm setup and first runtime activation
+remain separate prerequisites.
+
+References: [AWS ALB HTTPS target behavior](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-target-groups.html)
+and [Keycloak keystore configuration](https://www.keycloak.org/server/enabletls).
