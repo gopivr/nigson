@@ -25,7 +25,9 @@ public final class JdbcCatalogueQueries implements CatalogueQueryRepository {
         if(s.productType()!=null){where+=" AND EXISTS(SELECT 1 FROM commerce.product_attribute a WHERE a.product_id=p.id AND a.attribute_key='product_type' AND a.value=to_jsonb(?::text))";args.add(s.productType());}
         long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(*)"+where,Long.class,args.toArray()));
         if(s.sort().equals("relevance,desc"))args.add(s.q());args.add(s.size());args.add((long)s.page()*s.size());
-        String available=AVAILABLE.replace("l.active AND", "("+stock.locationPredicate()+") AND").replace("b.on_hand-b.reserved-b.allocated>0","b.on_hand-b.reserved-b.allocated>=s.pack_size");
+        // Stock availability is driven by the actual on-hand quantity only (consistent with the admin view,
+        // where available > 0 means "In Stock"). Pack size is a purchase multiple, not an availability gate.
+        String available=AVAILABLE.replace("l.active AND", "("+stock.locationPredicate()+") AND").replace("b.on_hand-b.reserved-b.allocated>0","b.on_hand-b.reserved-b.allocated>0");
         var rows=jdbc.query("SELECT p.id,p.name,p.slug,b.name,"+available+",p.revision"+where+" ORDER BY "+sorting+" LIMIT ? OFFSET ?",(r,n)->new CatalogueValues.Summary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),null,r.getBoolean(5),r.getLong(6)),args.toArray());
         var images=assets.images(rows.stream().map(CatalogueValues.Summary::id).toList());
         var result=rows.stream().map(v->new CatalogueValues.Summary(v.id(),v.name(),v.slug(),v.brandName(),images.get(v.id()),v.available(),v.revision())).toList();

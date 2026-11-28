@@ -658,20 +658,8 @@ export class CheckoutComponent implements OnInit {
       try {
         await this.requestDeliveryQuote();
       } catch (error: any) {
-        console.warn('Real-time courier quote unavailable, applying standard delivery fallback for checkout:', error);
-        const addressId = await this.ensureAddressId().catch(() => null);
-        this.deliveryQuote.set({
-          id: crypto.randomUUID(),
-          provider: 'PANDAGO',
-          deliveryAmount: '1500.00',
-          estimatedDeliveryAmount: '1500.00',
-          estimatedDeliveryTime: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
-          deliveryDuration: 'PT1H30M',
-          lowerBound: '1 hr',
-          upperBound: '2 hrs',
-          expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString()
-        });
-        this.deliveryQuoteAddressId = addressId;
+        this.errorMsg.set(this.errorMessage(error));
+        return;
       }
     }
     this.next();
@@ -856,11 +844,7 @@ export class CheckoutComponent implements OnInit {
       const addressId = await this.ensureAddressId();
       let carrierQuote = this.deliveryQuote();
       if (!carrierQuote || this.deliveryQuoteAddressId !== addressId || Date.parse(carrierQuote.expiresAt) <= Date.now()) {
-        try {
-          carrierQuote = await this.requestDeliveryQuote();
-        } catch (e) {
-          if (!carrierQuote) throw e;
-        }
+        carrierQuote = await this.requestDeliveryQuote();
       }
 
       const quote = await firstValueFrom(this.http.post<any>('/api/v1/checkout/quotes', {

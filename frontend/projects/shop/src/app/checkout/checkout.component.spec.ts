@@ -96,6 +96,23 @@ describe('Checkout automatic delivery location', () => {
   it('identifies disabled delivery instead of advising an ineffective retry', () => {
     expect(setup().errorMessage({ url: '/api/v1/carts/id/delivery-quotes', status: 422, error: { code: 'FEATURE_DISABLED' } })).toContain('disabled on the server');
   });
+  it('stays on the address step when the server cannot provide a delivery quote', async () => {
+    const c = setup();
+    c.session = { authenticated: () => true };
+    c.validate = () => null;
+    c.errorMsg = signal(null);
+    c.next = vi.fn();
+    c.requestDeliveryQuote = vi.fn().mockRejectedValue({
+      url: '/api/v1/carts/cart/delivery-quotes',
+      status: 422,
+      error: { code: 'FEATURE_DISABLED' }
+    });
+
+    await c.advance();
+
+    expect(c.next).not.toHaveBeenCalled();
+    expect(c.errorMsg()).toContain('disabled on the server');
+  });
   it('requires a scheduled time and enforces the PandaGo 45-minute to 7-day window', () => {
     const c = setup();
     c.deliveryMode = () => 'SCHEDULED';
@@ -129,6 +146,28 @@ describe('Checkout automatic delivery location', () => {
     await c.payNow();
     expect(c.validatePayment).not.toHaveBeenCalled();
     expect(c.session.signIn).toHaveBeenCalled();
+  });
+  it('does not use an expired delivery quote when refreshing it fails', async () => {
+    const c = setup();
+    c.payment = () => 'cod';
+    c.session = { authenticated: () => true };
+    c.cart = { cartId: () => 'cart' };
+    c.ensureAddressId = vi.fn().mockResolvedValue('address');
+    c.deliveryQuote = () => ({
+      id: 'expired-client-quote',
+      expiresAt: new Date(Date.now() - 1000).toISOString()
+    });
+    c.deliveryQuoteAddressId = 'address';
+    c.requestDeliveryQuote = vi.fn().mockRejectedValue({
+      url: '/api/v1/carts/cart/delivery-quotes',
+      status: 422,
+      error: { code: 'FEATURE_DISABLED' }
+    });
+
+    await c.payNow();
+
+    expect(c.http.post).not.toHaveBeenCalled();
+    expect(c.modalError.set).toHaveBeenLastCalledWith(expect.stringContaining('disabled on the server'));
   });
   it('stops before order creation when the quote changes a displayed price', async () => {
     const c = setup();c.payment=()=> 'cod';c.session={authenticated:()=>true};
