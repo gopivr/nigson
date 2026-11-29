@@ -1,0 +1,68 @@
+# One-off: remove the pre-ADR-036 "first-account" staging stack (VPC, NAT gateways,
+# interface endpoints, ALBs, RDS, ECS, S3, ECR and its bootstrap state/DNS).
+# It runs the original teardown from the last commit that contained it, because that
+# stack's state can only be destroyed by the tooling that created it.
+# Delete this workflow once the legacy stack is gone.
+name: Legacy — Tear Down First-Account Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: destroy deletes all legacy staging resources and data; plan only previews
+        required: true
+        type: choice
+        options: [destroy, plan]
+        default: destroy
+      confirmation:
+        description: 'Type DESTROY nigson-stage followed by a space and the AWS account ID'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nigson-stage-legacy-teardown
+  cancel-in-progress: false
+
+env:
+  LEGACY_COMMIT: 243da3568388ac83aadf170fa0e210c6bf0287b3
+
+jobs:
+  teardown:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    environment: stage
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      # The legacy stack was created in this region; it must match the original run.
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-2' }}
+      AWS_EXPECTED_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+      DESTROY_ACTION: ${{ inputs.action }}
+      DESTROY_CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - name: Check confirmation
+        run: |
+          set -euo pipefail
+          [[ "$AWS_EXPECTED_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
+          [[ "$DESTROY_CONFIRMATION" == "DESTROY nigson-stage $AWS_EXPECTED_ACCOUNT_ID" ]] || { echo 'Confirmation does not match.' >&2; exit 1; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.LEGACY_COMMIT }}
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+      - name: Tear down the legacy stack
+        run: python3 scripts/infra/destroy-first-account.py "$DESTROY_ACTION"
