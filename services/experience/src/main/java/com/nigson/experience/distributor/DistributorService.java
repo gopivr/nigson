@@ -263,7 +263,7 @@ public final class DistributorService {
       throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
     if (!replaying && in.decision().equals("APPROVE")
         && (affiliate ? !Set.of("SUBMITTED", "UNDER_REVIEW").contains(prior)
-            : (!prior.equals("UNDER_REVIEW") || actor.party().equals(old.get("reviewer_party_id")))))
+            : !prior.equals("UNDER_REVIEW")))
       throw rule();
     if (!replaying && in.decision().equals("REJECT") && !Set.of("SUBMITTED", "UNDER_REVIEW").contains(prior))
       throw rule();
@@ -428,7 +428,7 @@ public final class DistributorService {
       throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
     boolean suspension = "SUSPENSION_PENDING".equals(row.get("status")) && "AFFILIATE".equals(row.get("partner_type"));
     if ((!"ACTIVATION_PENDING".equals(row.get("status")) && !suspension) || current < 1
-        || (!suspension && actor.party().equals(row.get("reviewer_party_id"))))
+        || (!suspension && !actor.party().equals(row.get("reviewer_party_id"))))
       throw rule();
     var payload = EventCodec.JSON.readTree(row.get("decision_payload").toString());
     var restored = com.nigson.shared.events.EventCodec.JSON.createObjectNode()

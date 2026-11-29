@@ -384,8 +384,10 @@ export class OrderDetailComponent implements OnInit {
     return ({ REQUESTED: 'Cancellation requested. We are checking your order.',
       WAITING_PAYMENT: 'Cancellation requested. We are checking the payment outcome.',
       WAITING_CARRIER: 'Cancellation requested. We are waiting for delivery cancellation confirmation.',
+      QUEUED: 'Cancellation request submitted. We are waiting for delivery confirmation.',
+      UNKNOWN: 'Cancellation status is being confirmed with the delivery provider.',
       CANCELLED: 'Your order has been cancelled.',
-      REJECTED: 'We could not cancel this order automatically. Please contact support.' } as Record<string, string>)[state ?? ''] ?? '';
+      REJECTED: 'The delivery provider rejected the cancellation. Your order will continue.' } as Record<string, string>)[state ?? ''] ?? '';
   }
 
   refundMessage(): string {

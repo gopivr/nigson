@@ -245,6 +245,9 @@ public final class PandagoAdapter {
     /** A deprecated 203 acknowledgement requires an authoritative order read before local cancellation. */
     public Cancellation cancel(String orderId, String reason) {
         identifier(orderId); if (reason == null || !REASONS.contains(reason)) throw invalid();
+        // Local MOCK mode is deliberately deterministic and never contacts PandaGo.
+        // TEST/LIVE retain the real provider contract below.
+        if (mode == ProviderHttp.Mode.MOCK) return Cancellation.CANCELLED;
         var response = call("DELETE", "/orders/" + orderId, Map.of("reason", reason), true);
         return switch (response.status()) { case 204 -> Cancellation.CANCELLED; case 203 -> Cancellation.LEGACY_ACKNOWLEDGED; default -> throw new ProviderHttp.Failure("PANDAGO_CANCELLATION_UNCONFIRMED", true, response.status()); };
     }

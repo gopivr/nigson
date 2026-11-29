@@ -113,7 +113,7 @@ services:
       MIGRATION_JDBC_URL: jdbc:postgresql://postgres:5432/nigson
       MIGRATION_PASSWORD: ${COMMERCE_MIGRATION_PASSWORD:?Missing COMMERCE_MIGRATION_PASSWORD}
     read_only: true
-    tmpfs: [ /tmp ]
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0700" ]
     depends_on:
       postgres:
         condition: service_healthy
@@ -210,7 +210,7 @@ services:
     ports:
       - "127.0.0.1:${COMMERCE_PORT:-8081}:8081"
     read_only: true
-    tmpfs: [ /tmp ]
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0700" ]
     stop_grace_period: 35s
     depends_on:
       migrate-commerce:
@@ -231,7 +231,7 @@ services:
       MIGRATION_JDBC_URL: jdbc:postgresql://postgres:5432/nigson
       MIGRATION_PASSWORD: ${EXPERIENCE_MIGRATION_PASSWORD:?Missing EXPERIENCE_MIGRATION_PASSWORD}
     read_only: true
-    tmpfs: [ /tmp ]
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0700" ]
     depends_on:
       postgres:
         condition: service_healthy
@@ -290,7 +290,7 @@ services:
     ports:
       - "127.0.0.1:${EXPERIENCE_PORT:-8082}:8082"
     read_only: true
-    tmpfs: [ /tmp ]
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0700" ]
     stop_grace_period: 35s
     depends_on:
       migrate-experience:
@@ -311,7 +311,7 @@ services:
       MIGRATION_JDBC_URL: jdbc:postgresql://postgres:5432/nigson
       MIGRATION_PASSWORD: ${INTEGRATION_MIGRATION_PASSWORD:?Missing INTEGRATION_MIGRATION_PASSWORD}
     read_only: true
-    tmpfs: [ /tmp ]
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0700" ]
     depends_on:
       postgres:
         condition: service_healthy
@@ -373,7 +373,7 @@ services:
     ports:
       - "127.0.0.1:${INTEGRATION_PORT:-8083}:8083"
     read_only: true
-    tmpfs: [ /tmp ]
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0700" ]
     stop_grace_period: 35s
     depends_on:
       migrate-integration:
@@ -394,7 +394,7 @@ services:
       MIGRATION_JDBC_URL: jdbc:postgresql://vector-db:5432/nigson_vector_test
       MIGRATION_PASSWORD: ${AI_MIGRATION_PASSWORD:?Missing AI_MIGRATION_PASSWORD}
     read_only: true
-    tmpfs: [ /tmp ]
+    tmpfs: [ "/tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=0700" ]
     depends_on:
       vector-db:
         condition: service_healthy
