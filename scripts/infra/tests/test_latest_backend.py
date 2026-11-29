@@ -195,6 +195,122 @@ class LatestBackendTests(unittest.TestCase):
         record=json.loads((self.work/'deployment.json').read_text())
         self.assertEqual(record['migration_tasks']['commerce']['status'],'UNKNOWN')
 
+    def test_migration_failure_records_exit_and_exact_private_log_location(self):
+        aws=FakeAWS();aws.fail_receipt=True
+        with self.assertRaisesRegex(RuntimeError,'CloudWatch log group: /nigson/stage/owner-migrations'):
+            self.run_release(aws)
+        receipt=json.loads((self.work/'deployment.json').read_text())['migration_tasks']['commerce']
+        self.assertEqual(receipt['exit_code'],1)
+        self.assertEqual(receipt['log_stream'],'commerce/owner-migration/'+receipt['task_arn'].rsplit('/',1)[1])
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
+    def test_missing_migration_exit_remains_unknown_without_retry(self):
+        aws=FakeAWS();original=aws.call
+        def call(service,operation,**kwargs):
+            result=original(service,operation,**kwargs)
+            if operation=='describe-tasks':result['tasks'][0]['containers'][0].pop('exitCode')
+            return result
+        aws.call=call
+        with self.assertRaisesRegex(RuntimeError,'exit status is UNKNOWN'):self.run_release(aws)
+        receipt=json.loads((self.work/'deployment.json').read_text())['migration_tasks']['commerce']
+        self.assertEqual(receipt['status'],'UNKNOWN')
+        self.assertNotIn('exit_code',receipt)
+        self.assertEqual(len([c for c in aws.calls if c[1]=='run-task']),1)
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
+    def test_health_failure_distinguishes_revision_mismatch_from_unhealthy_counts(self):
+        for mismatch in ['revision','counts']:
+            aws=FakeAWS();original=aws.call
+            def call(service,operation,**kwargs):
+                result=original(service,operation,**kwargs)
+                if operation=='describe-services':
+                    for state in result.get('services',[]):
+                        if mismatch=='revision':state['taskDefinition']=f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity:99'
+                        else:state['runningCount']=0;state['pendingCount']=1
+                        state['events']=[{'message':'private-value'}]
+                return result
+            aws.call=call
+            deploy=D.Deployer(release(),aws,self.work/mismatch)
+            definition=f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity:1'
+            with self.subTest(mismatch=mismatch),self.assertRaises(RuntimeError) as caught:
+                deploy.stable('identity',definition)
+            expected='candidate_revision_matches' if mismatch=='revision' else 'running_count_matches'
+            self.assertIn(expected,str(caught.exception))
+            saved=(self.work/mismatch/'deployment.json').read_text()
+            self.assertNotIn('private-value',saved)
+            self.assertIn('service_checks',saved)
+
+    def test_stable_waits_for_rollout_completion_after_count_waiter(self):
+        aws=FakeAWS();original=aws.call;reads=[]
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':
+                reads.append(1)
+                result['services'][0]['deployments'][0]['rolloutState']='IN_PROGRESS' if len(reads)==1 else 'COMPLETED'
+            return result
+        aws.call=call
+        deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep:
+            deploy.stable('identity',aws.current['identity'])
+        sleep.assert_called_once_with(15)
+        self.assertEqual(len(reads),2)
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
+    def test_failed_rollout_is_not_retried_even_when_counts_match(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':result['services'][0]['deployments'][0]['rolloutState']='FAILED'
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep,self.assertRaisesRegex(RuntimeError,'rollout=FAILED'):
+            deploy.stable('identity',aws.current['identity'])
+        sleep.assert_not_called()
+
+    def test_rollout_observation_has_a_bound_and_missing_state_never_passes(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':result['services'][0]['deployments'][0].pop('rolloutState')
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep,self.assertRaisesRegex(RuntimeError,'rollout=MISSING'):
+            deploy.stable('identity',aws.current['identity'])
+        self.assertEqual(sleep.call_count,40)
+        self.assertEqual(len([c for c in aws.calls if c[1]=='describe-services']),41)
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
+    def test_in_progress_replacement_after_initial_stability_is_observed(self):
+        aws=FakeAWS();original=aws.call;reads=[]
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':
+                reads.append(1);state=result['services'][0]
+                state['deployments'][0]['rolloutState']='COMPLETED' if len(reads)==3 else 'IN_PROGRESS'
+                if len(reads)==2:state.update(runningCount=0,pendingCount=1)
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep:deploy.stable('commerce',aws.current['commerce'])
+        self.assertEqual(sleep.call_count,2)
+        self.assertEqual(len(reads),3)
+        self.assertFalse(any(call[1]=='update-service' for call in aws.calls))
+
+    def test_task_replacements_cannot_extend_deadline_or_pass_unhealthy(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':
+                state=result['services'][0];state.update(runningCount=0,pendingCount=1)
+                state['deployments'][0]['rolloutState']='IN_PROGRESS'
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep,self.assertRaisesRegex(RuntimeError,'rollout=IN_PROGRESS'):
+            deploy.stable('commerce',aws.current['commerce'])
+        self.assertEqual(sleep.call_count,40)
+        self.assertFalse(any(call[1]=='update-service' for call in aws.calls))
+        record=json.loads((self.work/'deployment.json').read_text())
+        self.assertEqual(record['service_checks']['commerce']['counts']['pendingCount'],1)
+
     def test_failed_migration_never_rolls_out_services(self):
         aws=FakeAWS();aws.fail_receipt=True
         with self.assertRaises(RuntimeError):self.run_release(aws)
@@ -353,3 +469,116 @@ class OperationsReleaseTests(unittest.TestCase):
             prefix='backend-release-v2' if run_id in {150,200} else 'backend-release'
             return {'artifacts':[{'id':run_id*10,'name':f'{prefix}-stage-{COMMIT}-1','expired':False}]}
         self.assertEqual(S.select_release(get,'stage','main',require_operations=True)['run_id'],'200')
+
+
+class AWSCommandArgumentTests(unittest.TestCase):
+    def test_ecs_exec_disable_uses_cli_custom_negative_flag(self):
+        from types import SimpleNamespace
+        result=SimpleNamespace(returncode=0,stdout='{}',stderr='')
+        with patch.dict(os.environ,{'AWS_REGION':REGION}),patch.object(D.subprocess,'run',return_value=result) as run:
+            D.AWS().call('ecs','run-task',enable_execute_command=False,enable_ecs_managed_tags=False)
+        args=run.call_args.args[0]
+        self.assertIn('--disable-execute-command',args)
+        self.assertNotIn('--no-enable-execute-command',args)
+        self.assertIn('--no-enable-ecs-managed-tags',args)
+
+    def test_exec_enable_flag_remains_valid(self):
+        from types import SimpleNamespace
+        with patch.dict(os.environ,{'AWS_REGION':REGION}),patch.object(D.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='{}',stderr='')) as run:
+            D.AWS().call('ecs','run-task',enable_execute_command=True)
+        self.assertIn('--enable-execute-command',run.call_args.args[0])
+
+    def test_cli_errors_report_category_without_argument_payloads(self):
+        from types import SimpleNamespace
+        for stderr,label in [('Unknown options: private-value','CLI_UNKNOWN_OPTION'),
+                             ('Parameter validation failed: private-value','CLI_PARAMETER_VALIDATION_FAILED'),
+                             ('An error occurred (AccessDeniedException): private-value','AccessDeniedException')]:
+            with self.subTest(label=label),patch.dict(os.environ,{'AWS_REGION':REGION}),patch.object(D.subprocess,'run',return_value=SimpleNamespace(returncode=252,stdout='',stderr=stderr)):
+                with self.assertRaises(RuntimeError) as caught:D.AWS().call('ecs','run-task',enable_execute_command=False)
+                self.assertIn(label,str(caught.exception))
+                self.assertNotIn('private-value',str(caught.exception))
+
+class StoppedServiceRecoveryTests(unittest.TestCase):
+    def aws(self, *, running=0, pending=0, deployments=1, rollout='IN_PROGRESS', owner='commerce'):
+        aws=FakeAWS();original=aws.service
+        def service(name):
+            state=original(name)
+            if name=='nigson-stage-'+owner and aws.current[owner]==aws.old[owner]:
+                state.update(runningCount=running,pendingCount=pending)
+                state['deployments']=[{'rolloutState':rollout,'taskDefinition':state['taskDefinition']}] * deployments
+            return state
+        aws.service=service
+        return aws
+
+    def test_explicit_recovery_can_deploy_repair_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws();deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='commerce')
+            result=deploy.run()
+            self.assertEqual(result['status'],'SUCCEEDED')
+            self.assertIn('commerce',result['recovery'])
+            self.assertTrue(aws.current['commerce'].endswith(':2'))
+
+    def test_normal_deploy_still_blocks_and_recovery_cannot_interrupt_live_tasks(self):
+        for choice,running,pending,deployments,owner in [('none',0,0,1,'commerce'),('commerce',1,0,1,'commerce'),
+                ('commerce',0,1,1,'commerce'),('commerce',0,0,2,'commerce'),('commerce',0,0,1,'experience')]:
+            with self.subTest(choice=choice,running=running,pending=pending,owner=owner),tempfile.TemporaryDirectory() as directory:
+                aws=self.aws(running=running,pending=pending,deployments=deployments,owner=owner)
+                deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service=choice)
+                with self.assertRaisesRegex(ValueError,'existing service rollout'):deploy.run()
+                self.assertFalse(any(call[1] in {'run-task','update-service','register-task-definition'} for call in aws.calls))
+
+    def test_recovery_never_automatically_redeploys_unhealthy_previous_revision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws(rollout='FAILED');aws.fail_update='commerce'
+            deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='commerce')
+            with self.assertRaises(RuntimeError):deploy.run()
+            self.assertEqual(deploy.record['rollback']['commerce'],'UNHEALTHY_PREVIOUS_REVISION_NOT_REDEPLOYED')
+            self.assertFalse(any(call[1]=='update-service' and call[2]['service']=='nigson-stage-commerce'
+                                 and call[2]['task_definition']==aws.old['commerce'] for call in aws.calls))
+
+    def test_prod_and_identity_recovery_are_rejected_before_aws_access(self):
+        for environment,service in [('prod','commerce'),('stage','identity')]:
+            with self.subTest(environment=environment,service=service),tempfile.TemporaryDirectory() as directory:
+                aws=FakeAWS(environment)
+                with self.assertRaises(ValueError):D.Deployer(release(environment),aws,Path(directory)/'deploy',recover_service=service)
+                self.assertEqual(aws.calls,[])
+
+
+class MultipleStoppedBackendsRecoveryTests(unittest.TestCase):
+    def aws(self, blocked=None):
+        aws=FakeAWS();original=aws.service
+        def service(name):
+            state=original(name);owner=name.removeprefix('nigson-stage-')
+            if owner in {'commerce','experience','integration'} and aws.current[owner]==aws.old[owner]:
+                state.update(runningCount=0,pendingCount=1 if owner==blocked else 0)
+                state['deployments']=[{'rolloutState':'IN_PROGRESS','taskDefinition':state['taskDefinition']}]
+            return state
+        aws.service=service
+        return aws
+
+    def test_all_stopped_backends_can_recover_as_one_qualified_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws();deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='all-stopped-backends')
+            result=deploy.run()
+            self.assertEqual(result['status'],'SUCCEEDED')
+            self.assertEqual(set(result['recovery']),{'commerce','experience','integration'})
+
+    def test_any_pending_backend_stops_entire_cohort_before_mutations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws(blocked='experience');deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='all-stopped-backends')
+            with self.assertRaisesRegex(ValueError,'experience.*pendingCount=1'):deploy.run()
+            self.assertFalse(any(call[1] in {'run-task','update-service','register-task-definition'} for call in aws.calls))
+
+    def test_all_unselected_unhealthy_backends_are_reported_at_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws();deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='commerce')
+            with self.assertRaises(ValueError) as caught:deploy.run()
+            self.assertIn('experience (',str(caught.exception))
+            self.assertIn('integration (',str(caught.exception))
+            self.assertFalse(any(call[1]=='update-service' for call in aws.calls))
+
+    def test_all_backend_recovery_cannot_be_enabled_for_production(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=FakeAWS('prod')
+            with self.assertRaises(ValueError):D.Deployer(release('prod'),aws,Path(directory)/'deploy',recover_service='all-stopped-backends')
+            self.assertEqual(aws.calls,[])

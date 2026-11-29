@@ -55,4 +55,24 @@ class SafeBoundaryTest {
   var registry=new SimpleMeterRegistry();registry.config().meterFilter(new MetricPolicy());registry.counter("nigson.attacker."+UUID.randomUUID()).increment();registry.counter("nigson.http.errors","request_id",UUID.randomUUID().toString()).increment();assertThat(registry.getMeters()).isEmpty();
  }
 
+ @Test void startupFailureLogsOnlyFixedCategoriesAndApplicationSourceLocations(){
+  var encoder=new SafeJsonEncoder();
+  var cause=new IllegalArgumentException("private-password SELECT secret rejected-value");
+  cause.setStackTrace(new StackTraceElement[]{new StackTraceElement("com.nigson.commerce.security.SecurityConfiguration","configure","SecurityConfiguration.java",42)});
+  var event=new ch.qos.logback.classic.spi.LoggingEvent();event.setTimeStamp(0);event.setLevel(ch.qos.logback.classic.Level.ERROR);
+  event.setLoggerName("org.springframework.boot.SpringApplication");event.setMessage("Application run failed");
+  event.setThrowableProxy(new ch.qos.logback.classic.spi.ThrowableProxy(cause));event.setMDCPropertyMap(Map.of());
+  String line=new String(encoder.encode(event),java.nio.charset.StandardCharsets.UTF_8);
+  assertThat(line).contains("STARTUP_FAILED","CONFIGURATION_REJECTED","SecurityConfiguration.java:42");
+  assertThat(line).doesNotContain("private-password","SELECT","rejected-value","IllegalArgumentException");
+  assertThat(EventCodec.JSON.readTree(line).size()).isEqualTo(10);
+ }
+ @Test void arbitraryRuntimeThrowableCannotOptIntoStartupDiagnostics(){
+  var encoder=new SafeJsonEncoder();var event=new ch.qos.logback.classic.spi.LoggingEvent();
+  event.setTimeStamp(0);event.setLevel(ch.qos.logback.classic.Level.ERROR);event.setLoggerName("untrusted");event.setMessage("Application run failed");
+  event.setThrowableProxy(new ch.qos.logback.classic.spi.ThrowableProxy(new IllegalArgumentException("private-value")));event.setMDCPropertyMap(Map.of());
+  String line=new String(encoder.encode(event),java.nio.charset.StandardCharsets.UTF_8);
+  assertThat(line).contains("OPERATOR_EVENT").doesNotContain("STARTUP_FAILED","private-value");
+ }
+
 }

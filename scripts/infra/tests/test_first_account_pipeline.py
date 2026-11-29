@@ -279,6 +279,28 @@ class CapturedTerraformFailureTests(unittest.TestCase):
         self.assertIn("Failed to save state", message)
         self.assertNotIn("private-value", message)
 
+    def test_consistency_error_reports_resource_and_attribute_without_payload(self):
+        address = 'module.migrations[0].aws_ecs_task_definition.migration["integration"]'
+        event = {"type":"diagnostic", "diagnostic":{
+            "severity":"error", "summary":"Provider produced inconsistent final plan",
+            "detail":('When expanding the plan for ' + address + ' to include new values learned so far during apply, '
+                      'provider "registry.terraform.io/hashicorp/aws" produced an invalid new value for '
+                      '.container_definitions: was cty.StringVal("private-token"), '
+                      'but now cty.StringVal("private-password").')}}
+        message = self.failure(stdout=json.dumps(event), operation="apply")
+        self.assertIn('resource: ' + address, message)
+        self.assertIn('attribute: container_definitions', message)
+        self.assertNotIn('private-', message)
+        self.assertNotIn('cty.StringVal', message)
+
+    def test_consistency_error_cannot_emit_unrecognized_resource_or_attribute(self):
+        message = self.failure(stderr=(
+            'Error: Provider produced inconsistent final plan\nWhen expanding the plan for '
+            'module.private-token.aws_secret.private-password to include new values '
+            'produced an invalid new value for .private-token: private-value'), operation='apply')
+        self.assertIn('Provider produced inconsistent final plan', message)
+        self.assertNotIn('private-', message)
+
     def test_success_preserves_captured_json(self):
         result = SimpleNamespace(returncode=0, stdout='{"value":1}', stderr="")
         with patch.object(pipeline.subprocess, "run", return_value=result):
@@ -287,3 +309,66 @@ class CapturedTerraformFailureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ImageLayerRecoveryTests(unittest.TestCase):
+    def plan(self):
+        address='aws_vpc_security_group_egress_rule.image_layers["migrations"]'
+        return {'resource_changes':[{'address':address,'type':'aws_vpc_security_group_egress_rule','change':{
+            'actions':['create'],'before':None,'after':{'security_group_id':'sg-1234','prefix_list_id':'pl-1234',
+                'ip_protocol':'tcp','from_port':443,'to_port':443}}}],
+            'planned_values':{'root_module':{'child_modules':[{'resources':[
+                {'address':'module.network.aws_vpc_endpoint.s3','values':{'prefix_list_id':'pl-1234'}},
+                {'address':'module.database.aws_security_group.migration_tasks','values':{'id':'sg-1234'}}]}]}}}
+
+    def full(self):
+        import copy
+        plan=copy.deepcopy(self.plan())
+        plan['resource_changes'].append({'address':'aws_ecs_task_definition.setup["database"]',
+            'type':'aws_ecs_task_definition','change':{'actions':['create','delete']}})
+        return plan
+
+    def test_verified_missing_s3_rule_is_allowed(self):
+        self.assertTrue(pipeline.image_layer_recovery_needed(self.full()))
+        pipeline.guard_image_layer_recovery(self.plan())
+
+    def test_recovery_rejects_other_mutations_and_unverified_destinations(self):
+        import copy
+        for mutation in ['runtime','wrong-port','internet','wrong-group','wrong-prefix','replace','import']:
+            plan=copy.deepcopy(self.plan());change=plan['resource_changes'][0]['change'];after=change['after']
+            if mutation=='runtime':plan=self.full()
+            elif mutation=='wrong-port':after['to_port']=80
+            elif mutation=='internet':after['cidr_ipv4']='0.0.0.0/0'
+            elif mutation=='wrong-group':after['security_group_id']='sg-foreign'
+            elif mutation=='wrong-prefix':after['prefix_list_id']='pl-9999'
+            elif mutation=='replace':change['actions']=['create','delete']
+            elif mutation=='import':change['importing']={'id':'foreign'}
+            with self.subTest(mutation=mutation),self.assertRaises(ValueError):pipeline.guard_image_layer_recovery(plan)
+
+    def test_foundation_destruction_never_triggers_recovery(self):
+        plan=self.full();plan['resource_changes'].append({'address':'module.database.aws_db_instance.database',
+            'type':'aws_db_instance','change':{'actions':['delete','create']}})
+        self.assertFalse(pipeline.image_layer_recovery_needed(plan))
+
+    def test_only_verified_recovery_plan_is_applied(self):
+        with tempfile.TemporaryDirectory() as directory:
+            subject=pipeline.Pipeline(ACCOUNT,'eu-west-1','apply',work=Path(directory))
+            calls=[]
+            def tf(root,*args,capture=False):
+                calls.append(args)
+                if args[0]=='show':return json.dumps(self.plan() if 'recovery' in args[-1] else self.full())
+            subject.tf=tf
+            subject.plan_apply(Path(directory),'platform',apply=True,recover_image_layers=True)
+            applies=[args for args in calls if args[0]=='apply']
+            self.assertEqual(len(applies),1)
+            self.assertTrue(applies[0][-1].endswith('platform-image-layer-recovery.tfplan'))
+            self.assertTrue(any('-target=aws_vpc_security_group_egress_rule.image_layers' in args for args in calls))
+
+    def test_invalid_recovery_plan_is_never_applied(self):
+        with tempfile.TemporaryDirectory() as directory:
+            subject=pipeline.Pipeline(ACCOUNT,'eu-west-1','apply',work=Path(directory));calls=[]
+            def tf(root,*args,capture=False):
+                calls.append(args)
+                if args[0]=='show':return json.dumps(self.full())
+            subject.tf=tf
+            with self.assertRaises(ValueError):subject.plan_apply(Path(directory),'platform',apply=True,recover_image_layers=True)
+            self.assertFalse(any(args[0]=='apply' for args in calls))

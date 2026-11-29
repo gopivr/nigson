@@ -71,6 +71,27 @@ def terraform_failure(args, result):
             structured.append(f"{filename}:{line}")
     searchable = "\n".join(str(d.get(key, "")) for d in diagnostics for key in ("summary", "detail"))
     output = re.sub(r"\x1b\[[0-9;]*m", "", (result.stderr or "") + "\n" + (result.stdout or "") + "\n" + searchable)
+    # Terraform's provider consistency diagnostic often has no source range.
+    # Extract only allowlisted ECS addresses and schema field names, never the
+    # old/new JSON values that follow the attribute path.
+    task_address = (
+        r'(?:aws_ecs_task_definition\.setup\["(?:database|realm)"\]|'
+        r'module\.identity\.aws_ecs_task_definition\.(?:identity|bootstrap)\[0\]|'
+        r'module\.(?:compute\.aws_ecs_task_definition\.service|migrations\[0\]\.aws_ecs_task_definition\.migration)\["(?:commerce|experience|integration|ai)"\])')
+    if "Provider produced inconsistent" in output or "Provider returned invalid result" in output:
+        # Parse JSON diagnostic.detail directly: JSON-encoded stdout escapes quotes.
+        diagnostic_text = searchable if diagnostics else output
+        structured.extend("resource: " + match for match in re.findall(task_address, diagnostic_text))
+        fields = {"container_definitions", "volume", "tags", "tags_all", "arn", "revision",
+                  "enable_fault_injection", "runtime_platform", "execution_role_arn", "task_role_arn",
+                  "family", "cpu", "memory", "network_mode", "skip_destroy", "region"}
+        for field in sorted(fields):
+            if re.search(r"(?:invalid new value for|attribute)\s+\." + re.escape(field) + r"(?=[:.\[\s])", diagnostic_text):
+                structured.append("attribute: " + field)
+        for phrase in ("inconsistent values for sensitive attribute", "was null, but now",
+                       "was known, but now unknown", "does not correlate with any element in actual"):
+            if phrase in diagnostic_text:
+                structured.append(phrase)
     labels = [label for label in TERRAFORM_ERROR_LABELS
               if re.search(r"(?<![A-Za-z0-9_])" + re.escape(label) + r"(?![A-Za-z0-9_])", output)]
     # Restrict paths to repository Terraform sources; omit code and values below them.
@@ -111,6 +132,48 @@ def foundation_plan(plan):
             raise ValueError("Foundation pipeline refuses resource deletion/replacement: " + change["address"])
         if change.get("type") in {"aws_ecs_task_definition", "aws_ecs_service"} and actions not in [["no-op"], ["read"]]:
             raise ValueError("Runtime tasks already exist or are proposed; use the application deployment flow")
+
+
+def image_layer_recovery_needed(plan):
+    changes = [item for item in plan.get('resource_changes', []) if item['change']['actions'] not in [['no-op'],['read']]]
+    missing = [item for item in changes if re.fullmatch(
+        r'aws_vpc_security_group_egress_rule\.image_layers\["(?:commerce|experience|integration|ai|identity|migrations)"\]', item['address'])
+        and item.get('type') == 'aws_vpc_security_group_egress_rule'
+        and item['change']['actions'] == ['create'] and item['change'].get('before') is None]
+    # Never conceal destructive foundation changes behind this recovery path.
+    return bool(missing) and any(item.get('type') in {'aws_ecs_task_definition','aws_ecs_service'} for item in changes) and not any(
+        'delete' in item['change']['actions'] and item.get('type') != 'aws_ecs_task_definition' for item in changes)
+
+
+def guard_image_layer_recovery(plan):
+    resources = {}
+    def collect(module):
+        resources.update({item['address']:item for item in module.get('resources',[])})
+        for child in module.get('child_modules',[]):
+            collect(child)
+    collect(plan.get('planned_values',{}).get('root_module',{}))
+    prefix = resources.get('module.network.aws_vpc_endpoint.s3',{}).get('values',{}).get('prefix_list_id')
+    if not isinstance(prefix,str) or not re.fullmatch(r'pl-[0-9a-f]+',prefix):
+        raise ValueError('Image-layer recovery cannot verify the S3 gateway prefix list')
+    for item in plan.get('resource_changes',[]):
+        change = item['change']
+        if change['actions'] in [['no-op'],['read']]:
+            continue
+        match = re.fullmatch(r'aws_vpc_security_group_egress_rule\.image_layers\["(commerce|experience|integration|ai|identity|migrations)"\]',item['address'])
+        after = change.get('after') or {}
+        owner = match.group(1) if match else ''
+        source = ('module.identity.aws_security_group.server' if owner == 'identity' else
+                  'module.database.aws_security_group.migration_tasks' if owner == 'migrations' else
+                  'module.compute.aws_security_group.service["'+owner+'"]')
+        group = resources.get(source,{}).get('values',{}).get('id')
+        if (not match or item.get('type') != 'aws_vpc_security_group_egress_rule'
+                or change['actions'] != ['create'] or change.get('before') is not None
+                or change.get('importing') or item.get('previous_address')
+                or not group or after.get('security_group_id') != group
+                or after.get('prefix_list_id') != prefix or after.get('ip_protocol') != 'tcp'
+                or after.get('from_port') != 443 or after.get('to_port') != 443
+                or any(after.get(field) is not None for field in ('cidr_ipv4','cidr_ipv6','referenced_security_group_id'))):
+            raise ValueError('Image-layer recovery refuses unrelated or unverified changes: '+item['address'])
 
 
 def deployment_configuration(state, account, region):
@@ -166,12 +229,25 @@ class Pipeline:
     def init(self, directory, *args):
         self.tf(directory, "init", "-input=false", "-lockfile=readonly", *args)
 
-    def plan_apply(self, directory, name, *, apply, extra=()):
+    def plan_apply(self, directory, name, *, apply, extra=(), recover_image_layers=False):
         plan = self.work / (name + ".tfplan")
         self.tf(directory, "plan", "-input=false", "-lock-timeout=5m", *extra, "-out=" + str(plan))
-        foundation_plan(json.loads(self.tf(directory, "show", "-json", str(plan), capture=True)))
+        document = json.loads(self.tf(directory, "show", "-json", str(plan), capture=True))
+        try:
+            foundation_plan(document)
+        except ValueError:
+            if not recover_image_layers or not image_layer_recovery_needed(document):
+                raise
+            print("Partial-runtime recovery: planning only missing S3 image-layer egress rules; runtime changes remain unapplied.")
+            plan = self.work / (name + "-image-layer-recovery.tfplan")
+            self.tf(directory, "plan", "-input=false", "-lock-timeout=5m", *extra,
+                    "-target=aws_vpc_security_group_egress_rule.image_layers", "-out=" + str(plan))
+            guard_image_layer_recovery(json.loads(self.tf(directory, "show", "-json", str(plan), capture=True)))
+            print("Recovery plan verified: only missing HTTPS rules to the existing S3 gateway prefix list. "
+                  "Other foundation changes require a later full plan; resume runtime setup after this recovery.")
         if apply:
             self.tf(directory, "apply", "-input=false", "-lock-timeout=5m", str(plan))
+        return plan.name.endswith("-image-layer-recovery.tfplan")
 
     def prepare_bootstrap(self):
         # Identity is checked before copying config, reading remote state or creating anything.
@@ -272,7 +348,7 @@ class Pipeline:
             inputs = dict(applied)
         inputs["frontend_release_id"] = release
         varfile.write_text(json.dumps(inputs) + "\n")
-        self.plan_apply(platform, "platform", apply=self.action == "apply", extra=("-var-file=" + str(varfile),))
+        recovered = self.plan_apply(platform, "platform", apply=self.action == "apply", extra=("-var-file=" + str(varfile),), recover_image_layers=True)
         if self.action == "apply" and os.environ.get("GITHUB_OUTPUT"):
             snapshot = json.loads(self.tf(platform, "output", "-json", "deployment_configuration", capture=True))["variables"]
             phase = str(snapshot["product_phase"])
@@ -280,7 +356,8 @@ class Pipeline:
             if phase not in {"1","2","3","4","5"}: raise ValueError("Invalid applied product phase")
             with open(os.environ["GITHUB_OUTPUT"], "a") as output:
                 output.write("architecture="+architecture+"\nproduct_phase="+phase+"\n")
-        self.summary("\nPlatform " + ("apply completed" if self.action == "apply" else "plan completed; no infrastructure applied") + ". Review the Terraform output in this run.\n")
+        scope = "Image-layer recovery only" if recovered else "Platform"
+        self.summary("\n" + scope + " " + ("apply completed" if self.action == "apply" else "plan completed; no infrastructure applied") + ". Review the Terraform output in this run.\n")
 
     @staticmethod
     def summary(text):

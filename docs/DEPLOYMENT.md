@@ -335,3 +335,323 @@ If these checks cannot be verified, deletion stays blocked. The diagnostic inclu
 `deposed revision` and `retention enabled before` flags; share those flags when
 investigating rather than uploading state. Start a new runtime-plan on the updated
 branch and review it before runtime-apply. No image rebuild is required.
+
+A new survivor revision may have an unknown ARN until apply. Cleanup also accepts
+an explicit pending task registration with retention enabled, the same family,
+and matching staging account/region from the planned configuration. It does not
+require that AWS has assigned the new ARN during plan. If cleanup is rejected,
+the error reports safe survivor/registration flags instead of task payloads.
+
+### Provider produced inconsistent final plan
+
+The plan summary immediately above this error does not identify the failed
+resource. Runtime apply diagnostics report allowlisted ECS resource addresses and
+the inconsistent top-level attribute (for example, `container_definitions` or
+`volume`), while withholding old/new values. Use those details to investigate
+before changing the provider version or task configuration. After a partial apply,
+start with a fresh runtime-plan; do not reuse the previous saved plan.
+
+### Identity bootstrap container definition changes during apply
+
+If the consistency error identifies
+`module.identity.aws_ecs_task_definition.bootstrap[0]` and `container_definitions`,
+the bootstrap template must not decode the permanent identity task's
+provider-normalized JSON. Both tasks now encode a shared configuration object;
+bootstrap overrides only its command and sorted bootstrap secret references.
+This keeps provider normalization from changing a downstream task's input.
+
+Merge the fix, start a new runtime-plan, review it, then run runtime-apply.
+No image rebuild, provider upgrade or manual state edit is required by this fix.
+
+### ECS run-task fails before launch with REQUEST_FAILED
+
+The AWS CLI uses `--disable-execute-command` to disable ECS Exec; it does not
+accept `--no-enable-execute-command`. The deployment wrapper now uses the correct
+flag for setup and identity bootstrap task launches. CLI argument/validation errors
+are reported with fixed diagnostic categories rather than raw arguments.
+
+After merging, start a fresh runtime-plan, review it, then runtime-apply. No image
+rebuild or IAM permission change is required for this correction.
+
+### Database setup task stops without an exit code
+
+A stopped ECS task may have no container exit code when startup fails (for
+example, secret retrieval, image pull, logging or network initialization). Runtime
+setup records the task ARN and sanitized stop categories in `deployment.json`.
+`TaskFailedToStart` is recorded as `FAILED_TO_START`; other missing exit outcomes
+remain `UNKNOWN`. Neither outcome starts subsequent setup steps or automatic retries.
+
+In AWS Console, open **ECS → Clusters → nigson-stage → Tasks**, filter for stopped
+tasks and open the database setup task from the receipt. Inspect **Stopped reason**
+and the `runtime-setup` container **Reason**. Share those messages with sensitive
+values removed. Container logs may be absent if the container never started.
+Correct the reported startup cause before running setup again.
+
+### Private image pull times out before database setup starts
+
+ECR authorization/registry calls use private interface endpoints, but image layers
+are downloaded from S3. Foundation provisions the S3 gateway endpoint and HTTPS
+egress to its regional prefix list for application, identity and migration/setup
+security groups. HTTPS access to the VPC CIDR alone does not cover S3 layer traffic.
+The rules do not enable general internet egress or require public task addresses.
+
+After merging this change:
+
+1. Run **Backend — AWS Infrastructure → plan**, review the `image_layers` security
+   group rules, then run **apply**. Runtime setup deliberately refuses foundation
+   network changes.
+2. Start a new **runtime-plan**, review it, then **runtime-apply**. No image rebuild
+   is required. The previously failed container never started; retain its receipt.
+3. If the image pull still times out, inspect the complete stopped reason for the
+   destination (ECR registry or S3 layer), VPC endpoint status/private DNS and the
+   application subnet route table's S3 gateway route before making further changes.
+
+See [AWS ECR endpoint requirements](https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html).
+
+### Foundation apply is blocked by task revisions during image-pull recovery
+
+After a partial runtime installation, a full foundation plan can include task
+revisions even though runtime settings are preserved from state. If missing
+`image_layers` rules coexist with runtime changes, foundation generates a separate
+targeted recovery plan. It permits only creation of HTTPS egress rules bound to
+existing workload security groups and the existing S3 gateway prefix list. Any
+other mutation in that recovery plan is rejected; the original full plan is never
+applied. Destructive foundation changes prevent entering this recovery path.
+
+Run infrastructure **plan**, review the recovery plan, then infrastructure
+**apply** from the updated branch. Resume runtime-plan/runtime-apply afterward.
+Recovery does not claim full foundation reconciliation; review a full foundation
+plan again after runtime installation is complete. Targeting is restricted to
+this partial-installation recovery, not used for ordinary foundation applies.
+
+### Database setup exits with a nonzero status
+
+Open `/nigson/stage/commerce` in CloudWatch Logs and the stream
+`database-setup/runtime-setup/<task-id>` printed by the workflow. The deployment
+receipt records the exit code and exact log location. Do not retry database setup
+blindly: an earlier database transaction may already have completed.
+
+The operations image reports fixed `RUNTIME_PROVISIONING_FAILED` categories,
+setup phase and recognized SQLSTATE codes; it never logs SQL or credentials.
+For example, SQLSTATE `42501` means insufficient database privilege, while `28P01`
+means authentication failed. Resolve the reported cause rather than granting
+broader permissions speculatively. Historical operations images emit a generic
+failure only; publish a new scan-qualified backend image release to include the
+improved diagnostics, then select that release for setup. If identity is already
+activated, the same-release resume guard still applies; do not change releases
+without checking compatibility.
+
+## Remove AWS staging infrastructure
+
+**Backend — Destroy AWS Staging** is manual-only and uses the same `stage`
+Environment, provisioner credentials and deployment concurrency lock as infrastructure
+setup. It targets only this account's Nigson staging platform/bootstrap state keys.
+It does not run on commits. No additional GitHub secrets are required; the existing
+provisioner must have deletion permissions permitted by your AWS organization.
+
+1. Merge the workflow and script to the default branch. Set `AWS_REGION` to the
+   existing deployment region (`us-east-2` for this installation).
+2. Run **Backend — Destroy AWS Staging** with action **plan**. Review the resource
+   addresses for both stacks. Preview does not disable protections or delete data.
+3. To remove staging, start a new run with action **destroy** and confirmation
+   `DESTROY nigson-stage <your twelve-digit AWS account ID>`. Existing Environment
+   approvals apply. This permanently deletes database data, uploaded files and all
+   bucket versions, frontend releases and ECR image artifacts. The destroy run
+   refreshes and validates its own plans before applying them.
+4. On success, remove the `stage` NS delegation from Squarespace. Do not remove
+   the nameservers for the parent `nigson.com` domain.
+
+The script quiesces services, stops one-shot tasks, disables RDS/ALB deletion
+protection, empties state-owned buckets/repositories, destroys the platform and
+removes retained revisions from the tracked task families. It removes final RDS
+snapshots created by this teardown. Bootstrap is last; its backend state is migrated
+to a private local workspace, with a recovery checkpoint saved back to the existing
+state bucket if bootstrap deletion fails. Only after other deletions succeed are
+state bucket versions and the bucket removed. Terraform deployment files and their
+normal deletion protections remain unchanged. Generated state/plans are never
+published as GitHub artifacts.
+
+KMS keys and Secrets Manager secrets follow their configured deletion waiting
+periods, so some AWS entries remain pending deletion after success. Earlier manual
+backups, resources outside these states and pre-existing account resources are not
+deleted. Unexpected state keys in the backend bucket stop teardown. If deletion
+fails, review the failure and remaining state before starting another run; do not
+manually erase state or broaden IAM permissions without identifying the cause.
+
+### Setup fails in configuration before either database phase
+
+The non-root operations process needs writable temporary storage for its RDS CA
+file. ECS bind mounts default to root-owned mode `0755`; without declared image
+volume ownership this can leave `/tmp` unwritable with a read-only root filesystem.
+The operations image now declares `/tmp` as a volume owned by UID/GID `10001`, mode
+`0700`, and uses it explicitly. CA files remain mode `0600`. The root filesystem
+remains read-only and the process remains non-root.
+
+Publish a new scan-qualified backend release containing the updated operations
+image, then start fresh runtime-plan/runtime-apply runs. The local regression
+exercises private temporary storage with the root filesystem read-only and
+networking disabled; database calls are mocked, so it is not live RDS qualification.
+If setup fails earlier, fixed filesystem/configuration categories now identify
+permissions, read-only storage, space exhaustion and malformed configuration
+without printing values or paths.
+
+See [AWS bind mount ownership guidance](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/bind-mounts.html).
+
+### Owner database provisioning reports SQLSTATE 42501
+
+PostgreSQL 18 gives a non-superuser role creator administration rights on new roles,
+but not inherited privileges or the ability to `SET ROLE`. Creating a schema or
+database for those roles therefore needs explicit ownership access. Bootstrap now
+borrows SET/inherited ownership access only for the provisioning administrator and
+restores its previous grant afterward. Application/audit roles receive no
+administrative privileges; migration roles remain the schema owners. A failed owner
+transaction rolls back the temporary grant. Identity provisioning uses the same
+helper for its separately hosted database.
+
+Publish a new scan-qualified operations image as part of the backend release,
+then start a fresh runtime-plan and runtime-apply. Existing passwords are verified,
+not rotated. Real PostgreSQL 18 tests cover non-superuser initial setup, repeat
+setup, boundary restrictions, prior grant restoration and rollback. They use an
+isolated local database, not RDS; BP5 pgvector installation remains separately
+qualified. See [PostgreSQL role-creator grants](https://www.postgresql.org/docs/18/role-attributes.html).
+
+### Owner migration fails before rollout
+
+Open CloudWatch `/nigson/stage/owner-migrations`, then
+`commerce/owner-migration/<task-id>` (substitute the reported owner). The deployment
+receipt includes the exact log stream, task ARN and exit code. Share the first
+exception/SQLSTATE with credentials removed; the workflow summary alone cannot
+identify a migration failure. A missing exit code stays UNKNOWN, and no automatic
+migration retry or service rollout is performed. Inspect migration state before
+retrying because earlier changesets may already have committed.
+
+### Java migration cannot create `/tmp/nigson-rds-ca-*.pem`
+
+`AccessDeniedException` for the temporary CA file occurs before the migration tool
+opens its database connection. The Commerce, Experience and Integration runtime
+bases now declare `/tmp` as a volume owned by UID/GID `10001` with mode `0700`.
+This applies to both migration and application image stages. CA files remain
+mode `0600`; containers remain non-root with read-only root filesystems.
+
+Publish a new backend image cohort from the merged fix, then start a fresh
+runtime-plan/runtime-apply run. Reusing an old migration image will retain the
+permission failure. No database privilege or Terraform network change is required
+for this correction. Local verification creates the CA file in an isolated Java
+container with no networking, dropped capabilities and a read-only root filesystem;
+it does not run migrations against RDS.
+
+### Identity bootstrap cannot create `/tmp/vertx-cache`
+
+An error creating a Vert.x cache folder is a local filesystem permission failure;
+it does not establish a credential problem. Keycloak runs as UID `1000`, so its
+image declares both `/opt/keycloak/data` and `/tmp` volumes, gives them UID `1000`
+ownership, and makes `/tmp` private (`0700`). This supports both offline bootstrap
+and normal service startup while retaining a read-only root filesystem.
+
+Publish a new scan-qualified backend cohort containing the rebuilt identity image,
+then run fresh runtime-plan/runtime-apply. Do not rotate database/bootstrap secrets
+or edit Terraform state for this filesystem correction. The cache-stack warning
+printed by nonserver bootstrap is distinct from the fatal cache-folder error.
+The exact production image was built and tested locally for cache writes with
+networking disabled; live identity bootstrap remains a separate deployment check.
+
+### Identity is stable in ECS but candidate verification fails
+
+The deployment verifies revision, cluster, ACTIVE status, desired/running/pending
+counts, a single deployment and COMPLETED rollout after the ECS waiter succeeds.
+A failure does not necessarily mean Keycloak crashed: the service may be running
+a different revision. The workflow now names failed checks and records validated
+expected/observed task ARNs and counts under `service_checks` in `deployment.json`.
+Provider event text is excluded from that artifact.
+
+Inspect the service counts and deployment revision in ECS before changing network
+or database settings. Deprecation warnings alone do not explain the failed check;
+a JGroups broken pipe may accompany a peer stopping and needs deployment context.
+The diagnostic improvement is a workflow-script change and needs no image rebuild.
+
+### Identity is healthy on a revision older than the latest family registration
+
+Terraform keeps registering immutable task templates while ECS services retain
+their promoted revisions (`ignore_changes = [task_definition]`). A family-latest
+lookup is therefore not a valid expected candidate for first runtime activation.
+The applied `infrastructure.runtime_task_definitions` output now supplies exact
+identity and backend task ARNs. Setup verifies the entire requested cohort against
+the selected image release and architecture before promotions, updates services
+that use a different revision, and checks health against those exact ARNs. Services
+already on the intended revision are not restarted. Ordinary backend deployment
+continues to verify its explicitly registered release revisions.
+
+Merge this workflow/Terraform-output fix, then start new runtime-plan/runtime-apply
+runs from the updated branch using the same image release for a partially activated
+identity environment. No image rebuild, credential rotation or manual task revision
+selection is required. The workflow refreshes the output during its template phase.
+
+### Task counts match but rollout completion is still pending
+
+The AWS CLI `services-stable` waiter checks deployment count and running count,
+not `rolloutState`. A subsequent read can still show `IN_PROGRESS`. Deployment now
+polls that read-only status every 15 seconds for up to 10 minutes while revision, cluster and service identity checks remain satisfied. Task counts
+may fluctuate during an IN_PROGRESS deployment; success still requires matching
+running counts and no pending tasks. It requires
+`COMPLETED`, fails immediately on `FAILED` or candidate/service identity drift, and fails
+closed if status is absent or never completes. It never retries a service update
+or migration while observing completion. Errors and `service_checks` record the
+safe rollout-state label so a timeout can be distinguished from circuit-breaker
+failure. See [AWS waiter semantics](https://docs.aws.amazon.com/cli/latest/reference/ecs/wait/services-stable.html).
+
+This script-only fix needs no image rebuild. Start a new run on the updated branch
+using the same image release for partial identity activation.
+
+### Commerce exits but its error log contains only OPERATOR_EVENT
+
+The shared JSON encoder suppresses unrecognized library messages and throwable
+text to avoid credential/SQL disclosure. Spring's exact `Application run failed`
+event now emits `STARTUP_FAILED` with fixed exception categories and up to six
+application source-file/line locations. It retains the existing ten-field log
+schema. Exception messages, rejected property values, arguments and stack traces
+remain excluded. Arbitrary application/request errors cannot enable this path.
+
+Merge the diagnostic change, publish a new backend image release, then deploy it
+with **Backend — Deploy Release** when runtime services already exist. Inspect the
+new `STARTUP_FAILED` line in `/nigson/stage/commerce` and use the source location to
+identify the rejected startup configuration. This changes diagnostics only; it
+neither identifies an earlier generic error retrospectively nor relaxes startup
+checks, database permissions or rollout gates.
+
+### A failed staging service blocks deployment of its repair image
+
+Normal release preflight refuses overlapping or unhealthy rollouts. For a stopped
+staging backend, **Backend — Deploy Release** has optional `recovery_service`
+(`none` by default). Select `commerce`, `experience` or `integration` only when
+replacing that service's failed initial deployment. Recovery requires the selected
+service to be ACTIVE with positive desired count, zero running and pending tasks,
+and exactly one matching task-revision deployment in FAILED or IN_PROGRESS state.
+It cannot interrupt a service with live/pending tasks, recover identity, bypass
+another unhealthy service, or run against production.
+
+Merge the workflow/script fix, then run **Backend — Deploy Release** with environment
+`stage` and `recovery_service=commerce` to release the published diagnostic/fix
+image. Image qualification, migration gates, private-network checks and candidate
+health verification still apply. The recovery choice and prior revision are
+recorded in the deployment artifact. If repair fails, the workflow does not
+explicitly roll the selected service back to its already unhealthy prior revision;
+operator attention is required. Other services retain their existing rollback
+behavior. This workflow-only change does not require another image rebuild.
+
+If multiple initial backends have stopped, select
+`recovery_service=all-stopped-backends` rather than recovering one while preflight
+blocks on another. This explicitly permits recovery of Commerce, Experience and
+Integration in the same qualified release. Every unhealthy backend must still
+have zero running/pending tasks and exactly one matching failed/in-progress
+deployment. Identity and production remain excluded. Preflight reports all
+unrecoverable rollout blockers and their safe task counts before registering task
+revisions, running migrations or updating any services. Normal deployments keep
+`recovery_service=none`.
+
+If a task is replaced after the counts-only waiter returns, the workflow keeps
+observing the same IN_PROGRESS candidate within the existing 40-poll bound. It
+never starts another rollout or extends that bound for replacement tasks. A
+completed rollout still needs the expected running count and zero pending tasks.
+When investigating retries, open the newest task's own log stream; historical
+`OPERATOR_EVENT` entries cannot reveal a newer diagnostic image's startup cause.
+Confirm that the selected image publication includes the startup logging change.

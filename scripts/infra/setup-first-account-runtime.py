@@ -227,10 +227,34 @@ def retained_deposed_revision(plan, resource):
     pattern = r'arn:aws:ecs:([a-z]{2}-[a-z]+-[0-9]+):([0-9]{12}):task-definition/(nigson-stage-[A-Za-z0-9_-]+):([0-9]+)'
     previous = re.fullmatch(pattern, old) if isinstance(old,str) else None
     current = re.fullmatch(pattern, new) if isinstance(new,str) else None
-    return (survivor.get('type') == 'aws_ecs_task_definition'
-            and values.get('skip_destroy') is True and previous is not None and current is not None
-            and previous.groups()[:3] == current.groups()[:3] and old != new
-            and before.get('family') == values.get('family') == current.group(3))
+    if (survivor.get('type') != 'aws_ecs_task_definition' or values.get('skip_destroy') is not True
+            or previous is None or before.get('family') != values.get('family')
+            or values.get('family') != previous.group(3)):
+        return False
+    if current is not None:
+        return previous.groups()[:3] == current.groups()[:3] and old != new
+    # A replacement survivor has no ARN yet: Terraform omits computed unknowns
+    # from planned_values. Require an explicit, separately guarded registration.
+    if new is not None:
+        return False
+    registrations = [item for item in plan.get('resource_changes', [])
+                     if item.get('address') == resource['address'] and not item.get('deposed')]
+    if len(registrations) != 1:
+        return False
+    registration = registrations[0]
+    detail = registration.get('change', {})
+    desired = detail.get('after') or {}
+    if (registration.get('type') != 'aws_ecs_task_definition'
+            or detail.get('actions') not in [['create'], ['create','delete']]
+            or detail.get('importing') or registration.get('previous_address')
+            or desired.get('skip_destroy') is not True or desired.get('family') != before.get('family')
+            or (detail.get('after_unknown') or {}).get('arn') is not True):
+        return False
+    variables = (plan.get('planned_values', {}).get('outputs', {})
+                 .get('deployment_configuration', {}).get('value') or {}).get('variables') or {}
+    return (variables.get('environment') == 'stage'
+            and variables.get('expected_account_id') == previous.group(2)
+            and variables.get('region') == previous.group(1))
 
 
 # Report all blockers before any apply; runtime never changes RDS configuration.
@@ -256,12 +280,64 @@ def guard_plan(plan):
             continue
         elif 'delete' in actions or not address.startswith(('module.compute.', 'module.identity.', 'module.migrations[0].', 'module.secrets.', 'aws_iam_role.setup_execution[', 'aws_iam_role.setup_task[', 'aws_iam_role_policy.setup_execution[', 'aws_ecs_task_definition.setup[')):
             reason = 'Runtime setup refuses deletion/replacement or unrelated infrastructure changes: ' + address
+            if resource.get('deposed') and resource.get('type') == 'aws_ecs_task_definition':
+                reason += '. Retained cleanup requires a same-family survivor with a different ARN or a verified pending registration'
         elif resource.get('type') in {'aws_db_instance', 'aws_kms_key', 'aws_kms_alias', 'aws_ecr_repository'}:
             reason = 'Runtime setup refuses foundational resource changes: ' + address
         if reason:
+            if resource.get('deposed') and resource.get('type') == 'aws_ecs_task_definition':
+                survivors = []
+                def inspect(module):
+                    survivors.extend(item for item in module.get('resources', []) if item.get('address') == address)
+                    for child in module.get('child_modules', []):
+                        inspect(child)
+                inspect(plan.get('planned_values', {}).get('root_module', {}))
+                values = (survivors[0].get('values') or {}) if len(survivors) == 1 else {}
+                previous = resource['change'].get('before') or {}
+                registrations = [item for item in plan.get('resource_changes', []) if item.get('address') == address and not item.get('deposed')]
+                reason += ('; survivor present: ' + str(len(survivors) == 1).lower()
+                           + '; survivor ARN known: ' + str(bool(values.get('arn'))).lower()
+                           + '; survivor retention: ' + str(values.get('skip_destroy') is True).lower()
+                           + '; survivor same family: ' + str(bool(values) and values.get('family') == previous.get('family')).lower()
+                           + '; survivor same ARN: ' + str(bool(values.get('arn')) and values.get('arn') == previous.get('arn')).lower()
+                           + '; current registration present: ' + str(len(registrations) == 1).lower())
             violations.append((reason,safe_plan_change(resource)))
     if violations:
         raise RuntimePlanRejected(violations)
+
+
+def stopped_task_diagnostic(task, container_name):
+    """Classify ECS startup failures without logging provider payloads or secrets."""
+    stop_code = task.get('stopCode')
+    allowed_codes = {'TaskFailedToStart','EssentialContainerExited','UserInitiated',
+                     'ServiceSchedulerInitiated','SpotInterruption','TerminationNotice'}
+    result = {'stop_code': stop_code if stop_code in allowed_codes else 'UNKNOWN'}
+    containers = [item for item in task.get('containers', []) if item.get('name') == container_name]
+    text = str(task.get('stoppedReason', '')) + '\n' + '\n'.join(str(item.get('reason','')) for item in containers)
+    categories = []
+    for marker, category in (
+        ('ResourceInitializationError','RESOURCE_INITIALIZATION_ERROR'),
+        ('CannotPullContainerError','IMAGE_PULL_FAILED'),
+        ('CannotStartContainerError','CONTAINER_START_FAILED'),
+        ('AccessDeniedException','ACCESS_DENIED'), ('AccessDenied','ACCESS_DENIED'),
+        ('unable to pull secrets','SECRET_RETRIEVAL_FAILED'),
+        ('unable to retrieve secret','SECRET_RETRIEVAL_FAILED'),
+        ('secretsmanager','SECRETS_MANAGER'), ('kms:Decrypt','KMS_DECRYPT'),
+        ('failed to initialize logging driver','LOG_INITIALIZATION_FAILED'),
+        ('failed to create Cloudwatch log stream','LOG_INITIALIZATION_FAILED'),
+        ('exec format error','EXEC_FORMAT_ERROR'),
+        ('no matching manifest','IMAGE_PLATFORM_MISMATCH'),
+        ('i/o timeout','NETWORK_TIMEOUT'), ('context deadline exceeded','NETWORK_TIMEOUT'),
+        ('ResourceNotFoundException','RESOURCE_NOT_FOUND'),
+        ('does not have the AWSCURRENT','SECRET_CURRENT_VERSION_MISSING'),
+    ):
+        if marker.lower() in text.lower() and category not in categories:
+            categories.append(category)
+    result['categories'] = categories or ['UNCLASSIFIED_STOP_REASON']
+    result['container_present'] = len(containers) == 1
+    if len(containers) == 1 and type(containers[0].get('exitCode')) is int:
+        result['exit_code'] = containers[0]['exitCode']
+    return result
 
 
 def check_realm(issuer):
@@ -369,9 +445,23 @@ class RuntimeSetup:
             raise RuntimeError('Runtime '+mode+' setup is UNKNOWN; inspect the receipt before retrying')
         exits=[container.get('exitCode') for container in tasks[0].get('containers',[]) if container.get('name')=='runtime-setup']
         if len(exits)!=1 or type(exits[0]) is not int:
-            raise RuntimeError('Runtime '+mode+' exit status is UNKNOWN')
-        receipt['status']='SUCCEEDED' if exits[0]==0 else 'FAILED';runner.save()
-        if exits[0]!=0:raise RuntimeError('Runtime '+mode+' setup failed; inspect its private task logs; no automatic retry')
+            diagnostic=stopped_task_diagnostic(tasks[0], 'runtime-setup')
+            receipt['stopped_task']=diagnostic
+            if diagnostic['stop_code']=='TaskFailedToStart':
+                receipt['status']='FAILED_TO_START'
+            runner.save()
+            summary=diagnostic['stop_code']+'; '+', '.join(diagnostic['categories'])
+            raise RuntimeError('Runtime '+mode+' task has no exit code: '+summary+
+                '. Inspect this stopped ECS task in nigson-stage: '+receipt['task_arn']+
+                '. No subsequent setup steps were started; do not blindly retry')
+        receipt['exit_code']=exits[0]
+        receipt['status']='SUCCEEDED' if exits[0]==0 else 'FAILED'
+        receipt['log_group']='/nigson/stage/commerce'
+        receipt['log_stream']=mode+'-setup/runtime-setup/'+receipt['task_arn'].rsplit('/',1)[1]
+        runner.save()
+        if exits[0]!=0:
+            raise RuntimeError('Runtime '+mode+' setup failed (exit '+str(exits[0])+'). CloudWatch log group: '+
+                receipt['log_group']+'; stream: '+receipt['log_stream']+'; no automatic retry')
 
     def run_bootstrap(self, infrastructure):
         runner = self.runner
@@ -414,6 +504,38 @@ class RuntimeSetup:
             receipt['status'] = 'FAILED'; runner.save()
             raise RuntimeError('Identity bootstrap failed; services remain stopped. Verify the identity database role/password and bootstrap credentials')
         receipt['status'] = 'SUCCEEDED'; runner.save()
+
+    def activate_provisioned(self, infrastructure, services):
+        """Promote only exact Terraform-applied, release-qualified task revisions."""
+        runner = self.runner
+        definitions = infrastructure.get('runtime_task_definitions') or {}
+        # Verify the whole requested cohort before changing any service.
+        candidates = {}
+        for service in services:
+            definition = definitions.get(service)
+            if not isinstance(definition,str) or not re.fullmatch(
+                    rf'arn:aws:ecs:{runner.region}:{runner.account}:task-definition/{re.escape(runner.family(service))}:[0-9]+',definition):
+                raise ValueError('Missing exact Terraform runtime task revision for '+service)
+            template = runner.template(service, definition)
+            if not template['matches_release']:
+                raise ValueError('Terraform runtime task revision does not match the selected image/architecture: '+service)
+            candidates[service] = definition
+        response = self.aws.call('ecs','describe-services',cluster=runner.cluster,
+                                 services=[runner.family(service) for service in services])
+        states = response.get('services',[])
+        by_name = {state.get('serviceName'):state for state in states}
+        if (response.get('failures') or len(states)!=len(services) or len(by_name)!=len(services)
+                or any(by_name.get(runner.family(service),{}).get('status')!='ACTIVE'
+                       or by_name.get(runner.family(service),{}).get('clusterArn')!=runner.cluster for service in services)):
+            raise ValueError('Provisioned runtime services are unavailable for activation')
+        for service, definition in candidates.items():
+            runner.record['task_definitions'][service] = definition
+            runner.save()
+            if by_name[runner.family(service)].get('taskDefinition') != definition:
+                # Terraform intentionally ignores task_definition after creation;
+                # application deployment owns promotions, including partial resumes.
+                self.aws.call('ecs','update-service',cluster=runner.cluster,service=runner.family(service),task_definition=definition)
+            runner.stable(service,definition)
 
     def run(self):
         if 'operations' not in self.release['components']:
@@ -461,12 +583,13 @@ class RuntimeSetup:
                 runner.migrate(owner,template['previous'])
             self.run_bootstrap(infrastructure)
             self.plan(dict(values,activate_identity=True),'runtime-identity',apply=True)
-            runner.stable('identity',runner.template('identity',runner.family('identity'))['previous'])
+            infrastructure = json.loads(self.pipeline.tf(self.platform,'output','-json','infrastructure',capture=True))
+            self.activate_provisioned(infrastructure, ['identity'])
             self.run_setup_task(infrastructure, "realm")
             self.realm_check('https://auth.stage.nigson.com/realms/nigson-stage')
             self.plan(final,'runtime-activation',apply=True)
-            for owner in runner.owners:
-                runner.stable(owner,runner.template(owner,runner.family(owner))['previous'])
+            infrastructure = json.loads(self.pipeline.tf(self.platform,'output','-json','infrastructure',capture=True))
+            self.activate_provisioned(infrastructure, runner.owners)
             runner.record['status']='RUNTIME_ACTIVATED'
         except (ValueError,RuntimeError,KeyError,OSError):
             runner.record['status']='RUNTIME_SETUP_STOPPED_OPERATOR_ACTION_REQUIRED'

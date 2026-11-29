@@ -158,3 +158,5 @@ output "edge_subnet_ids" { value = [for az in sort(tolist(local.azs)) : aws_subn
 output "application_subnet_ids" { value = [for az in sort(tolist(local.azs)) : aws_subnet.application[az].id] }
 output "data_subnet_ids" { value = [for az in sort(tolist(local.azs)) : aws_subnet.data[az].id] }
 output "endpoint_security_group_id" { value = aws_security_group.endpoints.id }
+
+output "s3_prefix_list_id" { value = aws_vpc_endpoint.s3.prefix_list_id }

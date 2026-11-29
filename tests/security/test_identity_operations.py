@@ -70,6 +70,13 @@ class IdentityOperationsTest(unittest.TestCase):
             raw=bytearray(cipher.read_bytes());raw[-1]^=1;cipher.write_bytes(raw)
             with self.assertRaises(Exception): decrypt(cipher,root/'tampered',key,'synthetic-policy')
             self.assertFalse((root/'tampered').exists());self.assertEqual(list(root.glob('*.verifying-*')),[])
+    def test_keycloak_declares_private_writable_cache_volume_for_nonroot(self):
+        source=(ROOT/'infrastructure/docker/keycloak/Dockerfile').read_text()
+        self.assertIn('chown 1000:0 /tmp /opt/keycloak/data && chmod 0700 /tmp',source)
+        self.assertIn('VOLUME ["/opt/keycloak/data", "/tmp"]',source)
+        self.assertLess(source.index('USER 0'),source.index('chown 1000:0 /tmp'))
+        self.assertLess(source.index('chown 1000:0 /tmp'),source.index('USER 1000:0'))
+
     def test_optimized_wrapper_fails_closed_before_network(self):
         wrapper = str(ROOT/'infrastructure/docker/keycloak/production-entrypoint.sh')
         for mode,args in [('local',['start','--optimized']),('prod',['start-dev']),('prod',['start','--optimized']),('prod',['bootstrap-admin','user'])]:
