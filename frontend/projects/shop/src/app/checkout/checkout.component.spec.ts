@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { CheckoutComponent } from './checkout.component';
@@ -8,16 +8,18 @@ function setup() {
   const component: any = Object.create(CheckoutComponent.prototype);
   Object.assign(component, {
     step: () => 1, address: { street: '12 Test street', instructions: '', city: 'Lagos', state: 'Lagos', postal: '' },
-    selectedAddressId: '', savedAddresses: [],
+    selectedAddressId: '', savedAddresses: [], createdAddress: null, saveNewAddress: false, phoneEdited: false,
+    deliveryQuote: signal(null), deliveryQuoteAddressId: null,
     customer: { fullName: 'Test Customer', phone: '+2348000000001' },
     card: { name: 'Test User', number: '1234 5678 1234 5678', expiry: '12/30', cvv: '123' },
     netbank: { bank: 'Access Bank', userId: 'user1', pin: '1234' },
     deliveryMode: () => 'IMMEDIATE', scheduledForLocal: () => '',
     payment: () => 'credit',
     modalError: { set: vi.fn() }, processing: { set: vi.fn() },
-    cart: {loadCart:()=>of(null)},
+    cart: { selectedItems: () => [{ lineId: 'line-1', skuId: 'sku', quantity: 2, unitPriceMinorUnits: 700 }], loadCart:()=>of(null) },
     session: { fullName: () => '' }, http: { post: vi.fn(), patch: vi.fn() }, router: { navigate: vi.fn() }
   });
+  component.checkoutItems = computed(() => component.cart.selectedItems());
   return component;
 }
 
@@ -44,9 +46,9 @@ describe('Checkout automatic delivery location', () => {
     c.selectAddress(''); expect(c.address.instructions).toBe('');
   });
   it('invalidates the address and delivery quote when instructions change', () => {
-    const c = setup(); c.createdAddressId = 'old'; c.deliveryQuote = signal({ id: 'quote' }); c.deliveryQuoteAddressId = 'old';
+    const c = setup(); c.createdAddress = { id: 'old', version: 1 }; c.deliveryQuote = signal({ id: 'quote' }); c.deliveryQuoteAddressId = 'old';
     c.address.instructions = 'Door B'; c.addressChanged();
-    expect(c.createdAddressId).toBeNull(); expect(c.deliveryQuote()).toBeNull(); expect(c.deliveryQuoteAddressId).toBeNull();
+    expect(c.createdAddress).toBeNull(); expect(c.deliveryQuote()).toBeNull(); expect(c.deliveryQuoteAddressId).toBeNull();
   });
   it('checks the existing address line2 limit before continuing', () => {
     const c = setup(); c.address.instructions = 'A'.repeat(201);
@@ -73,15 +75,15 @@ describe('Checkout automatic delivery location', () => {
     expect(await c.ensureAddressId()).toBe('saved-address');
     expect(c.http.patch).not.toHaveBeenCalled();
   });
-  it('persists a corrected phone on a saved address before quoting', async () => {
+  it('does not silently overwrite a saved address phone during checkout', async () => {
     const c = setup(); c.selectedAddressId = 'saved-address';
-    c.savedAddresses = [{ id: 'saved-address', phone: 'invalid', version: 2 }];
+    const saved = { id: 'saved-address', phone: '+2348098765432', version: 2 };
+    c.savedAddresses = [{ ...saved }];
     c.customer.phone = '08012345678';
-    c.http.patch.mockReturnValue(of({ id: 'saved-address', phone: '+2348012345678', version: 3 }));
     expect(await c.ensureAddressId()).toBe('saved-address');
-    expect(c.http.patch.mock.calls[0][1]).toEqual({ phone: '+2348012345678' });
-    expect(c.http.patch.mock.calls[0][2].headers.get('If-Match')).toBe('"2"');
-    expect(c.savedAddresses[0].version).toBe(3);
+    expect(c.http.patch).not.toHaveBeenCalled();
+    expect(c.http.post).not.toHaveBeenCalled();
+    expect(c.savedAddresses[0]).toEqual(saved);
   });
   it('rejects an invalid delivery phone before any address or quote call', async () => {
     const c = setup(); c.customer.phone = '12345678901';
@@ -110,7 +112,7 @@ describe('Checkout automatic delivery location', () => {
     const c = setup();
     c.deliveryMode = () => 'SCHEDULED';
     c.scheduledForLocal = () => c.localDateTime(new Date(Date.now() + 24 * 60 * 60 * 1000));
-    c.cart = { cartId: () => 'cart', cartVersion: () => 3 };
+    c.cart = { ...c.cart, cartId: () => 'cart', cartVersion: () => 3 };
     c.ensureAddressId = vi.fn().mockResolvedValue('address');
     c.quoteLoading = { set: vi.fn() };
     c.deliveryQuote = { set: vi.fn() };
@@ -118,6 +120,7 @@ describe('Checkout automatic delivery location', () => {
     expect(await c.requestDeliveryQuote()).toEqual({ id: 'quote-1' });
     const [url, body] = c.http.post.mock.calls[0];
     expect(url).toBe('/api/v1/carts/cart/delivery-quotes');
+    expect(body.lineIds).toEqual(['line-1']);
     expect(body.deliveryMode).toBe('SCHEDULED');
     expect(body.scheduledFor).toMatch(/Z$/);
   });
@@ -132,7 +135,7 @@ describe('Checkout automatic delivery location', () => {
   });
   it('stops before order creation when the quote changes a displayed price', async () => {
     const c = setup();c.payment=()=> 'cod';c.session={authenticated:()=>true};
-    c.cart={cartId:()=> 'cart',items:()=>[{skuId:'sku',quantity:2,unitPriceMinorUnits:1200}],pricingError:()=>null,reviewRequired:()=>false,loadCart:vi.fn(()=>of(null))};
+    c.cart={cartId:()=> 'cart',selectedItems:()=>[{lineId:'line-1',skuId:'sku',quantity:2,unitPriceMinorUnits:1200}],pricingError:()=>null,reviewRequired:()=>false,loadCart:vi.fn(()=>of(null))};
     c.ensureAddressId=vi.fn().mockResolvedValue('address');
     const carrier={id:'carrier',expiresAt:new Date(Date.now()+60000).toISOString()};c.deliveryQuote=Object.assign(()=>carrier,{set:vi.fn()});c.deliveryQuoteAddressId='address';
     c.http.post.mockReturnValueOnce(of({id:'quote',quoteHash:'hash',lines:[{skuId:'sku',quantity:'2',unitAmount:'7.00'}]}));
@@ -142,7 +145,7 @@ describe('Checkout automatic delivery location', () => {
     const c = setup();
     c.payment = () => 'cod';
     c.session = { authenticated: () => true };
-    c.cart = { cartId: () => 'cart', items:()=>[{skuId:'sku',quantity:2,unitPriceMinorUnits:700}], pricingError:()=>null,reviewRequired:()=>false,loadCart:()=>of(null) };
+    c.cart = { cartId: () => 'cart', selectedItems:()=>[{lineId:'line-1',skuId:'sku',quantity:2,unitPriceMinorUnits:700}], pricingError:()=>null,reviewRequired:()=>false,loadCart:()=>of(null) };
     c.ensureAddressId = vi.fn().mockResolvedValue('address');
     c.deliveryQuote = () => ({ id: 'carrier', expiresAt: new Date(Date.now() + 60000).toISOString() });
     c.deliveryQuoteAddressId = 'address';
@@ -150,6 +153,8 @@ describe('Checkout automatic delivery location', () => {
     c.http.post.mockReturnValueOnce(of({ id: 'quote', quoteHash: 'hash',lines:[{skuId:'sku',quantity:'2',unitAmount:'7.00'}] }))
       .mockReturnValueOnce(of({ order: { id: 'order' }, payment: null }));
     await c.payNow();
+    expect(c.http.post).toHaveBeenCalledTimes(2);
+    expect(c.http.post.mock.calls[0][1].lineIds).toEqual(['line-1']);
     expect(c.http.post.mock.calls[1][1]).toEqual({ checkoutQuoteId: 'quote', quoteHash: 'hash', paymentMethod: 'CASH_ON_DELIVERY' });
     expect(c.router.navigate).toHaveBeenCalledWith(['/checkout/success'], { queryParams: { id: 'order', method: 'cod' } });
   });
