@@ -539,3 +539,18 @@ permission failure. No database privilege or Terraform network change is require
 for this correction. Local verification creates the CA file in an isolated Java
 container with no networking, dropped capabilities and a read-only root filesystem;
 it does not run migrations against RDS.
+
+### Identity bootstrap cannot create `/tmp/vertx-cache`
+
+An error creating a Vert.x cache folder is a local filesystem permission failure;
+it does not establish a credential problem. Keycloak runs as UID `1000`, so its
+image declares both `/opt/keycloak/data` and `/tmp` volumes, gives them UID `1000`
+ownership, and makes `/tmp` private (`0700`). This supports both offline bootstrap
+and normal service startup while retaining a read-only root filesystem.
+
+Publish a new scan-qualified backend cohort containing the rebuilt identity image,
+then run fresh runtime-plan/runtime-apply. Do not rotate database/bootstrap secrets
+or edit Terraform state for this filesystem correction. The cache-stack warning
+printed by nonserver bootstrap is distinct from the fatal cache-folder error.
+The exact production image was built and tested locally for cache writes with
+networking disabled; live identity bootstrap remains a separate deployment check.

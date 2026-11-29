@@ -33,6 +33,8 @@ for path in services/commerce/Dockerfile services/experience/Dockerfile services
   rg -q '^VOLUME \["/tmp"\]$' "$repo_root/$path" || { echo "ECS temporary volume declaration missing in $path" >&2; exit 1; }
 done
 rg -q '^USER 1000:0$' "$repo_root/infrastructure/docker/keycloak/Dockerfile"
+rg -q 'chown 1000:0 /tmp /opt/keycloak/data && chmod 0700 /tmp' "$repo_root/infrastructure/docker/keycloak/Dockerfile"
+rg -q '^VOLUME \["/opt/keycloak/data", "/tmp"\]$' "$repo_root/infrastructure/docker/keycloak/Dockerfile"
 rg -q '^CMD \["start", "--optimized"\]$' "$repo_root/infrastructure/docker/keycloak/Dockerfile"
 if rg -qi 'start-dev|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC )?PRIVATE KEY-----' "${dockerfiles[@]/#/$repo_root/}"; then
   echo "development mode or credential material found in production Dockerfiles" >&2
