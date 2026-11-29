@@ -96,5 +96,29 @@ jobs:
               done
             done
           done
+      # The legacy script passes every object version on the command line and hits the
+      # OS argument limit on large versioned buckets. Empty them here in batches, passing
+      # each batch as a file. The state bucket is left for the script, which needs it.
+      - name: Empty legacy S3 buckets
+        if: inputs.action == 'destroy'
+        run: |
+          set -euo pipefail
+          batch="$RUNNER_TEMP/s3-delete.json"
+          buckets=$(aws s3api list-buckets --query "Buckets[?starts_with(Name, 'nigson-stage-${AWS_EXPECTED_ACCOUNT_ID}-')].Name" --output text)
+          for bucket in $buckets; do
+            deleted=0
+            while true; do
+              aws s3api list-object-versions --region "$AWS_REGION" --bucket "$bucket" --expected-bucket-owner "$AWS_EXPECTED_ACCOUNT_ID" \
+                --max-keys 500 --output json > "$RUNNER_TEMP/s3-page.json"
+              jq '{Objects: ([(.Versions // [])[], (.DeleteMarkers // [])[]] | map({Key, VersionId})), Quiet: true}' "$RUNNER_TEMP/s3-page.json" > "$batch"
+              count=$(jq '.Objects | length' "$batch")
+              [[ "$count" -eq 0 ]] && break
+              errors=$(aws s3api delete-objects --region "$AWS_REGION" --bucket "$bucket" --expected-bucket-owner "$AWS_EXPECTED_ACCOUNT_ID" \
+                --delete "file://$batch" --query 'length(Errors || `[]`)' --output text)
+              [[ "$errors" == 0 ]] || { echo "Deleting objects from $bucket reported $errors errors" >&2; exit 1; }
+              deleted=$((deleted + count))
+            done
+            echo "$bucket: deleted $deleted object versions"
+          done
       - name: Tear down the legacy stack
         run: python3 scripts/infra/destroy-first-account.py "$DESTROY_ACTION"
