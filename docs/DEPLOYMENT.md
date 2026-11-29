@@ -89,6 +89,9 @@ releases. Production is not deployed by the staging UI workflow.
   Basic-scan findings may require the linked vendor
   advisory to identify the patched package version.
 - **Missing public site key:** set the repository variable before rerunning build.
+- **Backend starts with `PROBLEM_TYPE_BASE_REQUIRED`:** runtime setup derives
+  `NIGSON_PROBLEM_TYPE_BASE` from the environment API host. Redeploy the latest
+  release; deployment repairs task templates registered before this setting existed.
 - **Release plan changes CloudFront settings beyond the static release path:** the
   guard now prints changed field paths without their values. Review those fields
   in the Terraform resource diff. A single changed distribution can include

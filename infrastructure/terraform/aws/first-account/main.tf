@@ -80,7 +80,8 @@ locals {
       health_path             = name == "ai" ? "/health" : "/actuator/health/readiness"
       probe_command           = name == "ai" ? ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8084/health')"] : ["CMD", "java", "-cp", "/app/probe", "HealthProbe"]
       environment = merge({
-        APP_ENV = var.environment, NIGSON_PRODUCT_PHASE = tostring(var.product_phase)
+        APP_ENV                  = var.environment, NIGSON_PRODUCT_PHASE = tostring(var.product_phase)
+        NIGSON_PROBLEM_TYPE_BASE = "https://api.${var.zone_name}/problems"
         }, lookup(var.application_environment, name, {
       }))
       secret_arns = merge({
