@@ -7,7 +7,7 @@ import {CmsService} from './cms.service';
 import {SessionService} from './session.service';
 function setup(){
  const http={get:vi.fn(()=>of({items:[],totalPages:1})),post:vi.fn()};
- const session={hasRole:(_role:string)=>true};
+ const session={isAdmin:()=>false,hasRole:(_role:string)=>true,csrfToken:()=>''};
  const injector=Injector.create({providers:[{provide:HttpClient,useValue:http},{provide:SessionService,useValue:session},{provide:CmsService,useFactory:()=>new CmsService()}]});
  return {service:injector.get(CmsService),http,session};
 }
@@ -33,6 +33,11 @@ describe('Admin content persistence',()=>{
  it('uses the current content item version when editing an existing draft',()=>{
   const {service,http}=setup();http.get.mockReturnValue(of({items:[{type:'HOME',slug:'home',locale:'en',contentItemId:'item',itemVersion:8}],totalPages:1}));http.post.mockReturnValue(of({id:'revision',version:0,state:'DRAFT'}));
   service.saveDraft('home').subscribe();expect(http.post.mock.calls[0][0]).toBe('/api/v1/staff/content/item/revisions');expect(http.post.mock.calls[0][2].headers['If-Match']).toBe('"8"');
+ });
+ it('stores the FAQ page using the supported FAQ content type',()=>{
+  const {service,http}=setup();http.post.mockReturnValue(of({id:'revision',version:0,state:'DRAFT'}));
+  service.saveDraft('faqs').subscribe();
+  expect(http.post.mock.calls[0][1]).toEqual(expect.objectContaining({type:'FAQ',slug:'faqs'}));
  });
 });
 

@@ -1,4 +1,4 @@
-import { Component, signal, computed, inject } from '@angular/core';
+import { Component, signal, computed, inject, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -16,7 +16,7 @@ import { LucideSearch, LucideFileText, LucideExternalLink, LucideGlobe, LucideCh
 <div *ngIf="cms.error()" role="alert" class="m-4 rounded border border-red-300 bg-red-50 p-4 text-red-800">{{cms.error()}}</div>
     <div class="px-8 py-8 relative">
       <!-- TOAST NOTIFICATION -->
-      <div *ngIf="publishSuccessMessage()" class="fixed top-20 right-8 z-50 flex items-center gap-3 rounded-xl bg-emerald-600 px-5 py-3.5 text-white shadow-2xl transition-all">
+      <div *ngIf="publishSuccessMessage()" class="fixed top-20 right-8 z-50 flex items-center gap-3 rounded-xl bg-emerald-600 px-5 py-3.5 text-white shadow-2xl transition-all duration-300" [class.opacity-0]="publishSuccessFading()" [class.translate-y-2]="publishSuccessFading()">
         <svg lucideCheckCircle2 class="h-5 w-5 shrink-0"></svg>
         <span class="text-sm font-semibold">{{ publishSuccessMessage() }}</span>
       </div>
@@ -103,13 +103,16 @@ import { LucideSearch, LucideFileText, LucideExternalLink, LucideGlobe, LucideCh
     </div>
   `
 })
-export class AdminPagesComponent {
+export class AdminPagesComponent implements OnDestroy {
   cms = inject(CmsService);
   constructor(){this.cms.loadDrafts().subscribe({error:e=>this.cms.error.set(this.cms.message(e))});}
   
   searchQuery = signal('');
   publishingId = signal<string | null>(null);
   publishSuccessMessage = signal<string | null>(null);
+  publishSuccessFading = signal(false);
+  private publishToastTimer: ReturnType<typeof setTimeout> | null = null;
+  private publishToastHideTimer: ReturnType<typeof setTimeout> | null = null;
   
   pages = computed(() => PAGES);
 
@@ -144,5 +147,43 @@ export class AdminPagesComponent {
     return id === 'home' ? '/admin/pages/home' : '/admin/pages/' + id;
   }
 
-  publishDirect(id:string){this.publishingId.set(id);this.publishSuccessMessage.set(null);this.cms.executePublishPipeline(id).subscribe({next:()=>{this.publishingId.set(null);this.publishSuccessMessage.set('Page published successfully.');},error:()=>this.publishingId.set(null)});}
+  ngOnDestroy() {
+    this.clearPublishToastTimers();
+  }
+
+  private clearPublishToastTimers() {
+    if (this.publishToastTimer) clearTimeout(this.publishToastTimer);
+    if (this.publishToastHideTimer) clearTimeout(this.publishToastHideTimer);
+    this.publishToastTimer = null;
+    this.publishToastHideTimer = null;
+  }
+
+  private showPublishSuccess() {
+    this.clearPublishToastTimers();
+    this.publishSuccessFading.set(false);
+    this.publishSuccessMessage.set('Page published successfully.');
+    this.publishToastTimer = setTimeout(() => {
+      this.publishSuccessFading.set(true);
+      this.publishToastHideTimer = setTimeout(() => {
+        this.publishSuccessMessage.set(null);
+        this.publishSuccessFading.set(false);
+        this.publishToastHideTimer = null;
+      }, 300);
+      this.publishToastTimer = null;
+    }, 5000);
+  }
+
+  publishDirect(id: string) {
+    this.clearPublishToastTimers();
+    this.publishSuccessMessage.set(null);
+    this.publishSuccessFading.set(false);
+    this.publishingId.set(id);
+    this.cms.executePublishPipeline(id).subscribe({
+      next: () => {
+        this.publishingId.set(null);
+        this.showPublishSuccess();
+      },
+      error: () => this.publishingId.set(null)
+    });
+  }
 }

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, OnInit, effect, viewChild, ElementRef, AfterViewInit } from '@angular/core';
+import { Component, computed, inject, signal, OnInit, OnDestroy, effect, viewChild, ElementRef, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -26,7 +26,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
     <div class="fixed inset-0 z-50 flex flex-col bg-[#f0f2f5] font-sans antialiased select-none">
       
       <!-- TOAST: PUBLISH SUCCESS -->
-      <div *ngIf="publishSuccess()" class="fixed top-20 right-6 z-50 flex items-center gap-3 rounded-xl px-4 py-3 text-white shadow-2xl transition-all" [class.bg-emerald-600]="backendSynced()" [class.bg-amber-600]="!backendSynced()">
+      <div *ngIf="publishSuccess()" class="fixed top-20 right-6 z-50 flex items-center gap-3 rounded-xl px-4 py-3 text-white shadow-2xl transition-all duration-300" [class.opacity-0]="publishSuccessFading()" [class.translate-y-2]="publishSuccessFading()" [class.bg-emerald-600]="backendSynced()" [class.bg-amber-600]="!backendSynced()">
         <div class="flex h-8 w-8 items-center justify-center rounded-lg" [class.bg-emerald-700]="backendSynced()" [class.bg-amber-700]="!backendSynced()">
           <svg lucideCheckCircle2 class="h-5 w-5"></svg>
         </div>
@@ -478,7 +478,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
     </div>
   `
 })
-export class VisualHomeEditorComponent implements OnInit, AfterViewInit {
+export class VisualHomeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   cms = inject(CmsService);
   session = inject(SessionService);
   http = inject(HttpClient);
@@ -489,6 +489,9 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit {
   backendSynced = signal(false);
   saveSuccess = signal(false);
   toastMessage = signal<string | null>(null);
+  publishSuccessFading = signal(false);
+  private publishToastTimer: ReturnType<typeof setTimeout> | null = null;
+  private publishToastHideTimer: ReturnType<typeof setTimeout> | null = null;
 
   previewFrame = viewChild<ElementRef<HTMLIFrameElement>>('previewFrame');
 
@@ -551,6 +554,10 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit {
         this.loadInsightArticles();
       }
     });
+  }
+
+  ngOnDestroy() {
+    this.clearPublishToastTimers();
   }
 
   ngAfterViewInit() {
@@ -673,5 +680,43 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit {
 
   handleSaveDraft(){this.isSaving.set(true);this.saveSuccess.set(false);this.cms.saveDraft(this.pageId()).subscribe({next:()=>{this.isSaving.set(false);this.saveSuccess.set(true);this.reloadPreview();},error:()=>this.isSaving.set(false)});}
 
-  handlePublish(){this.publishSuccess.set(false);this.backendSynced.set(false);this.cms.executePublishPipeline(this.pageId()).subscribe({next:()=>{this.backendSynced.set(true);this.publishSuccess.set(true);this.reloadPreview();},error:()=>{this.backendSynced.set(false);this.publishSuccess.set(false);}});}
+  private clearPublishToastTimers() {
+    if (this.publishToastTimer) clearTimeout(this.publishToastTimer);
+    if (this.publishToastHideTimer) clearTimeout(this.publishToastHideTimer);
+    this.publishToastTimer = null;
+    this.publishToastHideTimer = null;
+  }
+
+  private showPublishSuccess() {
+    this.clearPublishToastTimers();
+    this.publishSuccessFading.set(false);
+    this.publishSuccess.set(true);
+    this.publishToastTimer = setTimeout(() => {
+      this.publishSuccessFading.set(true);
+      this.publishToastHideTimer = setTimeout(() => {
+        this.publishSuccess.set(false);
+        this.publishSuccessFading.set(false);
+        this.publishToastHideTimer = null;
+      }, 300);
+      this.publishToastTimer = null;
+    }, 5000);
+  }
+
+  handlePublish() {
+    this.clearPublishToastTimers();
+    this.publishSuccessFading.set(false);
+    this.publishSuccess.set(false);
+    this.backendSynced.set(false);
+    this.cms.executePublishPipeline(this.pageId()).subscribe({
+      next: () => {
+        this.backendSynced.set(true);
+        this.showPublishSuccess();
+        this.reloadPreview();
+      },
+      error: () => {
+        this.backendSynced.set(false);
+        this.publishSuccess.set(false);
+      }
+    });
+  }
 }

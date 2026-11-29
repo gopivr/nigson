@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injector, signal } from '@angular/core';
 import { of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SessionService, MarketingService } from 'shared-ui';
+import { CmsService, SessionService, MarketingService } from 'shared-ui';
 import { DistributorComponent } from './distributor.component';
 
 function setup(authenticated = true) {
@@ -15,8 +15,16 @@ function setup(authenticated = true) {
     requests.push(request);
     return request;
   });
+  const cms = { getPageSections: vi.fn(() => ({
+    get: vi.fn(sectionId => ({
+      visible: true,
+      t: (key: string) => `${sectionId}:${key}`,
+      cards: (mapper: (fields: Record<string, string>, index: number) => { title: string; body: string }) => [mapper({ title: `${sectionId}:title` }, 0)]
+    }))
+  })) };
   const session = { authenticated: signal(authenticated), userId: signal('party-id'), signIn: vi.fn() };
   const injector = Injector.create({ providers: [
+    { provide: CmsService, useValue: cms },
     { provide: SessionService, useValue: session },
     { provide: MarketingService, useValue: { submitEnquiry, submitDistributorApplication: submitApplication } },
     { provide: HttpClient, useValue: http },
@@ -32,12 +40,19 @@ function setup(authenticated = true) {
     phone: '+2348012345678',
     headOfficeAddress: 'Lagos'
   });
-  return { component, submitEnquiry, submitApplication, requests, session, http };
+  return { component, submitEnquiry, submitApplication, requests, session, http, cms };
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Distributor form submission', () => {
+  it('renders partner page content from the distributor CMS record', () => {
+    const { component, cms } = setup();
+    expect(cms.getPageSections).toHaveBeenCalledWith('distributor');
+    expect(component.hero().t('heading')).toBe('hero:heading');
+    expect(component.wholesalerBenefitCards()[0].title).toBe('wholesalerBenefits:title');
+  });
+
   it('requires a verified uploaded document for an authenticated application', () => {
     const { component, submitEnquiry, submitApplication } = setup();
     component.onDistributorSubmit(new Event('submit'));

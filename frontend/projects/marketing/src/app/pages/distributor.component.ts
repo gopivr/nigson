@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, tap, throwError, finalize, catchError } from 'rxjs';
-import { SessionService, MarketingService, BackendDistributorApplication, DistributorApplicationPayload, apiFailureDetail, normalizePhoneNumber } from 'shared-ui';
+import { CmsService, SessionService, MarketingService, BackendDistributorApplication, DistributorApplicationPayload, apiFailureDetail, normalizePhoneNumber } from 'shared-ui';
 import {
   LucideCheckCircle2, LucideBuilding,
   LucideUsers, LucideLoader2, LucideShieldCheck,
@@ -49,11 +49,11 @@ function problemField(error: unknown, field: string): string | undefined {
       <section class="border-b border-border bg-background py-8 md:py-12">
         <div class="container-page max-w-5xl text-center">
           <span class="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3.5 py-1 text-xs font-bold text-brand uppercase tracking-wider mb-4">
-            Commercial Partner Network
+            {{ hero().t('eyebrow') }}
           </span>
-          <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-ink">Become a Nigson Partner</h1>
+          <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-ink">{{ hero().t('heading') }}</h1>
           <p class="mt-4 text-base md:text-lg text-muted-foreground max-w-2xl mx-auto">
-            Choose your partnership model. Expand your business with West Africa's leading supplier of consumer electronics, power solutions, and fast-moving accessories.
+            {{ hero().t('body') }}
           </p>
 
           <!-- 3-Way Tab Switcher: Wholesaler | Distributor | Affiliate Marketer -->
@@ -66,7 +66,7 @@ function problemField(error: unknown, field: string): string | undefined {
               class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm transition-all"
             >
               <svg lucideBuilding class="h-4 w-4"></svg>
-              <span>Wholesaler</span>
+              <span>{{ tabs().t('wholesaler') }}</span>
             </button>
             <button
               type="button"
@@ -76,7 +76,7 @@ function problemField(error: unknown, field: string): string | undefined {
               class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm transition-all"
             >
               <svg lucideLayers class="h-4 w-4"></svg>
-              <span>Distributor</span>
+              <span>{{ tabs().t('distributor') }}</span>
             </button>
             <button
               type="button"
@@ -86,7 +86,7 @@ function problemField(error: unknown, field: string): string | undefined {
               class="flex items-center gap-2 rounded-xl px-5 py-3 text-sm transition-all"
             >
               <svg lucideUsers class="h-4 w-4"></svg>
-              <span>Affiliate Marketer</span>
+              <span>{{ tabs().t('affiliate') }}</span>
             </button>
           </div>
         </div>
@@ -97,87 +97,51 @@ function problemField(error: unknown, field: string): string | undefined {
         <div class="space-y-6 lg:col-span-1">
           <div class="rounded-2xl border border-hairline bg-white p-6 shadow-sm">
             <!-- Wholesaler Benefits -->
-            <div *ngIf="activeTab() === 'wholesaler'">
-              <span class="text-xs font-bold uppercase tracking-wider text-brand">Trade & Bulk Sourcing</span>
-              <h2 class="text-xl font-bold text-ink mt-1">Wholesale Benefits</h2>
-              <p class="mt-2 text-xs text-muted-foreground">Apply for wholesale purchasing. Approval and pricing assignment are separate steps.</p>
+            <div *ngIf="activeTab() === 'wholesaler' && wholesalerBenefits().visible">
+              <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ wholesalerBenefits().t('eyebrow') }}</span>
+              <h2 class="text-xl font-bold text-ink mt-1">{{ wholesalerBenefits().t('heading') }}</h2>
+              <p class="mt-2 text-xs text-muted-foreground">{{ wholesalerBenefits().t('body') }}</p>
               <ul class="mt-6 space-y-3.5 text-sm text-ink/80">
-                <li class="flex gap-3">
+                <li *ngFor="let benefit of wholesalerBenefitCards()" class="flex gap-3">
                   <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Assigned wholesale prices:</strong> Staff configure your applicable prices after approval.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Purchase quantities:</strong> Product minimums and pack quantities apply to business orders.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Application tracking:</strong> Follow the review status from your customer account.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Verified business:</strong> Submit registration proof for document review and independent approval.</span>
+                  <span><strong>{{ benefit.title }}</strong><ng-container *ngIf="benefit.body">: {{ benefit.body }}</ng-container></span>
                 </li>
               </ul>
             </div>
 
             <!-- Distributor Credentials -->
-            <div *ngIf="activeTab() === 'distributor'">
-              <span class="text-xs font-bold uppercase tracking-wider text-brand">Regional Enterprise Network</span>
-              <h2 class="text-xl font-bold text-ink mt-1">Distributor Privileges</h2>
-              <p class="mt-2 text-xs text-muted-foreground">Apply for distributor purchasing. Approval does not automatically grant territory exclusivity or credit.</p>
+            <div *ngIf="activeTab() === 'distributor' && distributorBenefits().visible">
+              <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ distributorBenefits().t('eyebrow') }}</span>
+              <h2 class="text-xl font-bold text-ink mt-1">{{ distributorBenefits().t('heading') }}</h2>
+              <p class="mt-2 text-xs text-muted-foreground">{{ distributorBenefits().t('body') }}</p>
               <ul class="mt-6 space-y-3.5 text-sm text-ink/80">
-                <li class="flex gap-3">
+                <li *ngFor="let benefit of distributorBenefitCards()" class="flex gap-3">
                   <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Business review:</strong> Staff review your company registration and requested territory.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Distributor pricing:</strong> Your approved organization receives its assigned price book.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Account-linked access:</strong> Partner access stays linked to your existing customer account.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Explicit commercial terms:</strong> Staff assign prices and minimum quantities; approval alone does not enable credit.</span>
+                  <span><strong>{{ benefit.title }}</strong><ng-container *ngIf="benefit.body">: {{ benefit.body }}</ng-container></span>
                 </li>
               </ul>
             </div>
 
             <!-- Affiliate Benefits -->
-            <div *ngIf="activeTab() === 'affiliate'">
-              <span class="text-xs font-bold uppercase tracking-wider text-brand">Creators & Promoters</span>
-              <h2 class="text-xl font-bold text-ink mt-1">Affiliate Benefits</h2>
-              <p class="mt-2 text-xs text-muted-foreground">Applications are open. Referral links and earnings will become available when the programme launches.</p>
+            <div *ngIf="activeTab() === 'affiliate' && affiliateBenefits().visible">
+              <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ affiliateBenefits().t('eyebrow') }}</span>
+              <h2 class="text-xl font-bold text-ink mt-1">{{ affiliateBenefits().t('heading') }}</h2>
+              <p class="mt-2 text-xs text-muted-foreground">{{ affiliateBenefits().t('body') }}</p>
               <ul class="mt-6 space-y-3.5 text-sm text-ink/80">
-                <li class="flex gap-3">
+                <li *ngFor="let benefit of affiliateBenefitCards()" class="flex gap-3">
                   <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>5% Commission:</strong> Programme rate on eligible retail merchandise after discounts, excluding shipping and tax.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>7-Day Referral Window:</strong> The latest valid referral link in the same browser receives credit.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>Monthly Bank Payouts:</strong> Available commissions will be paid together after payout details are reviewed.</span>
-                </li>
-                <li class="flex gap-3">
-                  <svg lucideCheckCircle2 class="h-5 w-5 text-brand flex-none mt-0.5"></svg>
-                  <span><strong>After Delivery:</strong> Commission becomes available seven days after delivery, subject to refund rules.</span>
+                  <span><strong>{{ benefit.title }}</strong><ng-container *ngIf="benefit.body">: {{ benefit.body }}</ng-container></span>
                 </li>
               </ul>
             </div>
           </div>
 
           <div class="rounded-2xl border border-hairline bg-surface-alt p-5 text-xs text-muted-ink space-y-2">
-            <div class="flex items-center gap-2 font-bold text-ink">
+            <div *ngIf="reviewNote().visible" class="flex items-center gap-2 font-bold text-ink">
               <svg lucideShieldCheck class="h-4 w-4 text-brand"></svg>
-              <span>Direct Commercial Review</span>
+              <span>{{ reviewNote().t('heading') }}</span>
             </div>
-            <p>Applications are reviewed directly by our commercial operations desk with 24-hour response SLA across Nigerian trade zones.</p>
+            <p *ngIf="reviewNote().visible">{{ reviewNote().t('body') }}</p>
           </div>
         </div>
 
@@ -212,7 +176,7 @@ function problemField(error: unknown, field: string): string | undefined {
                 <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
                   <svg lucideCheckCircle2 class="h-9 w-9"></svg>
                 </div>
-                <h3 class="text-2xl font-extrabold text-ink">Wholesale Application Received</h3>
+                <h3 class="text-2xl font-extrabold text-ink">{{ wholesalerForm().t('successHeading') }}</h3>
                 <p class="text-sm md:text-base text-muted-foreground max-w-lg mx-auto">
                   Thank you, <strong>{{ f.contact || f.company }}</strong>! Your application for <strong>{{ f.company }}</strong> has been recorded in the database. Track your application below. Business prices become available after review, approval and pricing assignment.
                 </p>
@@ -230,77 +194,69 @@ function problemField(error: unknown, field: string): string | undefined {
 
             <ng-template #wholesaleFormFields>
               <div>
-                <span class="text-xs font-bold uppercase tracking-wider text-brand">Bulk Trade Merchants</span>
-                <h2 class="text-2xl font-bold text-ink mt-0.5">Wholesaler Application</h2>
-                <p class="mt-1 text-sm text-muted-foreground">Register your shop, electronics retail outlet, or market distribution stall.</p>
+                <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ wholesalerForm().t('eyebrow') }}</span>
+                <h2 class="text-2xl font-bold text-ink mt-0.5">{{ wholesalerForm().t('heading') }}</h2>
+                <p class="mt-1 text-sm text-muted-foreground">{{ wholesalerForm().t('body') }}</p>
               </div>
 
               <form (submit)="onWholesaleSubmit($event)" novalidate class="mt-6 space-y-5">
                 <div class="grid gap-5 md:grid-cols-2">
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Business / Store Name <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="f.company" name="company" (input)="validateWholesaleField('company')" (blur)="validateWholesaleField('company')" placeholder="e.g. Alaba Electronics Mart" [ngClass]="wholesaleErrors()['company'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('companyLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="f.company" name="company" (input)="validateWholesaleField('company')" (blur)="validateWholesaleField('company')" [placeholder]="wholesalerForm().t('companyPlaceholder')" [ngClass]="wholesaleErrors()['company'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="wholesaleErrors()['company']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ wholesaleErrors()['company'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Contact Person Name <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="f.contact" name="contact" (input)="validateWholesaleField('contact')" (blur)="validateWholesaleField('contact')" placeholder="Full name" [ngClass]="wholesaleErrors()['contact'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('contactLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="f.contact" name="contact" (input)="validateWholesaleField('contact')" (blur)="validateWholesaleField('contact')" [placeholder]="wholesalerForm().t('contactPlaceholder')" [ngClass]="wholesaleErrors()['contact'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="wholesaleErrors()['contact']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ wholesaleErrors()['contact'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Email Address <span class="text-brand">*</span></label>
-                    <input type="email" [(ngModel)]="f.email" name="email" (input)="validateWholesaleField('email')" (blur)="validateWholesaleField('email')" placeholder="name@company.com" [ngClass]="wholesaleErrors()['email'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('emailLabel') }} <span class="text-brand">*</span></label>
+                    <input type="email" [(ngModel)]="f.email" name="email" (input)="validateWholesaleField('email')" (blur)="validateWholesaleField('email')" [placeholder]="wholesalerForm().t('emailPlaceholder')" [ngClass]="wholesaleErrors()['email'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="wholesaleErrors()['email']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ wholesaleErrors()['email'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Phone / WhatsApp (Numbers Only) <span class="text-brand">*</span></label>
-                    <input type="tel" [(ngModel)]="f.phone" name="phone" (keypress)="onPhoneKeyPress($event)" (input)="onPhoneInput('wholesale')" (blur)="validateWholesaleField('phone')" placeholder="+234 800 000 0000" [ngClass]="wholesaleErrors()['phone'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('phoneLabel') }} <span class="text-brand">*</span></label>
+                    <input type="tel" [(ngModel)]="f.phone" name="phone" (keypress)="onPhoneKeyPress($event)" (input)="onPhoneInput('wholesale')" (blur)="validateWholesaleField('phone')" [placeholder]="wholesalerForm().t('phonePlaceholder')" [ngClass]="wholesaleErrors()['phone'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="wholesaleErrors()['phone']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ wholesaleErrors()['phone'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Trading Territory / State <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="f.state" name="state" (input)="validateWholesaleField('state')" (blur)="validateWholesaleField('state')" placeholder="e.g. Lagos (Alaba), Kano, Onitsha" [ngClass]="wholesaleErrors()['state'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('territoryLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="f.state" name="state" (input)="validateWholesaleField('state')" (blur)="validateWholesaleField('state')" [placeholder]="wholesalerForm().t('territoryPlaceholder')" [ngClass]="wholesaleErrors()['state'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="wholesaleErrors()['state']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ wholesaleErrors()['state'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Years of Operation</label>
-                    <input type="text" [(ngModel)]="f.years" name="years" (keypress)="onDigitOnlyKeyPress($event)" (input)="onYearsInput('wholesale')" placeholder="e.g. 3" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('yearsLabel') }}</label>
+                    <input type="text" [(ngModel)]="f.years" name="years" (keypress)="onDigitOnlyKeyPress($event)" (input)="onYearsInput('wholesale')" [placeholder]="wholesalerForm().t('yearsPlaceholder')" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                   </div>
                 </div>
 
                 <div>
-                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Store / Warehouse Delivery Address <span class="text-brand">*</span></label>
-                  <input type="text" [(ngModel)]="f.address" name="address" (input)="validateWholesaleField('address')" (blur)="validateWholesaleField('address')" placeholder="Physical shop or warehouse location for shipments" [ngClass]="wholesaleErrors()['address'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('addressLabel') }} <span class="text-brand">*</span></label>
+                  <input type="text" [(ngModel)]="f.address" name="address" (input)="validateWholesaleField('address')" (blur)="validateWholesaleField('address')" [placeholder]="wholesalerForm().t('addressPlaceholder')" [ngClass]="wholesaleErrors()['address'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                   <p *ngIf="wholesaleErrors()['address']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ wholesaleErrors()['address'] }}</p>
                 </div>
 
                 <div class="grid gap-5 md:grid-cols-2">
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Primary Product Interest</label>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('productInterestLabel') }}</label>
                     <select [(ngModel)]="f.category" name="category" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                      <option>Phone accessories (Chargers, Cables, Earbuds)</option>
-                      <option>Power solutions (Power banks, Extension boxes)</option>
-                      <option>Motion lights & smart home devices</option>
-                      <option>Full Nigson product catalogue</option>
+                      <option *ngFor="let option of cmsOptions('wholesalerForm', 'productOptions')">{{ option }}</option>
                     </select>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Estimated Monthly Order Volume</label>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('volumeLabel') }}</label>
                     <select [(ngModel)]="f.volume" name="volume" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                      <option>₦1,000,000 - ₦3,000,000 / month</option>
-                      <option>₦3,000,000 - ₦10,000,000 / month</option>
-                      <option>₦10,000,000 - ₦25,000,000 / month</option>
-                      <option>₦25,000,000+ / month (Pallet volumes)</option>
+                      <option *ngFor="let option of cmsOptions('wholesalerForm', 'volumeOptions')">{{ option }}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Preferred Settlement Terms</label>
+                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ wholesalerForm().t('paymentTermsLabel') }}</label>
                   <select [(ngModel)]="f.paymentTerms" name="paymentTerms" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                    <option>Cash / POS on delivery at Lagos hub</option>
-                    <option>Bank wire transfer pre-payment</option>
-                    <option>14-Day trade credit terms (Subject to vetting)</option>
+                    <option *ngFor="let option of cmsOptions('wholesalerForm', 'paymentTermsOptions')">{{ option }}</option>
                   </select>
                 </div>
 
@@ -308,7 +264,7 @@ function problemField(error: unknown, field: string): string | undefined {
                 <section *ngIf="session.authenticated()" class="space-y-3 rounded-xl border border-hairline bg-surface-alt p-4" aria-labelledby="wholesale-registration-proof-label">
                   <div>
                     <label id="wholesale-registration-proof-label" for="wholesale-registration-proof" class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">
-                      Business registration proof <span class="text-brand">*</span>
+                      {{ distributorForm().t('proofLabel') }} <span class="text-brand">*</span>
                     </label>
                     <input
                       id="wholesale-registration-proof"
@@ -318,7 +274,7 @@ function problemField(error: unknown, field: string): string | undefined {
                       [disabled]="uploadingDocument() || checkingDocument() || submittingWholesale()"
                       class="block w-full text-sm text-muted-ink file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white disabled:opacity-60"
                     />
-                    <p class="mt-1 text-xs text-muted-foreground">PDF, JPEG, or PNG; maximum 10 MB. The document must pass the server-side security scan before you can submit.</p>
+                    <p class="mt-1 text-xs text-muted-foreground">{{ distributorForm().t('proofHelp') }}</p>
                   </div>
                   <p *ngIf="selectedDocumentName()" class="text-sm text-ink">{{ selectedDocumentName() }}</p>
                   <p *ngIf="documentUploadState() === 'QUARANTINED'" class="text-sm text-amber-700" aria-live="polite">
@@ -363,11 +319,9 @@ function problemField(error: unknown, field: string): string | undefined {
                 <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
                   <svg lucideCheckCircle2 class="h-9 w-9"></svg>
                 </div>
-                <h3 class="text-2xl font-extrabold text-ink">
-                  Distributor Application Submitted
-                </h3>
+                <h3 class="text-2xl font-extrabold text-ink">{{ distributorApplicationSubmitted() ? distributorForm().t('applicationSuccessHeading') : distributorForm().t('enquirySuccessHeading') }}</h3>
                 <p class="text-sm md:text-base text-muted-foreground max-w-lg mx-auto">
-                  The backend recorded your corporate application for <strong>{{ dist.organizationName }}</strong>. Our commercial partnerships team will contact your executive office.
+                  {{ distributorForm().t('enquiryTextBefore') }} <strong>{{ dist.organizationName }}</strong> {{ distributorForm().t('enquiryTextAfter') }}
                 </p>
 
                 <div class="pt-4">
@@ -376,7 +330,7 @@ function problemField(error: unknown, field: string): string | undefined {
                     (click)="resetDistributor()"
                     class="inline-flex items-center gap-2 rounded-full border border-hairline px-6 py-2.5 text-xs font-semibold hover:border-brand hover:text-brand transition-colors"
                   >
-                    Submit another distributor enquiry
+                    {{ distributorForm().t('resetLabel') }}
                   </button>
                 </div>
               </div>
@@ -384,83 +338,77 @@ function problemField(error: unknown, field: string): string | undefined {
 
             <ng-template #distributorFormFields>
               <div>
-                <span class="text-xs font-bold uppercase tracking-wider text-brand">Exclusive Corporate Channel</span>
-                <h2 class="text-2xl font-bold text-ink mt-0.5">Corporate Distributor Application</h2>
-                <p class="mt-1 text-sm text-muted-foreground">For incorporated trading companies, regional logistics networks, and major electronics distributors.</p>
+                <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ distributorForm().t('eyebrow') }}</span>
+                <h2 class="text-2xl font-bold text-ink mt-0.5">{{ distributorForm().t('heading') }}</h2>
+                <p class="mt-1 text-sm text-muted-foreground">{{ distributorForm().t('body') }}</p>
                 <p class="mt-2 text-sm text-muted-foreground">Sign in and upload genuine business-registration proof. Your application must pass document review and independent approval. Prices and minimum quantities are assigned separately.</p>
               </div>
 
               <div *ngIf="!session.authenticated()" class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p class="text-sm font-bold text-amber-950">Account Sign-In Required for Distributor Application</p>
-                  <p class="text-xs text-amber-800 mt-0.5">Sign in with your Nigson customer account to upload your CAC registration certificate and track your distributor application status.</p>
+                  <p class="text-sm font-bold text-amber-950">{{ formMessages().t('signInHeading') }}</p>
+                  <p class="text-xs text-amber-800 mt-0.5">{{ formMessages().t('signInBody') }}</p>
                 </div>
                 <button
                   type="button"
                   (click)="session.signIn('/distributor')"
                   class="rounded-full bg-brand px-5 py-2 text-xs font-bold text-white hover:bg-brand-deep transition-colors shadow-sm"
                 >
-                  Sign In to Apply
+                  {{ formMessages().t('signInButtonLabel') }}
                 </button>
               </div>
 
               <form (submit)="onDistributorSubmit($event)" novalidate class="mt-6 space-y-5">
                 <div class="grid gap-5 md:grid-cols-2">
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Registered Legal Entity Name <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="dist.organizationName" name="organizationName" (input)="validateDistributorField('organizationName')" (blur)="validateDistributorField('organizationName')" placeholder="e.g. Nigson West Africa Distribution Ltd" maxlength="200" [ngClass]="distributorErrors()['organizationName'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('entityLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="dist.organizationName" name="organizationName" (input)="validateDistributorField('organizationName')" (blur)="validateDistributorField('organizationName')" [placeholder]="distributorForm().t('entityPlaceholder')" maxlength="200" [ngClass]="distributorErrors()['organizationName'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="distributorErrors()['organizationName']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ distributorErrors()['organizationName'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">CAC RC / Business Reg Number <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="dist.businessReference" name="businessReference" (input)="validateDistributorField('businessReference')" (blur)="validateDistributorField('businessReference')" placeholder="e.g. RC-1849204" maxlength="100" [ngClass]="distributorErrors()['businessReference'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('registrationLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="dist.businessReference" name="businessReference" (input)="validateDistributorField('businessReference')" (blur)="validateDistributorField('businessReference')" [placeholder]="distributorForm().t('registrationPlaceholder')" maxlength="100" [ngClass]="distributorErrors()['businessReference'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="distributorErrors()['businessReference']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ distributorErrors()['businessReference'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Designated Exclusive Territory <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="dist.territory" name="territory" (input)="validateDistributorField('territory')" (blur)="validateDistributorField('territory')" placeholder="e.g. South-West Zone (Oyo, Ogun, Osun)" [ngClass]="distributorErrors()['territory'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('territoryLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="dist.territory" name="territory" (input)="validateDistributorField('territory')" (blur)="validateDistributorField('territory')" [placeholder]="distributorForm().t('territoryPlaceholder')" [ngClass]="distributorErrors()['territory'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="distributorErrors()['territory']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ distributorErrors()['territory'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Managing Director / Commercial Lead <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="dist.directorName" name="directorName" (input)="validateDistributorField('directorName')" (blur)="validateDistributorField('directorName')" placeholder="Full legal name" [ngClass]="distributorErrors()['directorName'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('directorLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="dist.directorName" name="directorName" (input)="validateDistributorField('directorName')" (blur)="validateDistributorField('directorName')" [placeholder]="distributorForm().t('directorPlaceholder')" [ngClass]="distributorErrors()['directorName'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="distributorErrors()['directorName']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ distributorErrors()['directorName'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Official Corporate Email <span class="text-brand">*</span></label>
-                    <input type="email" [(ngModel)]="dist.email" name="email" (input)="validateDistributorField('email')" (blur)="validateDistributorField('email')" placeholder="corporate@company.com" [ngClass]="distributorErrors()['email'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('emailLabel') }} <span class="text-brand">*</span></label>
+                    <input type="email" [(ngModel)]="dist.email" name="email" (input)="validateDistributorField('email')" (blur)="validateDistributorField('email')" [placeholder]="distributorForm().t('emailPlaceholder')" [ngClass]="distributorErrors()['email'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="distributorErrors()['email']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ distributorErrors()['email'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Executive Direct Phone (Numbers Only) <span class="text-brand">*</span></label>
-                    <input type="tel" [(ngModel)]="dist.phone" name="phone" (keypress)="onPhoneKeyPress($event)" (input)="onPhoneInput('distributor')" (blur)="validateDistributorField('phone')" placeholder="+234 800 000 0000" [ngClass]="distributorErrors()['phone'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('phoneLabel') }} <span class="text-brand">*</span></label>
+                    <input type="tel" [(ngModel)]="dist.phone" name="phone" (keypress)="onPhoneKeyPress($event)" (input)="onPhoneInput('distributor')" (blur)="validateDistributorField('phone')" [placeholder]="distributorForm().t('phonePlaceholder')" [ngClass]="distributorErrors()['phone'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="distributorErrors()['phone']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ distributorErrors()['phone'] }}</p>
                   </div>
                 </div>
 
                 <div>
-                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Registered Corporate Office Address <span class="text-brand">*</span></label>
-                  <input type="text" [(ngModel)]="dist.headOfficeAddress" name="headOfficeAddress" (input)="validateDistributorField('headOfficeAddress')" (blur)="validateDistributorField('headOfficeAddress')" placeholder="Physical office & logistics depot address" [ngClass]="distributorErrors()['headOfficeAddress'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('addressLabel') }} <span class="text-brand">*</span></label>
+                  <input type="text" [(ngModel)]="dist.headOfficeAddress" name="headOfficeAddress" (input)="validateDistributorField('headOfficeAddress')" (blur)="validateDistributorField('headOfficeAddress')" [placeholder]="distributorForm().t('addressPlaceholder')" [ngClass]="distributorErrors()['headOfficeAddress'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                   <p *ngIf="distributorErrors()['headOfficeAddress']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ distributorErrors()['headOfficeAddress'] }}</p>
                 </div>
 
                 <div class="grid gap-5 md:grid-cols-2">
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Annual Distribution Turnover</label>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('turnoverLabel') }}</label>
                     <select [(ngModel)]="dist.annualTurnover" name="annualTurnover" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                      <option>₦50,000,000 - ₦200,000,000</option>
-                      <option>₦200,000,000 - ₦500,000,000</option>
-                      <option>₦50,000,000 - ₦1,500,000,000</option>
-                      <option>₦1,500,000,000+ (Tier-1 Regional Enterprise)</option>
+                      <option *ngFor="let option of cmsOptions('form', 'turnoverOptions')">{{ option }}</option>
                     </select>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Warehouse Logistics Capacity</label>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ distributorForm().t('logisticsLabel') }}</label>
                     <select [(ngModel)]="dist.logisticsCapacity" name="logisticsCapacity" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                      <option>Dedicated warehouse (1,000 - 5,000 sq ft)</option>
-                      <option>Central logistics hub (5,000 - 20,000 sq ft)</option>
-                      <option>Fleet distribution vans & trucks (3 - 10 vehicles)</option>
-                      <option>Nationwide multi-hub facilities (10+ vehicles)</option>
+                      <option *ngFor="let option of cmsOptions('form', 'logisticsOptions')">{{ option }}</option>
                     </select>
                   </div>
                 </div>
@@ -468,7 +416,7 @@ function problemField(error: unknown, field: string): string | undefined {
                 <section *ngIf="session.authenticated()" class="space-y-3 rounded-xl border border-hairline bg-surface-alt p-4" aria-labelledby="registration-proof-label">
                   <div>
                     <label id="registration-proof-label" for="registration-proof" class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">
-                      Business registration proof <span class="text-brand">*</span>
+                      {{ distributorForm().t('proofLabel') }} <span class="text-brand">*</span>
                     </label>
                     <input
                       id="registration-proof"
@@ -478,7 +426,7 @@ function problemField(error: unknown, field: string): string | undefined {
                       [disabled]="uploadingDocument() || checkingDocument() || submittingDistributor()"
                       class="block w-full text-sm text-muted-ink file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white disabled:opacity-60"
                     />
-                    <p class="mt-1 text-xs text-muted-foreground">PDF, JPEG, or PNG; maximum 10 MB. The document must pass the server-side security scan before you can submit.</p>
+                    <p class="mt-1 text-xs text-muted-foreground">{{ distributorForm().t('proofHelp') }}</p>
                   </div>
                   <p *ngIf="selectedDocumentName()" class="text-sm text-ink">{{ selectedDocumentName() }}</p>
                   <p *ngIf="documentUploadState() === 'QUARANTINED'" class="text-sm text-amber-700" aria-live="polite">
@@ -510,7 +458,7 @@ function problemField(error: unknown, field: string): string | undefined {
                   class="w-full inline-flex items-center justify-center gap-2 rounded-full bg-brand text-white py-3.5 text-sm font-bold hover:bg-brand-deep disabled:opacity-60 transition-colors shadow-sm"
                 >
                   <svg *ngIf="submittingDistributor()" lucideLoader2 class="h-4 w-4 animate-spin"></svg>
-                  <span>{{ submittingDistributor() ? 'Submitting to Backend...' : 'Submit Distributor Application' }}</span>
+                  <span>{{ submittingDistributor() ? distributorForm().t('submittingLabel') : distributorForm().t('btnLabel') }}</span>
                 </button>
               </form>
             </ng-template>
@@ -552,7 +500,7 @@ function problemField(error: unknown, field: string): string | undefined {
                 <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
                   <svg lucideCheckCircle2 class="h-9 w-9"></svg>
                 </div>
-                <h3 class="text-2xl font-extrabold text-ink">Affiliate Application Received!</h3>
+                <h3 class="text-2xl font-extrabold text-ink">{{ affiliateForm().t('successHeading') }}</h3>
                 <p class="text-sm md:text-base text-muted-foreground max-w-lg mx-auto">
                   Welcome to the Nigson Creator Network, <strong>{{ aff.name }}</strong>! Your application has been logged into the partner database. Our affiliate manager will send your onboarding guide and custom referral link within 24 hours.
                 </p>
@@ -562,7 +510,7 @@ function problemField(error: unknown, field: string): string | undefined {
                     (click)="resetAffiliate()"
                     class="inline-flex items-center gap-2 rounded-full border border-hairline px-6 py-2.5 text-xs font-semibold hover:border-brand hover:text-brand transition-colors"
                   >
-                    Submit another affiliate application
+                    {{ affiliateForm().t('resetLabel') }}
                   </button>
                 </div>
               </div>
@@ -570,59 +518,52 @@ function problemField(error: unknown, field: string): string | undefined {
 
             <ng-template #affiliateFormFields>
               <div>
-                <span class="text-xs font-bold uppercase tracking-wider text-brand">Digital Creators & Affiliates</span>
-                <h2 class="text-2xl font-bold text-ink mt-0.5">Affiliate Marketer / Creator Application</h2>
-                <p class="mt-1 text-sm text-muted-foreground">Monetize your followers, tech blogs, social media pages, and WhatsApp retail groups.</p>
+                <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ affiliateForm().t('eyebrow') }}</span>
+                <h2 class="text-2xl font-bold text-ink mt-0.5">{{ affiliateForm().t('heading') }}</h2>
+                <p class="mt-1 text-sm text-muted-foreground">{{ affiliateForm().t('body') }}</p>
               </div>
 
               <form (submit)="onAffiliateSubmit($event)" novalidate class="mt-6 space-y-5">
                 <div class="grid gap-5 md:grid-cols-2">
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Full Legal Name <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="aff.name" name="name" (input)="validateAffiliateField('name')" (blur)="validateAffiliateField('name')" placeholder="First & Last Name" [ngClass]="affiliateErrors()['name'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('nameLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="aff.name" name="name" (input)="validateAffiliateField('name')" (blur)="validateAffiliateField('name')" [placeholder]="affiliateForm().t('namePlaceholder')" [ngClass]="affiliateErrors()['name'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="affiliateErrors()['name']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ affiliateErrors()['name'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Primary Email <span class="text-brand">*</span></label>
-                    <input type="email" [(ngModel)]="aff.email" name="email" (input)="validateAffiliateField('email')" (blur)="validateAffiliateField('email')" placeholder="you@domain.com" [ngClass]="affiliateErrors()['email'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('emailLabel') }} <span class="text-brand">*</span></label>
+                    <input type="email" [(ngModel)]="aff.email" name="email" (input)="validateAffiliateField('email')" (blur)="validateAffiliateField('email')" [placeholder]="affiliateForm().t('emailPlaceholder')" [ngClass]="affiliateErrors()['email'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="affiliateErrors()['email']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ affiliateErrors()['email'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">WhatsApp Number (Numbers Only) <span class="text-brand">*</span></label>
-                    <input type="tel" [(ngModel)]="aff.phone" name="phone" (keypress)="onPhoneKeyPress($event)" (input)="onPhoneInput('affiliate')" (blur)="validateAffiliateField('phone')" placeholder="+234 800 000 0000" [ngClass]="affiliateErrors()['phone'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('phoneLabel') }} <span class="text-brand">*</span></label>
+                    <input type="tel" [(ngModel)]="aff.phone" name="phone" (keypress)="onPhoneKeyPress($event)" (input)="onPhoneInput('affiliate')" (blur)="validateAffiliateField('phone')" [placeholder]="affiliateForm().t('phonePlaceholder')" [ngClass]="affiliateErrors()['phone'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="affiliateErrors()['phone']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ affiliateErrors()['phone'] }}</p>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">State / City of Operation <span class="text-brand">*</span></label>
-                    <input type="text" [(ngModel)]="aff.location" name="location" (input)="validateAffiliateField('location')" (blur)="validateAffiliateField('location')" placeholder="e.g. Lagos, Abuja, Port Harcourt" [ngClass]="affiliateErrors()['location'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('locationLabel') }} <span class="text-brand">*</span></label>
+                    <input type="text" [(ngModel)]="aff.location" name="location" (input)="validateAffiliateField('location')" (blur)="validateAffiliateField('location')" [placeholder]="affiliateForm().t('locationPlaceholder')" [ngClass]="affiliateErrors()['location'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                     <p *ngIf="affiliateErrors()['location']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ affiliateErrors()['location'] }}</p>
                   </div>
                 </div>
 
                 <div>
-                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Primary Social Channel Links / Handles <span class="text-brand">*</span></label>
-                  <input type="text" [(ngModel)]="aff.channels" name="channels" (input)="validateAffiliateField('channels')" (blur)="validateAffiliateField('channels')" placeholder="e.g. @tech_reviewer (TikTok), youtube.com/c/gadgetreviews, blog.com" [ngClass]="affiliateErrors()['channels'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('channelsLabel') }} <span class="text-brand">*</span></label>
+                  <input type="text" [(ngModel)]="aff.channels" name="channels" (input)="validateAffiliateField('channels')" (blur)="validateAffiliateField('channels')" [placeholder]="affiliateForm().t('channelsPlaceholder')" [ngClass]="affiliateErrors()['channels'] ? 'border-red-500 bg-red-50/20' : 'border-hairline bg-surface-alt'" class="w-full rounded-xl border px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                   <p *ngIf="affiliateErrors()['channels']" class="mt-1 text-xs text-red-600 font-medium flex items-center gap-1"><span>⚠</span> {{ affiliateErrors()['channels'] }}</p>
                 </div>
 
                 <div class="grid gap-5 md:grid-cols-2">
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Audience Reach / Followers</label>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('audienceLabel') }}</label>
                     <select [(ngModel)]="aff.audience" name="audience" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                      <option>Under 5,000 followers</option>
-                      <option>5,000 - 25,000 followers</option>
-                      <option>25,000 - 100,000 followers</option>
-                      <option>100,000 - 500,000 followers</option>
-                      <option>500,000+ followers (Top Tier Creator)</option>
+                      <option *ngFor="let option of cmsOptions('affiliateForm', 'audienceOptions')">{{ option }}</option>
                     </select>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Content Focus / Niche</label>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('nicheLabel') }}</label>
                     <select [(ngModel)]="aff.niche" name="niche" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                      <option>Mobile phones & charging gear</option>
-                      <option>Gaming & PC hardware</option>
-                      <option>Student lifestyle & tech campus deals</option>
-                      <option>General gadgets & smart home</option>
+                      <option *ngFor="let option of cmsOptions('affiliateForm', 'nicheOptions')">{{ option }}</option>
                     </select>
                   </div>
                 </div>
@@ -630,8 +571,8 @@ function problemField(error: unknown, field: string): string | undefined {
                 <p class="text-sm text-muted-ink">Sign in to apply. Bank details are not needed to apply.</p>
 
                 <div>
-                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Promotion Strategy</label>
-                  <textarea rows="2" [(ngModel)]="aff.strategy" name="strategy" placeholder="Describe how you plan to showcase Nigson products to your audience..." class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand"></textarea>
+                  <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">{{ affiliateForm().t('strategyLabel') }}</label>
+                  <textarea rows="2" [(ngModel)]="aff.strategy" name="strategy" [placeholder]="affiliateForm().t('strategyPlaceholder')" class="w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none focus:border-brand"></textarea>
                 </div>
 
                 <button
@@ -640,7 +581,7 @@ function problemField(error: unknown, field: string): string | undefined {
                   class="w-full inline-flex items-center justify-center gap-2 rounded-full bg-brand text-white py-3.5 text-sm font-bold hover:bg-brand-deep disabled:opacity-60 transition-colors shadow-sm"
                 >
                   <svg *ngIf="submittingAffiliate()" lucideLoader2 class="h-4 w-4 animate-spin"></svg>
-                  <span>{{ submittingAffiliate() ? 'Submitting to Backend...' : 'Submit Affiliate Application' }}</span>
+                  <span>{{ submittingAffiliate() ? affiliateForm().t('submittingLabel') : affiliateForm().t('btnLabel') }}</span>
                 </button>
               </form>
             </ng-template>
@@ -656,9 +597,36 @@ export class DistributorComponent {
   private route = inject(ActivatedRoute, { optional: true });
   private router = inject(Router, { optional: true });
 
+  private cms = inject(CmsService);
+  private pageContent = this.cms.getPageSections('distributor');
+  hero = computed(() => this.pageContent.get('hero'));
+  tabs = computed(() => this.pageContent.get('tabs'));
+  wholesalerBenefits = computed(() => this.pageContent.get('wholesalerBenefits'));
+  distributorBenefits = computed(() => this.pageContent.get('distributorBenefits'));
+  affiliateBenefits = computed(() => this.pageContent.get('affiliateBenefits'));
+  reviewNote = computed(() => this.pageContent.get('reviewNote'));
+  formMessages = computed(() => this.pageContent.get('formMessages'));
+  wholesalerForm = computed(() => this.pageContent.get('wholesalerForm'));
+  distributorForm = computed(() => this.pageContent.get('form'));
+  affiliateForm = computed(() => this.pageContent.get('affiliateForm'));
+  wholesalerBenefitCards = computed(() => this.benefitCards('wholesalerBenefits'));
+  distributorBenefitCards = computed(() => this.benefitCards('distributorBenefits'));
+  affiliateBenefitCards = computed(() => this.benefitCards('affiliateBenefits'));
+
   session = inject(SessionService);
   marketingSvc = inject(MarketingService);
   private readonly http = inject(HttpClient);
+
+  private benefitCards(sectionId: string) {
+    return this.pageContent.get(sectionId).cards(fields => ({
+      title: fields['title'] || '',
+      body: fields['body'] || '',
+    }));
+  }
+
+  cmsOptions(sectionId: string, key: string): string[] {
+    return this.pageContent.get(sectionId).t(key).split('\n').filter(Boolean);
+  }
 
   // 3 distinct tabs: wholesaler | distributor | affiliate
   activeTab = signal<'wholesaler' | 'distributor' | 'affiliate'>('wholesaler');
