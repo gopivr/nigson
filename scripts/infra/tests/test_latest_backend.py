@@ -280,6 +280,37 @@ class LatestBackendTests(unittest.TestCase):
         self.assertEqual(len([c for c in aws.calls if c[1]=='describe-services']),41)
         self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
 
+    def test_in_progress_replacement_after_initial_stability_is_observed(self):
+        aws=FakeAWS();original=aws.call;reads=[]
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':
+                reads.append(1);state=result['services'][0]
+                state['deployments'][0]['rolloutState']='COMPLETED' if len(reads)==3 else 'IN_PROGRESS'
+                if len(reads)==2:state.update(runningCount=0,pendingCount=1)
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep:deploy.stable('commerce',aws.current['commerce'])
+        self.assertEqual(sleep.call_count,2)
+        self.assertEqual(len(reads),3)
+        self.assertFalse(any(call[1]=='update-service' for call in aws.calls))
+
+    def test_task_replacements_cannot_extend_deadline_or_pass_unhealthy(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':
+                state=result['services'][0];state.update(runningCount=0,pendingCount=1)
+                state['deployments'][0]['rolloutState']='IN_PROGRESS'
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep,self.assertRaisesRegex(RuntimeError,'rollout=IN_PROGRESS'):
+            deploy.stable('commerce',aws.current['commerce'])
+        self.assertEqual(sleep.call_count,40)
+        self.assertFalse(any(call[1]=='update-service' for call in aws.calls))
+        record=json.loads((self.work/'deployment.json').read_text())
+        self.assertEqual(record['service_checks']['commerce']['counts']['pendingCount'],1)
+
     def test_failed_migration_never_rolls_out_services(self):
         aws=FakeAWS();aws.fail_receipt=True
         with self.assertRaises(RuntimeError):self.run_release(aws)

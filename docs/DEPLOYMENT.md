@@ -590,9 +590,10 @@ selection is required. The workflow refreshes the output during its template pha
 
 The AWS CLI `services-stable` waiter checks deployment count and running count,
 not `rolloutState`. A subsequent read can still show `IN_PROGRESS`. Deployment now
-polls that read-only status every 15 seconds for up to 10 minutes while all other
-revision, cluster, service and count checks remain satisfied. It requires
-`COMPLETED`, fails immediately on `FAILED` or other unhealthy checks, and fails
+polls that read-only status every 15 seconds for up to 10 minutes while revision, cluster and service identity checks remain satisfied. Task counts
+may fluctuate during an IN_PROGRESS deployment; success still requires matching
+running counts and no pending tasks. It requires
+`COMPLETED`, fails immediately on `FAILED` or candidate/service identity drift, and fails
 closed if status is absent or never completes. It never retries a service update
 or migration while observing completion. Errors and `service_checks` record the
 safe rollout-state label so a timeout can be distinguished from circuit-breaker
@@ -646,3 +647,11 @@ deployment. Identity and production remain excluded. Preflight reports all
 unrecoverable rollout blockers and their safe task counts before registering task
 revisions, running migrations or updating any services. Normal deployments keep
 `recovery_service=none`.
+
+If a task is replaced after the counts-only waiter returns, the workflow keeps
+observing the same IN_PROGRESS candidate within the existing 40-poll bound. It
+never starts another rollout or extends that bound for replacement tasks. A
+completed rollout still needs the expected running count and zero pending tasks.
+When investigating retries, open the newest task's own log stream; historical
+`OPERATOR_EVENT` entries cannot reveal a newer diagnostic image's startup cause.
+Confirm that the selected image publication includes the startup logging change.

@@ -325,10 +325,18 @@ class Deployer:
             if all(checks.values()):
                 return
             rollout = deployments[0].get('rolloutState') if len(deployments) == 1 else None
-            otherwise_stable = all(passed for key,passed in checks.items() if key != 'rollout_completed')
-            if otherwise_stable and rollout in {None, 'IN_PROGRESS'} and attempt < 40:
+            # A deployment may replace tasks while still IN_PROGRESS even after
+            # the counts-only CLI waiter returned. Observe that same candidate
+            # to completion within the original deadline; never restart it here.
+            candidate_valid = all(checks[key] for key in (
+                'service_present','candidate_revision_matches','service_active',
+                'cluster_matches','desired_count_positive','single_deployment'))
+            counts_match = checks['running_count_matches'] and checks['no_pending_tasks']
+            observable = candidate_valid and (rollout == 'IN_PROGRESS' or rollout is None and counts_match)
+            if observable and attempt < 40:
                 if attempt % 4 == 0:
-                    print('Waiting for ECS rollout completion: '+service+'; task counts and candidate revision match',flush=True)
+                    counts = ', '.join(key+'='+str(state[key]) for key in ['desiredCount','runningCount','pendingCount'] if type(state.get(key)) is int)
+                    print('Waiting for ECS rollout completion: '+service+'; candidate revision matches; '+counts,flush=True)
                 time.sleep(15)
                 continue
             break
