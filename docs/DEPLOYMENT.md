@@ -616,3 +616,23 @@ new `STARTUP_FAILED` line in `/nigson/stage/commerce` and use the source locatio
 identify the rejected startup configuration. This changes diagnostics only; it
 neither identifies an earlier generic error retrospectively nor relaxes startup
 checks, database permissions or rollout gates.
+
+### A failed staging service blocks deployment of its repair image
+
+Normal release preflight refuses overlapping or unhealthy rollouts. For a stopped
+staging backend, **Backend — Deploy Release** has optional `recovery_service`
+(`none` by default). Select `commerce`, `experience` or `integration` only when
+replacing that service's failed initial deployment. Recovery requires the selected
+service to be ACTIVE with positive desired count, zero running and pending tasks,
+and exactly one matching task-revision deployment in FAILED or IN_PROGRESS state.
+It cannot interrupt a service with live/pending tasks, recover identity, bypass
+another unhealthy service, or run against production.
+
+Merge the workflow/script fix, then run **Backend — Deploy Release** with environment
+`stage` and `recovery_service=commerce` to release the published diagnostic/fix
+image. Image qualification, migration gates, private-network checks and candidate
+health verification still apply. The recovery choice and prior revision are
+recorded in the deployment artifact. If repair fails, the workflow does not
+explicitly roll the selected service back to its already unhealthy prior revision;
+operator attention is required. Other services retain their existing rollback
+behavior. This workflow-only change does not require another image rebuild.

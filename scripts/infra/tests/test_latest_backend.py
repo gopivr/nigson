@@ -466,3 +466,48 @@ class AWSCommandArgumentTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError) as caught:D.AWS().call('ecs','run-task',enable_execute_command=False)
                 self.assertIn(label,str(caught.exception))
                 self.assertNotIn('private-value',str(caught.exception))
+
+class StoppedServiceRecoveryTests(unittest.TestCase):
+    def aws(self, *, running=0, pending=0, deployments=1, rollout='IN_PROGRESS', owner='commerce'):
+        aws=FakeAWS();original=aws.service
+        def service(name):
+            state=original(name)
+            if name=='nigson-stage-'+owner and aws.current[owner]==aws.old[owner]:
+                state.update(runningCount=running,pendingCount=pending)
+                state['deployments']=[{'rolloutState':rollout,'taskDefinition':state['taskDefinition']}] * deployments
+            return state
+        aws.service=service
+        return aws
+
+    def test_explicit_recovery_can_deploy_repair_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws();deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='commerce')
+            result=deploy.run()
+            self.assertEqual(result['status'],'SUCCEEDED')
+            self.assertIn('commerce',result['recovery'])
+            self.assertTrue(aws.current['commerce'].endswith(':2'))
+
+    def test_normal_deploy_still_blocks_and_recovery_cannot_interrupt_live_tasks(self):
+        for choice,running,pending,deployments,owner in [('none',0,0,1,'commerce'),('commerce',1,0,1,'commerce'),
+                ('commerce',0,1,1,'commerce'),('commerce',0,0,2,'commerce'),('commerce',0,0,1,'experience')]:
+            with self.subTest(choice=choice,running=running,pending=pending,owner=owner),tempfile.TemporaryDirectory() as directory:
+                aws=self.aws(running=running,pending=pending,deployments=deployments,owner=owner)
+                deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service=choice)
+                with self.assertRaisesRegex(ValueError,'existing service rollout'):deploy.run()
+                self.assertFalse(any(call[1] in {'run-task','update-service','register-task-definition'} for call in aws.calls))
+
+    def test_recovery_never_automatically_redeploys_unhealthy_previous_revision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws(rollout='FAILED');aws.fail_update='commerce'
+            deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='commerce')
+            with self.assertRaises(RuntimeError):deploy.run()
+            self.assertEqual(deploy.record['rollback']['commerce'],'UNHEALTHY_PREVIOUS_REVISION_NOT_REDEPLOYED')
+            self.assertFalse(any(call[1]=='update-service' and call[2]['service']=='nigson-stage-commerce'
+                                 and call[2]['task_definition']==aws.old['commerce'] for call in aws.calls))
+
+    def test_prod_and_identity_recovery_are_rejected_before_aws_access(self):
+        for environment,service in [('prod','commerce'),('stage','identity')]:
+            with self.subTest(environment=environment,service=service),tempfile.TemporaryDirectory() as directory:
+                aws=FakeAWS(environment)
+                with self.assertRaises(ValueError):D.Deployer(release(environment),aws,Path(directory)/'deploy',recover_service=service)
+                self.assertEqual(aws.calls,[])

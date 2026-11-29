@@ -109,7 +109,11 @@ auth = job['steps'].find { |s| s.fetch('uses', '').start_with?('aws-actions/conf
 raise 'deployment must use resolved OIDC role' unless auth['with']['role-to-assume'] == '${{ steps.configuration.outputs.role_arn }}'
 raise 'deployment must not use static keys or manual role variables' if File.read(ARGV.fetch(0)).match?(/AWS_DEPLOY_ROLE_ARN|aws-access-key-id|aws-secret-access-key/)
 triggers = w['on'] || w[true]
-raise 'only environment should be required to deploy' unless triggers['workflow_dispatch']['inputs'].keys == ['environment']
+inputs = triggers['workflow_dispatch']['inputs']
+raise 'only environment should be required to deploy' unless inputs.select { |_, config| config['required'] }.keys == ['environment']
+raise 'unexpected deploy inputs' unless inputs.keys.sort == ['environment', 'recovery_service']
+raise 'recovery must be an optional explicit service choice' unless inputs['recovery_service']['default'] == 'none' && inputs['recovery_service']['required'] == false && inputs['recovery_service']['options'] == ['none', 'commerce', 'experience', 'integration']
+raise 'recovery choice must be passed without shell interpolation' unless job['env']['RECOVERY_SERVICE'] == "${{ inputs.recovery_service || 'none' }}" && job['steps'].any? { |s| s.fetch('run', '').include?('--recover-service "$RECOVERY_SERVICE"') }
 raise 'artifact lookup requires read-only Actions access' unless job.dig('permissions', 'actions') == 'read'
 download = job['steps'].find { |s| s.fetch('uses', '').start_with?('actions/download-artifact@') }
 raise 'release must be selected by immutable build/run IDs' unless download.dig('with', 'artifact-ids') == '${{ steps.release.outputs.artifact_id }}' && download.dig('with', 'run-id') == '${{ steps.release.outputs.run_id }}'

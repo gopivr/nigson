@@ -11,7 +11,7 @@ on:
 
       recovery_service:
         description: Explicit staging-only recovery of one stopped backend (zero running/pending tasks)
-        required: true
+        required: false
         type: choice
         options: [none, commerce, experience, integration]
         default: none
@@ -35,7 +35,7 @@ jobs:
       id-token: write
     env:
       TARGET_ENVIRONMENT: ${{ inputs.environment }}
-      RECOVERY_SERVICE: ${{ inputs.recovery_service }}
+      RECOVERY_SERVICE: ${{ inputs.recovery_service || 'none' }}
       AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_EXPECTED_ACCOUNT_ID: ${{ vars.AWS_EXPECTED_ACCOUNT_ID || secrets.AWS_ACCOUNT_ID }}
     steps:
