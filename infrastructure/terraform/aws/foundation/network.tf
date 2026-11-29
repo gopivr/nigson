@@ -117,7 +117,9 @@ resource "aws_network_interface" "nat" {
   tags              = { Name = "${local.prefix}-nat" }
 }
 
-resource "aws_eip" "nat" {
+# Named nat_egress (not nat): the earlier instance-attached address cannot be
+# updated in place to an interface attachment, so it is replaced instead.
+resource "aws_eip" "nat_egress" {
   domain            = "vpc"
   network_interface = aws_network_interface.nat.id
   tags              = { Name = "${local.prefix}-nat" }
@@ -147,5 +149,5 @@ resource "aws_instance" "nat" {
     ignore_changes = [ami]
   }
   tags       = { Name = "${local.prefix}-nat" }
-  depends_on = [aws_eip.nat]
+  depends_on = [aws_eip.nat_egress]
 }
