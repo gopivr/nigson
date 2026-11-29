@@ -87,12 +87,16 @@ class AWS:
 
 
 class Deployer:
-    def __init__(self, release, aws, work):
+    def __init__(self, release, aws, work, recover_service="none"):
         self.release, self.aws, self.work = release, aws, Path(work)
         self.env, self.account, self.region = (release[k] for k in ('environment', 'account_id', 'region'))
         self.cluster = f'arn:aws:ecs:{self.region}:{self.account}:cluster/nigson-{self.env}'
         self.owners = ['commerce', 'experience', 'integration'] + (['ai'] if release['product_phase'] == 5 else [])
         self.services = ['identity'] + self.owners
+        if recover_service != 'none' and (self.env != 'stage' or recover_service not in {'commerce','experience','integration'}):
+            raise ValueError('Recovery is restricted to one staging backend service')
+        self.recover_service = recover_service
+        self.recovering = set()
         self.record = {'status': 'PREFLIGHT', 'environment': self.env, 'source_commit': release['source_commit'],
                        'source_run_id': release['source_run_id'], 'images': {k: v['image'] for k, v in release['components'].items()}, 'previous_task_definitions': {},
                        'task_definitions': {}, 'migration_tasks': {}, 'rollback': {}}
@@ -201,7 +205,19 @@ class Deployer:
                 raise ValueError('Service is missing or inactive; complete runtime activation first: ' + service)
             if (len(state.get('deployments', [])) != 1 or state.get('runningCount') != state['desiredCount'] or
                     state.get('pendingCount', 0) != 0 or state['deployments'][0].get('rolloutState') in {'IN_PROGRESS', 'FAILED'}):
-                raise ValueError('Wait for the existing service rollout to finish: ' + service)
+                deployments = state.get('deployments', [])
+                recoverable = (service == self.recover_service and state.get('runningCount') == 0
+                    and state.get('pendingCount') == 0 and len(deployments) == 1
+                    and deployments[0].get('rolloutState') in {'IN_PROGRESS','FAILED'}
+                    and deployments[0].get('taskDefinition') == state.get('taskDefinition')
+                    and state.get('clusterArn') == self.cluster)
+                if not recoverable:
+                    raise ValueError('Wait for the existing service rollout to finish: ' + service+
+                        '. For a stopped staging backend with zero running/pending tasks, explicitly select its recovery_service in Backend — Deploy Release')
+                self.recovering.add(service)
+                self.record.setdefault('recovery',{})[service] = 'EXPLICIT_STOPPED_SERVICE_RECOVERY'
+                self.save()
+                print('Recovery selected for stopped staging service: '+service+'; previous revision is not a verified rollback target',flush=True)
             current = self.template(service, state['taskDefinition'])
             # Terraform may have registered a newer configuration template while
             # the running service intentionally retains its last promoted revision.
@@ -352,6 +368,9 @@ class Deployer:
         except (ValueError, RuntimeError, KeyError, OSError):
             self.record['status'] = 'FAILED'
             for service in reversed(changed):
+                if service in self.recovering:
+                    self.record['rollback'][service] = 'UNHEALTHY_PREVIOUS_REVISION_NOT_REDEPLOYED'
+                    continue
                 if service == 'identity':
                     self.record['rollback'][service] = 'MANUAL_SCHEMA_COMPATIBILITY_REVIEW_REQUIRED'
                     continue
@@ -370,6 +389,7 @@ class Deployer:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('environment', choices=['stage', 'prod'])
+    parser.add_argument('--recover-service', choices=['none','commerce','experience','integration'], default='none')
     parser.add_argument('--receipt', type=Path, required=True)
     parser.add_argument('--source-commit', required=True)
     parser.add_argument('--source-run-id', required=True)
@@ -379,7 +399,7 @@ if __name__ == '__main__':
         release = validate_release(json.loads(args.receipt.read_text()), args.environment,
                                    os.environ.get('AWS_EXPECTED_ACCOUNT_ID', ''), os.environ.get('AWS_REGION', ''),
                                    args.source_commit, args.source_run_id, args.source_run_attempt)
-        deployer = Deployer(release, AWS(), ROOT / '.build/backend-deploy')
+        deployer = Deployer(release, AWS(), ROOT / '.build/backend-deploy', recover_service=args.recover_service)
         deployer.run()
         print('Deployment healthy: ' + args.environment + ' / ' + release['source_commit'])
         if os.environ.get('GITHUB_STEP_SUMMARY'):

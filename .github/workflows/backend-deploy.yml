@@ -9,6 +9,13 @@ on:
         type: choice
         options: [stage, prod]
 
+      recovery_service:
+        description: Explicit staging-only recovery of one stopped backend (zero running/pending tasks)
+        required: true
+        type: choice
+        options: [none, commerce, experience, integration]
+        default: none
+
 permissions:
   contents: read
 
@@ -28,6 +35,7 @@ jobs:
       id-token: write
     env:
       TARGET_ENVIRONMENT: ${{ inputs.environment }}
+      RECOVERY_SERVICE: ${{ inputs.recovery_service }}
       AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_EXPECTED_ACCOUNT_ID: ${{ vars.AWS_EXPECTED_ACCOUNT_ID || secrets.AWS_ACCOUNT_ID }}
     steps:
@@ -101,7 +109,7 @@ jobs:
           python3 scripts/infra/deploy-latest-backend.py "$TARGET_ENVIRONMENT" \
             --receipt .build/selected-backend-release/release.json \
             --source-commit "$SOURCE_COMMIT" --source-run-id "$SOURCE_RUN_ID" \
-            --source-run-attempt "$SOURCE_RUN_ATTEMPT"
+            --source-run-attempt "$SOURCE_RUN_ATTEMPT" --recover-service "$RECOVERY_SERVICE"
       - name: Retain deployment and rollback outcome
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
