@@ -68,7 +68,7 @@ import { AttachedCvFile, CareerStorageService, StoredCareerApplication } from '.
                     <div class="space-y-3 py-2">
                       <div class="flex items-center gap-2 text-brand">
                         <svg lucideCheckCircle2 class="h-5 w-5 shrink-0"></svg>
-                        <p class="text-sm font-semibold">Application submitted successfully. We will be in touch!</p>
+                        <p class="text-sm font-semibold">{{ applicationForm().t('successText') }}</p>
                       </div>
                       <div *ngIf="lastSubmittedCv()" class="flex items-center justify-between p-3 rounded-xl border border-hairline bg-background text-xs">
                         <div class="flex items-center gap-2.5 min-w-0">
@@ -83,10 +83,11 @@ import { AttachedCvFile, CareerStorageService, StoredCareerApplication } from '.
                     </div>
                   </ng-container>
                   <ng-template #formFields>
+                    <p *ngIf="submitError()" class="sm:col-span-2 text-sm text-red-600" role="alert">{{ submitError() }}</p>
                     <div class="grid gap-4 sm:grid-cols-2 text-sm">
-                      <input type="text" placeholder="Full Name" [(ngModel)]="appForm.name" class="rounded-lg border border-border px-3 py-2 bg-background">
-                      <input type="email" placeholder="Email Address" [(ngModel)]="appForm.email" class="rounded-lg border border-border px-3 py-2 bg-background">
-                      <input type="tel" placeholder="Phone Number" [(ngModel)]="appForm.phone" class="rounded-lg border border-border px-3 py-2 bg-background">
+                      <input type="text" [placeholder]="applicationForm().t('namePlaceholder')" [(ngModel)]="appForm.name" class="rounded-lg border border-border px-3 py-2 bg-background">
+                      <input type="email" [placeholder]="applicationForm().t('emailPlaceholder')" [(ngModel)]="appForm.email" class="rounded-lg border border-border px-3 py-2 bg-background">
+                      <input type="tel" [placeholder]="applicationForm().t('phonePlaceholder')" [(ngModel)]="appForm.phone" class="rounded-lg border border-border px-3 py-2 bg-background">
                       
                       <!-- Resume / CV Attachment Field -->
                       <div class="flex flex-col gap-1.5">
@@ -177,7 +178,7 @@ import { AttachedCvFile, CareerStorageService, StoredCareerApplication } from '.
                           <div class="relative">
                             <input
                               type="text"
-                              placeholder="Link to Resume/CV (URL)"
+                              [placeholder]="applicationForm().t('cvPlaceholder')"
                               [(ngModel)]="appForm.cv"
                               class="w-full rounded-lg border border-border px-3 py-2 bg-background text-sm pr-9"
                             />
@@ -202,14 +203,17 @@ import { AttachedCvFile, CareerStorageService, StoredCareerApplication } from '.
                         <p *ngIf="fileError()" class="text-xs text-red-600 mt-0.5" role="alert">{{ fileError() }}</p>
                       </div>
 
-                      <textarea placeholder="Cover Letter (Optional)" [(ngModel)]="appForm.coverLetter" class="sm:col-span-2 rounded-lg border border-border px-3 py-2 bg-background" rows="3"></textarea>
+                      <textarea [placeholder]="applicationForm().t('coverLetterPlaceholder')" [(ngModel)]="appForm.coverLetter" class="sm:col-span-2 rounded-lg border border-border px-3 py-2 bg-background" rows="3"></textarea>
                     </div>
                     <div class="mt-4 flex gap-2">
                       <button (click)="submitApplication(o.title, o.id)" [disabled]="submitting() || uploadingFile()" class="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-50">
-                        {{ submitting() ? 'Submitting...' : 'Submit Application' }}
+                        {{ submitting() ? applicationForm().t('submittingLabel') : applicationForm().t('submitLabel') }}
                       </button>
-                      <button (click)="cancelApplication()" class="rounded-full bg-surface px-4 py-1.5 text-xs font-semibold text-ink border border-border hover:bg-surface-alt">Cancel</button>
+                      <button (click)="cancelApplication()" class="rounded-full bg-surface px-4 py-1.5 text-xs font-semibold text-ink border border-border hover:bg-surface-alt">{{ applicationForm().t('cancelLabel') }}</button>
                     </div>
+                    <p class="mt-4 text-sm text-muted-foreground">{{ openings().t('emailIntro') }}
+                      <a [href]="'mailto:' + openings().t('applyEmail')" class="font-semibold text-brand hover:underline">{{ openings().t('applyEmail') }}</a>.
+                    </p>
                   </ng-template>
                 </div>
               </div>
@@ -253,6 +257,7 @@ export class CareersComponent implements OnInit {
   hero = computed(() => this.page.get('hero'));
   tracks = computed(() => this.page.get('tracks'));
   openings = computed(() => this.page.get('openings'));
+  applicationForm = computed(() => this.page.get('applicationForm'));
 
   tracksCards = computed(() => this.tracks().cards((c: any) => ({ title: c['title'], body: c['body'] })));
   backendCareers = this.marketingSvc.careers;
@@ -435,10 +440,7 @@ export class CareersComponent implements OnInit {
       },
       error: () => {
         this.submitting.set(false);
-        this.lastSubmittedCv.set(currentAttached);
-        this.appliedTo.set(jobTitle);
-        this.attachedFile.set(null);
-        this.appForm = { name: '', email: '', phone: '', cv: '', coverLetter: '' };
+        this.submitError.set(this.applicationForm().t('submitErrorText'));
       }
     });
   }

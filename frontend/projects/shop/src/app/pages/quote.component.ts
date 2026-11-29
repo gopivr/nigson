@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { forkJoin, of, catchError } from 'rxjs';
-import { CatalogService, PageHeaderComponent, Product, QuoteService, ShopService } from 'shared-ui';
+import { CatalogService, CmsService, PageHeaderComponent, Product, QuoteService, ShopService } from 'shared-ui';
 import { LucideCheckCircle2 } from '@lucide/angular';
 
 interface QuoteSkuOption {
@@ -19,19 +19,17 @@ interface QuoteSkuOption {
   imports: [CommonModule, FormsModule, PageHeaderComponent, LucideCheckCircle2],
   template: `
     <div class="bg-surface min-h-screen">
-      <lib-page-header
-        eyebrow="Get pricing"
-        title="Request a quote."
-        subtitle="Choose a catalogue product and quantity. Our team will follow up with wholesale pricing."
-      ></lib-page-header>
+      <ng-container *ngIf="hero().visible">
+        <lib-page-header [eyebrow]="hero().t('eyebrow')" [title]="hero().t('heading')" [subtitle]="hero().t('body')"></lib-page-header>
+      </ng-container>
 
-      <section class="container-page py-8 md:py-12 max-w-3xl">
+      <section *ngIf="requestForm().visible" class="container-page py-8 md:py-12 max-w-3xl">
         <form (submit)="onSubmit($event)" class="rounded-2xl border border-border bg-background p-8 shadow-elegant space-y-5">
           <ng-container *ngIf="submitted(); else formFields">
             <div class="text-center py-10">
               <svg lucideCheckCircle2 class="mx-auto h-14 w-14 text-brand"></svg>
-              <h3 class="mt-4 text-2xl font-semibold">Quote request sent</h3>
-              <p class="mt-2 text-muted-foreground">Redirecting you to your quote requests...</p>
+              <h3 class="mt-4 text-2xl font-semibold">{{ requestForm().t('successHeading') }}</h3>
+              <p class="mt-2 text-muted-foreground">{{ requestForm().t('successBody') }}</p>
             </div>
           </ng-container>
 
@@ -40,49 +38,49 @@ interface QuoteSkuOption {
               {{ error() }}
             </div>
 
-            <p *ngIf="loadingOptions()" class="text-sm text-muted-foreground">Loading available products...</p>
+            <p *ngIf="loadingOptions()" class="text-sm text-muted-foreground">{{ requestForm().t('loadingText') }}</p>
 
             <div>
-              <label class="block text-sm font-medium mb-1.5">Product <span class="text-brand">*</span></label>
+              <label class="block text-sm font-medium mb-1.5">{{ requestForm().t('productLabel') }} <span class="text-brand">*</span></label>
               <select required [(ngModel)]="f.productId" (ngModelChange)="onProductChanged($event)" name="productId" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm">
-                <option value="" disabled>Select a catalogue product</option>
+                <option value="" disabled>{{ requestForm().t('productPlaceholder') }}</option>
                 <option *ngFor="let product of products()" [value]="product.id">{{ product.name }}</option>
               </select>
             </div>
 
             <div *ngIf="skuOptions().length > 1">
-              <label class="block text-sm font-medium mb-1.5">Variant <span class="text-brand">*</span></label>
+              <label class="block text-sm font-medium mb-1.5">{{ requestForm().t('variantLabel') }} <span class="text-brand">*</span></label>
               <select required [(ngModel)]="f.skuId" name="skuId" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm">
                 <option *ngFor="let sku of skuOptions()" [value]="sku.id">{{ sku.variantName || sku.code }}</option>
               </select>
             </div>
             <p *ngIf="selectedProduct() && skuOptions().length === 0 && !f.skuId" class="text-sm text-amber-700">
-              This product has no currently available quoteable variants. Select another product.
+              {{ requestForm().t('noVariantsText') }}
             </p>
 
             <div class="grid gap-5 md:grid-cols-2">
               <div>
-                <label class="block text-sm font-medium mb-1.5">Name <span class="text-brand">*</span></label>
-                <input type="text" required maxlength="160" [(ngModel)]="f.name" name="name" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                <label class="block text-sm font-medium mb-1.5">{{ requestForm().t('nameLabel') }} <span class="text-brand">*</span></label>
+                <input type="text" required maxlength="160" [(ngModel)]="f.name" name="name" [placeholder]="requestForm().t('namePlaceholder')" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
               </div>
               <div>
-                <label class="block text-sm font-medium mb-1.5">Phone</label>
-                <input type="tel" maxlength="32" [(ngModel)]="f.phone" name="phone" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                <label class="block text-sm font-medium mb-1.5">{{ requestForm().t('phoneLabel') }}</label>
+                <input type="tel" maxlength="32" [(ngModel)]="f.phone" name="phone" [placeholder]="requestForm().t('phonePlaceholder')" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
               </div>
               <div class="md:col-span-2">
-                <label class="block text-sm font-medium mb-1.5">Email <span class="text-brand">*</span></label>
-                <input type="email" required maxlength="254" [(ngModel)]="f.email" name="email" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                <label class="block text-sm font-medium mb-1.5">{{ requestForm().t('emailLabel') }} <span class="text-brand">*</span></label>
+                <input type="email" required maxlength="254" [(ngModel)]="f.email" name="email" [placeholder]="requestForm().t('emailPlaceholder')" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
               </div>
             </div>
 
             <div>
-              <label class="block text-sm font-medium mb-1.5">Quantity <span class="text-brand">*</span></label>
-              <input type="number" min="0.001" step="0.001" required [(ngModel)]="f.quantity" name="quantity" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+              <label class="block text-sm font-medium mb-1.5">{{ requestForm().t('quantityLabel') }} <span class="text-brand">*</span></label>
+              <input type="number" min="0.001" step="0.001" required [(ngModel)]="f.quantity" name="quantity" [placeholder]="requestForm().t('quantityPlaceholder')" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
             </div>
 
             <div>
-              <label class="block text-sm font-medium mb-1.5">Specifications or message <span class="text-brand">*</span></label>
-              <textarea rows="5" required maxlength="10000" [(ngModel)]="f.message" name="message" placeholder="Share specifications, delivery location, or timeline..." class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand"></textarea>
+              <label class="block text-sm font-medium mb-1.5">{{ requestForm().t('messageLabel') }} <span class="text-brand">*</span></label>
+              <textarea rows="5" required maxlength="10000" [(ngModel)]="f.message" name="message" [placeholder]="requestForm().t('messagePlaceholder')" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand"></textarea>
             </div>
 
             <button
@@ -90,8 +88,9 @@ interface QuoteSkuOption {
               [disabled]="quoteSvc.submitting() || loadingOptions() || products().length === 0"
               class="w-full rounded-full bg-brand text-brand-foreground py-3 text-sm font-semibold hover:bg-brand-deep transition-colors disabled:opacity-50"
             >
-              {{ quoteSvc.submitting() ? 'Submitting request...' : 'Send quote request' }}
+              {{ quoteSvc.submitting() ? requestForm().t('submittingLabel') : requestForm().t('submitLabel') }}
             </button>
+            <p *ngIf="!shop.user()" class="text-center text-xs text-muted-foreground">{{ requestForm().t('signInMessage') }}</p>
           </ng-template>
         </form>
       </section>
@@ -102,10 +101,14 @@ export class QuoteComponent implements OnInit {
   private readonly uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   private http = inject(HttpClient);
   private catalog = inject(CatalogService);
+  private cms = inject(CmsService);
   shop = inject(ShopService);
   quoteSvc = inject(QuoteService);
   router = inject(Router);
   route = inject(ActivatedRoute);
+  page = this.cms.getPageSections('quote');
+  hero = () => this.page.get('hero');
+  requestForm = () => this.page.get('requestForm');
 
   products = signal<Product[]>([]);
   skuOptions = signal<QuoteSkuOption[]>([]);
@@ -141,9 +144,9 @@ export class QuoteComponent implements OnInit {
       next: ({ markets, products }: { markets: Array<{ id: string; code: string }>; products: any }) => {
         const nigeriaMarket = markets.find(market => market.code === 'NG');
         this.marketId.set(nigeriaMarket?.id ?? null);
-        if (!nigeriaMarket) this.error.set('Nigeria pricing is not available right now. Please refresh and try again.');
+        if (!nigeriaMarket) this.error.set(this.requestForm().t('noMarketError'));
         this.products.set(((products?.content as Product[]) || []).filter((product: Product) => product.publicationStatus === 'PUBLISHED'));
-        if (this.products().length === 0) this.error.set('No catalogue products are currently available for quotes.');
+        if (this.products().length === 0) this.error.set(this.requestForm().t('noProductsError'));
         if (requestedProductId && this.products().some(product => product.id === requestedProductId)) {
           this.f.productId = requestedProductId;
           this.onProductChanged(requestedProductId);
@@ -151,7 +154,7 @@ export class QuoteComponent implements OnInit {
         this.loadingOptions.set(false);
       },
       error: () => {
-        this.error.set('Unable to load quote products. Please refresh and try again.');
+        this.error.set(this.requestForm().t('loadProductsError'));
         this.loadingOptions.set(false);
       }
     });
@@ -176,7 +179,7 @@ export class QuoteComponent implements OnInit {
           this.f.skuId = product.skuId && this.uuidPattern.test(product.skuId) ? product.skuId : '';
         }
       },
-      error: () => this.error.set('Unable to load variants for this product. Please choose another product.')
+      error: () => this.error.set(this.requestForm().t('loadVariantsError'))
     });
   }
 
@@ -185,29 +188,29 @@ export class QuoteComponent implements OnInit {
     this.error.set(null);
 
     if (!this.f.name?.trim() || !this.f.email?.trim()) {
-      this.error.set('Please provide your name and email address.');
+      this.error.set(this.requestForm().t('invalidSelectionError'));
       return;
     }
 
     const product = this.selectedProduct();
     const skuId = this.f.skuId || product?.skuId;
     if (!product || !skuId || !this.f.quantity || Number(this.f.quantity) <= 0) {
-      this.error.set('Select an available product variant and enter a valid quantity.');
+      this.error.set(this.requestForm().t('invalidSelectionError'));
       return;
     }
 
     const marketId = this.marketId();
     if (!marketId || !this.uuidPattern.test(marketId)) {
-      this.error.set('Nigeria pricing is not configured. Refresh the page before requesting a quote.');
+      this.error.set(this.requestForm().t('noMarketError'));
       return;
     }
     if (!this.uuidPattern.test(skuId)) {
-      this.error.set('This product does not have a valid quoteable SKU. Select another product or activate its SKU in Admin.');
+      this.error.set(this.requestForm().t('invalidSelectionError'));
       return;
     }
     const quantity = String(this.f.quantity).trim();
     if (!/^[0-9]+(?:\.[0-9]{1,3})?$/.test(quantity) || Number(quantity) <= 0) {
-      this.error.set('Enter a positive quantity with no more than three decimal places.');
+      this.error.set(this.requestForm().t('invalidSelectionError'));
       return;
     }
 
@@ -217,7 +220,7 @@ export class QuoteComponent implements OnInit {
     this.quoteSvc.submitQuote({
       marketId,
       products: [{ skuId, quantity }],
-      subject: `Quote request - ${product.name}`,
+      subject: `${this.requestForm().t('subjectPrefix')} - ${product.name}`,
       message: this.f.message.trim() || 'Please provide your best wholesale price and delivery timeline.',
       productName: product.name,
       skuCode: skuCode,
@@ -235,7 +238,7 @@ export class QuoteComponent implements OnInit {
       error: (err) => {
         console.error('[QuoteComponent] submit failed:', err);
         const detail = err?.error?.detail || err?.error?.message;
-        this.error.set(detail ? `Failed to submit quote request: ${detail}` : 'Failed to submit quote request. Please check your details and try again.');
+        this.error.set(detail ? `Failed to submit quote request: ${detail}` : this.requestForm().t('submitError'));
       }
     });
   }

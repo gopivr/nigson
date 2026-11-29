@@ -58,6 +58,21 @@ afterEach(() => {
 });
 
 describe('CareersComponent - CV File Attachment and Storage', () => {
+  it('does not show a successful application state when submission fails', () => {
+    const { component, submitCareerApplication } = setup();
+    const response = new Subject<boolean>();
+    submitCareerApplication.mockReturnValueOnce(response);
+    component.appForm.name = 'Jane Doe';
+    component.appForm.email = 'jane@example.com';
+    component.appForm.cv = 'https://example.com/cv.pdf';
+
+    component.submitApplication('Sales Executive', 'opp_123');
+    response.error(new Error('Request failed'));
+
+    expect(component.appliedTo()).toBeNull();
+    expect(component.submitError()).toBe('submitErrorText');
+  });
+
   it('initializes with file attachment mode by default', () => {
     const { component } = setup();
     expect(component.cvMode()).toBe('file');

@@ -15,10 +15,16 @@ function setup(authenticated = true) {
     requests.push(request);
     return request;
   });
+  const formMessages = {
+    documentUploadRequiredText: 'Upload a business-registration document and wait for its security scan before submitting the application.',
+    documentScanRequiredText: 'The business-registration document must pass the security scan before you can submit the application.',
+    signInBody: 'Sign in with your Nigson customer account to upload your CAC registration certificate and track your distributor application status.',
+    invalidUploadText: 'Choose a PDF, JPEG, or PNG file no larger than 10 MB with a valid filename.'
+  };
   const cms = { getPageSections: vi.fn(() => ({
     get: vi.fn(sectionId => ({
       visible: true,
-      t: (key: string) => `${sectionId}:${key}`,
+      t: (key: string) => sectionId === 'formMessages' ? formMessages[key as keyof typeof formMessages] || key : `${sectionId}:${key}`,
       cards: (mapper: (fields: Record<string, string>, index: number) => { title: string; body: string }) => [mapper({ title: `${sectionId}:title` }, 0)]
     }))
   })) };

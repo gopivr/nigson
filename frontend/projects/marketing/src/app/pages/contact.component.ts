@@ -68,7 +68,7 @@ import { LucideMapPin, LucidePhone, LucideMail, LucideMessageCircle, LucideCheck
             <ng-container *ngIf="submitted(); else formFields">
               <div class="text-center py-10">
                 <svg lucideCheckCircle2 class="mx-auto h-14 w-14 text-brand"></svg>
-                <h3 class="mt-4 text-2xl font-semibold">Message sent</h3>
+                <h3 class="mt-4 text-2xl font-semibold">{{ form().t('successHeading') }}</h3>
                 <p class="mt-2 text-muted-foreground">{{ form().t('successText') }}</p>
               </div>
             </ng-container>
@@ -81,32 +81,29 @@ import { LucideMapPin, LucidePhone, LucideMail, LucideMessageCircle, LucideCheck
               <div class="grid gap-5 md:grid-cols-2">
                 <div>
                   <label class="block text-sm font-medium mb-1.5">{{ form().t('nameLabel') }} <span class="text-brand">*</span></label>
-                  <input type="text" [(ngModel)]="f.name" name="name" required class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                  <input type="text" [(ngModel)]="f.name" name="name" [placeholder]="form().t('namePlaceholder')" required class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                 </div>
                 <div>
                   <label class="block text-sm font-medium mb-1.5">{{ form().t('emailLabel') }} <span class="text-brand">*</span></label>
-                  <input type="email" [(ngModel)]="f.email" name="email" required class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                  <input type="email" [(ngModel)]="f.email" name="email" [placeholder]="form().t('emailPlaceholder')" required class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
                 </div>
               </div>
               
               <div>
                 <label class="block text-sm font-medium mb-1.5">{{ form().t('subjectLabel') }}</label>
-                <input type="text" [(ngModel)]="f.subject" name="subject" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                <input type="text" [(ngModel)]="f.subject" name="subject" [placeholder]="form().t('subjectPlaceholder')" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
               </div>
               
               <div>
-                <label class="block text-sm font-medium mb-1.5">Type</label>
+                <label class="block text-sm font-medium mb-1.5">{{ form().t('typeLabel') }}</label>
                 <select [(ngModel)]="f.type" name="type" class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand">
-                  <option>General inquiry</option>
-                  <option>Sales / Wholesale</option>
-                  <option>Complaint</option>
-                  <option>Partnership</option>
+                  <option *ngFor="let type of enquiryTypes()" [value]="type">{{ type }}</option>
                 </select>
               </div>
               
               <div>
                 <label class="block text-sm font-medium mb-1.5">{{ form().t('messageLabel') }} <span class="text-brand">*</span></label>
-                <textarea [(ngModel)]="f.message" name="message" rows="5" required class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand"></textarea>
+                <textarea [(ngModel)]="f.message" name="message" rows="5" [placeholder]="form().t('messagePlaceholder')" required class="w-full rounded-lg border border-border bg-background px-4 py-2.5 text-sm focus:outline-none focus:border-brand"></textarea>
               </div>
               
               <button type="submit" class="w-full rounded-full bg-brand text-brand-foreground py-3 text-sm font-semibold hover:bg-brand-deep transition-colors">
@@ -115,11 +112,11 @@ import { LucideMapPin, LucidePhone, LucideMail, LucideMessageCircle, LucideCheck
             </ng-template>
           </form>
 
-          <div class="rounded-2xl overflow-hidden border border-border">
+          <div *ngIf="map().visible" class="rounded-2xl overflow-hidden border border-border">
             <iframe
-              title="Nigson HQ"
+              [title]="map().t('title')"
               class="w-full h-72"
-              src="https://www.google.com/maps?q=Ikate+Lekki+Lagos&output=embed"
+              [attr.src]="map().t('embedUrl')"
               loading="lazy"
             ></iframe>
           </div>
@@ -138,7 +135,9 @@ export class ContactComponent {
 
   hero = computed(() => this.page.get('hero'));
   info = computed(() => this.page.get('info'));
+  map = computed(() => this.page.get('map'));
   form = computed(() => this.page.get('form'));
+  enquiryTypes = computed(() => this.form().t('typeOptions').split(/\r?\n/).map(type => type.trim()).filter(Boolean));
 
   submitted = signal(false);
 
@@ -171,11 +170,11 @@ export class ContactComponent {
         if (res.success) {
           this.submitted.set(true);
         } else {
-          this.submitError.set(res.error || 'Failed to send enquiry. Please check your information and try again.');
+          this.submitError.set(res.error || this.form().t('submitErrorText'));
         }
       },
       error: () => {
-        this.submitError.set('An unexpected error occurred. Please try again.');
+        this.submitError.set(this.form().t('unexpectedErrorText'));
       }
     });
   }

@@ -1,4 +1,4 @@
-<footer class="border-t border-border bg-ink text-background" [class.mt-24]="!compactTop">
+<footer *ngIf="footer().visible" class="border-t border-border bg-ink text-background" [class.mt-24]="!compactTop">
   <div class="container-page grid gap-12 py-16 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,3fr)] lg:gap-16">
     <!-- Branding -->
     <div class="space-y-4">
@@ -6,19 +6,19 @@
         <img src="/assets/logo.png" alt="Nigson Group" class="w-32 md:w-40 h-auto object-contain brightness-0 invert -ml-2" />
       </a>
       <p class="max-w-xs text-sm text-background/70">
-        Building Value. Delivering Excellence. Creating Lasting Impact.
+        {{ footer().t('tagline') }}
       </p>
       <div class="flex gap-3 pt-2">
-        <a href="https://tinyurl.com/nigson-instagram" aria-label="Instagram" title="Follow Nigson on Instagram" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
+        <a *ngIf="footer().t('instagramLink')" [href]="footer().t('instagramLink')" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Follow Nigson on Instagram" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
           <span>IG</span>
         </a>
-        <a href="https://tinyurl.com/nigson-facebook" aria-label="Facebook" title="Follow Nigson on Facebook" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
+        <a *ngIf="footer().t('facebookLink')" [href]="footer().t('facebookLink')" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Follow Nigson on Facebook" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
           <span>FB</span>
         </a>
-        <a href="https://tinyurl.com/Nigson-youtube" aria-label="YouTube" title="Subscribe to Nigson on YouTube" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
+        <a *ngIf="footer().t('youtubeLink')" [href]="footer().t('youtubeLink')" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="Subscribe to Nigson on YouTube" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
           <span>YT</span>
         </a>
-        <a href="https://tinyurl.com/nigson-tiktok" aria-label="TikTok" title="Follow Nigson on TikTok" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
+        <a *ngIf="footer().t('tiktokLink')" [href]="footer().t('tiktokLink')" target="_blank" rel="noopener noreferrer" aria-label="TikTok" title="Follow Nigson on TikTok" class="rounded-full border border-background/20 p-2 transition-colors hover:border-brand hover:bg-brand">
           <svg viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4" aria-hidden="true">
             <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
           </svg>
@@ -28,7 +28,7 @@
 
     <!-- 5-column navigation -->
     <div class="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:grid-cols-5">
-      <nav *ngFor="let col of COLUMNS" [attr.aria-label]="col.heading">
+      <nav *ngFor="let col of footerColumns()" [attr.aria-label]="col.heading">
         <h4 class="mb-4 text-sm font-semibold uppercase tracking-wider text-background">{{ col.heading }}</h4>
         <ul class="space-y-2.5">
           <li *ngFor="let link of col.links">
@@ -50,19 +50,18 @@
 
   <div class="border-t border-background/10">
     <div class="container-page grid grid-cols-1 items-center justify-between gap-3 py-6 text-xs text-background/50 md:grid-cols-3">
-      <p class="text-center md:text-left">© {{ currentYear }} Nigson Group of Companies. All rights reserved.</p>
+      <p class="text-center md:text-left">{{ footer().t('copyright') }}</p>
       <p class="text-center">
-        Develop & Design By
         <a
-          href="https://techxplorers.in/"
+          [href]="footer().t('creditLink')"
           target="_blank"
           rel="noopener noreferrer"
           class="transition-colors hover:text-background underline underline-offset-2"
         >
-          Techxplorers Pvt. Ltd
+          {{ footer().t('credit') }}
         </a>
       </p>
-      <p class="text-center md:text-right">Innovation • Quality • Trust</p>
+      <p class="text-center md:text-right">{{ footer().t('motto') }}</p>
     </div>
   </div>
 </footer>

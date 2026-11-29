@@ -153,7 +153,7 @@ function problemField(error: unknown, field: string): string | undefined {
               <div class="flex items-start gap-2">
                 <span class="text-base font-bold text-red-600">✕</span>
                 <div>
-                  <p class="font-bold">Submission Notice</p>
+                  <p class="font-bold">{{ formMessages().t('submissionNoticeHeading') }}</p>
                   <p class="text-xs text-red-700 mt-0.5 whitespace-pre-line">{{ submitError() }}</p>
                 </div>
               </div>
@@ -178,7 +178,7 @@ function problemField(error: unknown, field: string): string | undefined {
                 </div>
                 <h3 class="text-2xl font-extrabold text-ink">{{ wholesalerForm().t('successHeading') }}</h3>
                 <p class="text-sm md:text-base text-muted-foreground max-w-lg mx-auto">
-                  Thank you, <strong>{{ f.contact || f.company }}</strong>! Your application for <strong>{{ f.company }}</strong> has been recorded in the database. Track your application below. Business prices become available after review, approval and pricing assignment.
+                  {{ wholesalerForm().t('successGreeting') }} <strong>{{ f.contact || f.company }}</strong>! {{ wholesalerForm().t('successMiddle') }} <strong>{{ f.company }}</strong> {{ wholesalerForm().t('successEnding') }}
                 </p>
                 <div class="pt-4">
                   <button
@@ -186,7 +186,7 @@ function problemField(error: unknown, field: string): string | undefined {
                     (click)="resetWholesale()"
                     class="inline-flex items-center gap-2 rounded-full border border-hairline px-6 py-2.5 text-xs font-semibold hover:border-brand hover:text-brand transition-colors"
                   >
-                    Submit another wholesale application
+                    {{ wholesalerForm().t('resetLabel') }}
                   </button>
                 </div>
               </div>
@@ -260,7 +260,7 @@ function problemField(error: unknown, field: string): string | undefined {
                   </select>
                 </div>
 
-                <div *ngIf="!session.authenticated()" class="rounded-xl border border-hairline p-4 text-sm"><p>Sign in to submit and track a wholesale application.</p><button type="button" (click)="session.signIn('/distributor?tab=wholesaler')" class="mt-2 rounded-full bg-brand px-4 py-2 text-white">Sign in to apply</button></div>
+                <div *ngIf="!session.authenticated()" class="rounded-xl border border-hairline p-4 text-sm"><p>{{ formMessages().t('signInBody') }}</p><button type="button" (click)="session.signIn('/distributor?tab=wholesaler')" class="mt-2 rounded-full bg-brand px-4 py-2 text-white">{{ formMessages().t('signInButtonLabel') }}</button></div>
                 <section *ngIf="session.authenticated()" class="space-y-3 rounded-xl border border-hairline bg-surface-alt p-4" aria-labelledby="wholesale-registration-proof-label">
                   <div>
                     <label id="wholesale-registration-proof-label" for="wholesale-registration-proof" class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">
@@ -278,10 +278,10 @@ function problemField(error: unknown, field: string): string | undefined {
                   </div>
                   <p *ngIf="selectedDocumentName()" class="text-sm text-ink">{{ selectedDocumentName() }}</p>
                   <p *ngIf="documentUploadState() === 'QUARANTINED'" class="text-sm text-amber-700" aria-live="polite">
-                    Upload complete. The document is awaiting security-scan approval.
+                    {{ formMessages().t('documentPendingText') }}
                   </p>
                   <p *ngIf="documentUploadState() === 'CLEAN'" class="text-sm text-green-700" aria-live="polite">
-                    The document passed the security scan and is ready to submit.
+                    {{ formMessages().t('documentApprovedText') }}
                   </p>
                   <div class="flex flex-wrap items-center gap-3">
                     <button
@@ -291,10 +291,10 @@ function problemField(error: unknown, field: string): string | undefined {
                       [disabled]="checkingDocument()"
                       class="rounded-lg border border-hairline bg-white px-3 py-2 text-sm font-semibold text-ink disabled:opacity-60"
                     >
-                      {{ checkingDocument() ? 'Checking scan status...' : 'Check scan status' }}
+                      {{ checkingDocument() ? formMessages().t('checkingDocumentLabel') : formMessages().t('checkDocumentLabel') }}
                     </button>
                     <a *ngIf="documentDownloadUrl()" [href]="documentDownloadUrl()" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-brand underline">
-                      Download uploaded document
+                      {{ formMessages().t('downloadDocumentLabel') }}
                     </a>
                   </div>
                   <p *ngIf="documentUploadError()" class="text-sm text-red-700" role="alert">{{ documentUploadError() }}</p>
@@ -306,7 +306,7 @@ function problemField(error: unknown, field: string): string | undefined {
                   class="w-full inline-flex items-center justify-center gap-2 rounded-full bg-brand text-white py-3.5 text-sm font-bold hover:bg-brand-deep disabled:opacity-60 transition-colors shadow-sm"
                 >
                   <svg *ngIf="submittingWholesale()" lucideLoader2 class="h-4 w-4 animate-spin"></svg>
-                  <span>{{ submittingWholesale() ? 'Submitting to Backend...' : 'Submit Wholesaler Application' }}</span>
+                  <span>{{ submittingWholesale() ? wholesalerForm().t('submittingLabel') : wholesalerForm().t('btnLabel') }}</span>
                 </button>
               </form>
             </ng-template>
@@ -341,7 +341,7 @@ function problemField(error: unknown, field: string): string | undefined {
                 <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ distributorForm().t('eyebrow') }}</span>
                 <h2 class="text-2xl font-bold text-ink mt-0.5">{{ distributorForm().t('heading') }}</h2>
                 <p class="mt-1 text-sm text-muted-foreground">{{ distributorForm().t('body') }}</p>
-                <p class="mt-2 text-sm text-muted-foreground">Sign in and upload genuine business-registration proof. Your application must pass document review and independent approval. Prices and minimum quantities are assigned separately.</p>
+                <p class="mt-2 text-sm text-muted-foreground">{{ formMessages().t('applicationRequirementsText') }}</p>
               </div>
 
               <div *ngIf="!session.authenticated()" class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -430,10 +430,10 @@ function problemField(error: unknown, field: string): string | undefined {
                   </div>
                   <p *ngIf="selectedDocumentName()" class="text-sm text-ink">{{ selectedDocumentName() }}</p>
                   <p *ngIf="documentUploadState() === 'QUARANTINED'" class="text-sm text-amber-700" aria-live="polite">
-                    Upload complete. The document is awaiting security-scan approval.
+                    {{ formMessages().t('documentPendingText') }}
                   </p>
                   <p *ngIf="documentUploadState() === 'CLEAN'" class="text-sm text-green-700" aria-live="polite">
-                    The document passed the security scan and is ready to submit.
+                    {{ formMessages().t('documentApprovedText') }}
                   </p>
                   <div class="flex flex-wrap items-center gap-3">
                     <button
@@ -443,10 +443,10 @@ function problemField(error: unknown, field: string): string | undefined {
                       [disabled]="checkingDocument()"
                       class="rounded-lg border border-hairline bg-white px-3 py-2 text-sm font-semibold text-ink disabled:opacity-60"
                     >
-                      {{ checkingDocument() ? 'Checking scan status...' : 'Check scan status' }}
+                      {{ checkingDocument() ? formMessages().t('checkingDocumentLabel') : formMessages().t('checkDocumentLabel') }}
                     </button>
                     <a *ngIf="documentDownloadUrl()" [href]="documentDownloadUrl()" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-brand underline">
-                      Download uploaded document
+                      {{ formMessages().t('downloadDocumentLabel') }}
                     </a>
                   </div>
                   <p *ngIf="documentUploadError()" class="text-sm text-red-700" role="alert">{{ documentUploadError() }}</p>
@@ -468,24 +468,24 @@ function problemField(error: unknown, field: string): string | undefined {
 
             <div *ngIf="session.authenticated() && activeTab() !== 'affiliate'" class="mt-8 border-t border-hairline pt-6 space-y-3">
               <div class="flex items-center justify-between">
-                <h3 class="text-sm font-bold uppercase tracking-wider text-ink">Your Business Applications</h3>
+                <h3 class="text-sm font-bold uppercase tracking-wider text-ink">{{ formMessages().t('applicationsHeading') }}</h3>
                 <button
                   type="button"
                   (click)="loadMyApplications()"
                   class="text-xs font-semibold text-brand hover:underline"
                 >
-                  Refresh Status
+                  {{ formMessages().t('refreshApplicationsLabel') }}
                 </button>
               </div>
               <p *ngIf="marketingSvc.myApplicationsError?.()" class="text-xs text-red-600">{{ marketingSvc.myApplicationsError?.() }}</p>
-              <p *ngIf="loadingMyApplications()" class="text-xs text-muted-foreground">Loading your applications from database...</p>
+              <p *ngIf="loadingMyApplications()" class="text-xs text-muted-foreground">{{ formMessages().t('loadingApplicationsText') }}</p>
               <div *ngIf="!loadingMyApplications() && myApplications().length === 0" class="rounded-xl border border-hairline bg-surface-alt px-4 py-3 text-xs text-muted-foreground">
-                No business applications found for your account yet.
+                {{ formMessages().t('emptyApplicationsText') }}
               </div>
               <div *ngFor="let app of myApplications()" class="rounded-xl border border-hairline bg-surface-alt px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div>
-                  <p class="font-bold text-ink">{{ app.partnerType === 'AFFILIATE' ? 'Affiliate' : app.partnerType === 'WHOLESALE' ? 'Wholesale' : 'Distributor' }} application {{ app.id.slice(0, 8).toUpperCase() }}</p>
-                  <p class="text-muted-foreground">Submitted {{ app.submittedAt | date:'medium' }}</p>
+                  <p class="font-bold text-ink">{{ formMessages().t('applicationIdPrefix') }}{{ app.id.slice(0, 8).toUpperCase() }}</p>
+                  <p class="text-muted-foreground">{{ formMessages().t('submittedDatePrefix') }} {{ app.submittedAt | date:'medium' }}</p>
                 </div>
                 <span class="rounded-full px-3 py-1 font-bold text-[11px] bg-white border border-hairline text-ink">
                   {{ app.state }}
@@ -502,7 +502,7 @@ function problemField(error: unknown, field: string): string | undefined {
                 </div>
                 <h3 class="text-2xl font-extrabold text-ink">{{ affiliateForm().t('successHeading') }}</h3>
                 <p class="text-sm md:text-base text-muted-foreground max-w-lg mx-auto">
-                  Welcome to the Nigson Creator Network, <strong>{{ aff.name }}</strong>! Your application has been logged into the partner database. Our affiliate manager will send your onboarding guide and custom referral link within 24 hours.
+                  {{ affiliateForm().t('successGreeting') }} <strong>{{ aff.name }}</strong>! {{ affiliateForm().t('successEnding') }}
                 </p>
                 <div class="pt-4">
                   <button
@@ -963,7 +963,7 @@ export class DistributorComponent {
     this.submitError.set(null);
 
     if (!this.validateWholesale()) {
-      this.submitError.set('Please fill out all required fields correctly before submitting.');
+      this.submitError.set(this.formMessages().t('requiredFieldsText'));
       return;
     }
 
@@ -983,11 +983,11 @@ export class DistributorComponent {
       `Preferred Settlement: ${this.f.paymentTerms}`
     ].join('\n');
 
-    if (!this.session.authenticated()) {this.submittingWholesale.set(false);this.submitError.set('Sign in to submit a business application linked to your account.');return;}
-    if (!this.selectedDocumentId || this.documentUploadState() !== 'CLEAN') {this.submittingWholesale.set(false);this.submitError.set('Upload your registration proof and wait for a clean security scan.');return;}
+    if (!this.session.authenticated()) {this.submittingWholesale.set(false);this.submitError.set(this.formMessages().t('signInBody'));return;}
+    if (!this.selectedDocumentId || this.documentUploadState() !== 'CLEAN') {this.submittingWholesale.set(false);this.submitError.set(this.formMessages().t('documentUploadRequiredText'));return;}
     this.submitBusinessApplication({organizationName:this.f.company.trim(),countryCode:'NG',partnerType:'WHOLESALE',documentIds:[this.selectedDocumentId],businessDetails:fullMessage}).subscribe({
       next:()=>{this.submittingWholesale.set(false);this.wholesaleSubmitted.set(true);this.selectedDocumentId=undefined;this.loadMyApplications();},
-      error:(error:any)=>{this.submittingWholesale.set(false);this.submitError.set(this.partnerApplicationFailure(error,'Wholesale application was not submitted. Please try again.'));}
+      error:(error:any)=>{this.submittingWholesale.set(false);this.submitError.set(this.partnerApplicationFailure(error,this.formMessages().t('genericSubmitErrorText')));}
     });
   }
 
@@ -996,7 +996,7 @@ export class DistributorComponent {
     this.submitError.set(null);
 
     if (!this.validateDistributor()) {
-      this.submitError.set('Please fill out all required fields correctly before submitting.');
+      this.submitError.set(this.formMessages().t('requiredFieldsText'));
       return;
     }
 
@@ -1004,8 +1004,8 @@ export class DistributorComponent {
     const documentId = this.selectedDocumentId?.trim();
     if (authenticated && (!documentId || this.documentUploadState() !== 'CLEAN')) {
       this.submitError.set(documentId
-        ? 'The business-registration document must pass the security scan before you can submit the application.'
-        : 'Upload a business-registration document and wait for its security scan before submitting the application.');
+        ? this.formMessages().t('documentScanRequiredText')
+        : this.formMessages().t('documentUploadRequiredText'));
       return;
     }
 
@@ -1026,10 +1026,10 @@ export class DistributorComponent {
       `Logistics Capacity: ${this.dist.logisticsCapacity}`
     ].join('\n');
 
-    if (!authenticated || !documentId) {this.submittingDistributor.set(false);this.submitError.set('Sign in and upload your registration proof to submit an application.');return;}
+    if (!authenticated || !documentId) {this.submittingDistributor.set(false);this.submitError.set(this.formMessages().t('signInBody'));return;}
     this.submitBusinessApplication({organizationName:this.dist.organizationName.trim(),countryCode:'NG',partnerType:'DISTRIBUTOR',documentIds:[documentId],businessReference:businessRef,businessDetails:fullMessage}).subscribe({
       next:()=>{this.submittingDistributor.set(false);this.distributorApplicationSubmitted.set(true);this.distributorSubmitted.set(true);this.selectedDocumentId=undefined;this.loadMyApplications();},
-      error:(error:any)=>{this.submittingDistributor.set(false);this.submitError.set(this.partnerApplicationFailure(error,'Distributor application was not submitted. Please try again.'));}
+      error:(error:any)=>{this.submittingDistributor.set(false);this.submitError.set(this.partnerApplicationFailure(error,this.formMessages().t('genericSubmitErrorText')));}
     });
   }
 
@@ -1052,7 +1052,7 @@ export class DistributorComponent {
       || file.name.includes('\\')
       || /[\u0000-\u001f\u007f]/.test(file.name)
     ) {
-      this.documentUploadError.set('Choose a PDF, JPEG, or PNG file no larger than 10 MB with a valid filename.');
+      this.documentUploadError.set(this.formMessages().t('invalidUploadText'));
       if (input) input.value = '';
       return;
     }
@@ -1096,7 +1096,7 @@ export class DistributorComponent {
       this.selectedDocumentId = completed.id;
       this.documentUploadState.set(completed.state as any);
     } catch (error) {
-      this.documentUploadError.set(apiFailureDetail(error, 'The document upload could not be completed.'));
+      this.documentUploadError.set(apiFailureDetail(error, this.formMessages().t('uploadFailureText')));
     } finally {
       this.uploadingDocument.set(false);
       if (input) input.value = '';
@@ -1117,9 +1117,9 @@ export class DistributorComponent {
     } catch (error) {
       this.documentDownloadUrl.set(null);
       if (problemField(error, 'code') === 'INVALID_TRANSITION') {
-        this.documentUploadError.set('The document is not available for download yet. It may still be scanning or may have been rejected; try again later or upload a different file.');
+        this.documentUploadError.set(this.formMessages().t('documentUnavailableText'));
       } else {
-        this.documentUploadError.set(apiFailureDetail(error, 'Could not check the document scan status.'));
+        this.documentUploadError.set(apiFailureDetail(error, this.formMessages().t('checkStatusFailureText')));
       }
     } finally {
       this.checkingDocument.set(false);
@@ -1134,10 +1134,10 @@ export class DistributorComponent {
   onAffiliateSubmit(event: Event) {
     event.preventDefault();this.submitError.set(null);
     if(!this.session.authenticated()){this.session.signIn('/affiliate');return;}
-    if(!this.validateAffiliate()){this.submitError.set('Please complete the required application details.');return;}
+    if(!this.validateAffiliate()){this.submitError.set(this.formMessages().t('requiredFieldsText'));return;}
     if(this.submittingAffiliate())return;this.submittingAffiliate.set(true);
     const details={email:this.aff.email.trim(),phone:normalizePhoneNumber(this.aff.phone)!,location:this.aff.location.trim(),channels:this.aff.channels.trim(),...(this.aff.strategy.trim()?{strategy:this.aff.strategy.trim()}:{}),audience:this.aff.audience,niche:this.aff.niche};
-    this.submitBusinessApplication({partnerType:'AFFILIATE',organizationName:this.aff.name.trim(),countryCode:'NG',documentIds:[],businessDetails:JSON.stringify(details)}).pipe(finalize(()=>this.submittingAffiliate.set(false))).subscribe({next:()=>{this.affiliateSubmitted.set(true);this.loadMyApplications();},error:(error:any)=>this.submitError.set(this.partnerApplicationFailure(error,'Application could not be confirmed. Retry the unchanged details to safely check its outcome.'))});
+    this.submitBusinessApplication({partnerType:'AFFILIATE',organizationName:this.aff.name.trim(),countryCode:'NG',documentIds:[],businessDetails:JSON.stringify(details)}).pipe(finalize(()=>this.submittingAffiliate.set(false))).subscribe({next:()=>{this.affiliateSubmitted.set(true);this.loadMyApplications();},error:(error:any)=>this.submitError.set(this.partnerApplicationFailure(error,this.formMessages().t('genericSubmitErrorText')))});
   }
 
   private partnerApplicationFailure(error: any, fallback: string): string {

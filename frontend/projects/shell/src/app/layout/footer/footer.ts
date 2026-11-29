@@ -1,8 +1,8 @@
-import { Component, Input, inject, signal } from '@angular/core';
+import { Component, computed, Input, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { MarketingService } from 'shared-ui';
+import { CmsService, MarketingService } from 'shared-ui';
 
 export interface FooterLink {
   label: string;
@@ -25,6 +25,43 @@ export interface FooterColumn {
 })
 export class FooterComponent {
   @Input() compactTop = false;
+  cms = inject(CmsService);
+  private page = this.cms.getPageSections('home');
+  footer = computed(() => this.page.get('footer'));
+  private router = inject(Router);
+  footerColumns = computed(() => {
+    const columns: FooterColumn[] = [];
+    const byHeading = new Map<string, FooterColumn>();
+    const items = this.footer().cards((fields) => ({
+      heading: fields['group'] || '',
+      label: fields['label'] || '',
+      destination: fields['link'] || '/',
+    }));
+
+    for (const item of items) {
+      if (!item.heading.trim() || !item.label.trim()) continue;
+      let column = byHeading.get(item.heading);
+      if (!column) {
+        column = { heading: item.heading, links: [] };
+        byHeading.set(item.heading, column);
+        columns.push(column);
+      }
+
+      if (/^(https?:|mailto:|tel:)/i.test(item.destination)) {
+        column.links.push({ label: item.label, href: item.destination });
+      } else {
+        const tree = this.router.parseUrl(item.destination.startsWith('/') ? item.destination : '/' + item.destination);
+        const segments = tree.root.children['primary']?.segments.map(segment => segment.path) ?? [];
+        column.links.push({
+          label: item.label,
+          to: '/' + segments.join('/'),
+          queryParams: tree.queryParams,
+        });
+      }
+    }
+
+    return columns;
+  });
   marketingSvc = inject(MarketingService);
 
   newsletterEmail = '';

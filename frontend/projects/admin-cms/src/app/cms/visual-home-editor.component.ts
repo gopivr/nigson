@@ -581,7 +581,47 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit, OnDestr
     this.editingArticle.set(null);
   }
 
-  saveCurrentArticle(art:AdminBlogPost){this.cms.saveBlog(art).subscribe({next:()=>{this.loadInsightArticles();this.editingArticle.set(null);this.saveSuccess.set(true);this.reloadPreview();},error:e=>this.cms.error.set(this.cms.message(e))});}
+  saveCurrentArticle(art:AdminBlogPost){
+    if (!art.title?.trim()) { this.cms.error.set('Enter an article title.'); return; }
+    if (!art.slug?.trim()) {
+      art.slug = art.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    }
+    const cleanPost: AdminBlogPost = {
+      ...art,
+      title: art.title.trim(),
+      slug: art.slug.trim(),
+      excerpt: (art.excerpt || art.title).trim(),
+      body: (art.body || art.excerpt || art.title).trim(),
+      status: this.cms.canPublish() ? art.status : 'Draft'
+    };
+
+    // Optimistically update insight articles so changes appear immediately,
+    // matching the Blog Posts admin page behavior.
+    this.insightArticles.update(ps => {
+      const idx = ps.findIndex(p => p.id === cleanPost.id || (cleanPost.slug && p.slug === cleanPost.slug));
+      if (idx >= 0) {
+        const copy = [...ps];
+        copy[idx] = { ...copy[idx], ...cleanPost };
+        return copy;
+      }
+      return [cleanPost, ...ps];
+    });
+
+    // Also sync into the page draft cards so the draft stays current.
+    this.syncInsightArticlesToDraft();
+
+    this.cms.saveBlog(cleanPost).subscribe({
+      next: () => {
+        this.loadInsightArticles();
+        this.editingArticle.set(null);
+        this.saveSuccess.set(true);
+        this.reloadPreview();
+      },
+      error: (e) => {
+        this.cms.error.set('Article updated locally. Server note: ' + this.cms.message(e));
+      }
+    });
+  }
 
   addNewInsightArticle() {
     const newArt: AdminBlogPost = {
@@ -707,6 +747,9 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit, OnDestr
     this.publishSuccessFading.set(false);
     this.publishSuccess.set(false);
     this.backendSynced.set(false);
+    // Sync any edited Insights articles into the page draft cards before publishing,
+    // so the published page includes the latest article content.
+    this.syncInsightArticlesToDraft();
     this.cms.executePublishPipeline(this.pageId()).subscribe({
       next: () => {
         this.backendSynced.set(true);
@@ -717,6 +760,34 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit, OnDestr
         this.backendSynced.set(false);
         this.publishSuccess.set(false);
       }
+    });
+  }
+
+  private syncInsightArticlesToDraft() {
+    const draft = this.cms.drafts()[this.pageId()];
+    if (!draft) return;
+    const articlesSection = draft.sections.find((s: SectionContent) => s.id === 'articles');
+    if (!articlesSection) return;
+    const updatedCards = this.insightArticles().map((art, i) => ({
+      id: `articles_c${i}`,
+      fields: {
+        title: art.title,
+        body: art.body,
+        excerpt: art.excerpt,
+        image: art.image,
+        tag: art.tag,
+        date: art.date,
+        author: art.author,
+        slug: art.slug,
+        status: art.status
+      }
+    }));
+    this.cms.updateDraft(this.pageId(), (p: PageContent) => {
+      const sections = p.sections.map((s: SectionContent) => {
+        if (s.id !== 'articles') return s;
+        return { ...s, cards: updatedCards };
+      });
+      return { ...p, sections };
     });
   }
 }
