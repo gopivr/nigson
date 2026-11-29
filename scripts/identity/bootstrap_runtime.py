@@ -9,7 +9,7 @@ import zlib
 import psycopg
 from psycopg import sql
 from admin import Admin
-from database import bootstrap as identity_database
+from database import bootstrap as identity_database, temporary_owner_membership
 
 
 
@@ -99,22 +99,24 @@ def database_roles(host, user, password, ca, owners, credentials):
                     if suffix=='audit':connection.execute(sql.SQL('CREATE ROLE {} NOLOGIN').format(sql.Identifier(role)))
                     else:connection.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(role),sql.Literal(credentials[role])))
                 connection.execute(sql.SQL('ALTER ROLE {} SET search_path={}').format(sql.Identifier(role),sql.Identifier(owner)))
-            current=connection.execute('SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname=%s',(owner,)).fetchone()
-            if current and current[0]!='nigson_'+owner+'_migrator':raise ValueError('OWNER_SCHEMA_DRIFT')
-            connection.execute(sql.SQL('CREATE SCHEMA IF NOT EXISTS {} AUTHORIZATION {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+owner+'_migrator')))
-            connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(sql.Identifier(owner)))
-            for suffix in ['app','audit']:
-                role='nigson_'+owner+'_'+suffix
-                connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier(role)))
-                connection.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(owner),sql.Identifier(role)))
         for owner in owners:
-            for other in owners:
-                if owner!=other:
-                    for suffix in ['migrator','app','audit']:
-                        connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+other+'_'+suffix)))
+            with temporary_owner_membership(connection, 'nigson_'+owner+'_migrator'):
+                current=connection.execute('SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname=%s',(owner,)).fetchone()
+                if current and current[0]!='nigson_'+owner+'_migrator':raise ValueError('OWNER_SCHEMA_DRIFT')
+                connection.execute(sql.SQL('CREATE SCHEMA IF NOT EXISTS {} AUTHORIZATION {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+owner+'_migrator')))
+                connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(sql.Identifier(owner)))
+                for suffix in ['app','audit']:
+                    role='nigson_'+owner+'_'+suffix
+                    connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier(role)))
+                    connection.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(owner),sql.Identifier(role)))
+                for other in owners:
+                    if owner!=other:
+                        for suffix in ['migrator','app','audit']:
+                            connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+other+'_'+suffix)))
         if 'ai' in owners:
-            connection.execute('CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA ai')
-            if connection.execute("SELECT extversion FROM pg_extension WHERE extname='vector' AND extnamespace='ai'::regnamespace").fetchone()!=('0.8.2',):raise ValueError('APPROVED_PGVECTOR_VERSION_REQUIRED')
+            with temporary_owner_membership(connection, 'nigson_ai_migrator'):
+                connection.execute('CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA ai')
+                if connection.execute("SELECT extversion FROM pg_extension WHERE extname='vector' AND extnamespace='ai'::regnamespace").fetchone()!=('0.8.2',):raise ValueError('APPROVED_PGVECTOR_VERSION_REQUIRED')
     # Existing passwords are verified, never implicitly rotated.
     for role,value in credentials.items():
         with psycopg.connect(**connection_args,user=role,password=value) as connection:

@@ -496,3 +496,21 @@ permissions, read-only storage, space exhaustion and malformed configuration
 without printing values or paths.
 
 See [AWS bind mount ownership guidance](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/bind-mounts.html).
+
+### Owner database provisioning reports SQLSTATE 42501
+
+PostgreSQL 18 gives a non-superuser role creator administration rights on new roles,
+but not inherited privileges or the ability to `SET ROLE`. Creating a schema or
+database for those roles therefore needs explicit ownership access. Bootstrap now
+borrows SET/inherited ownership access only for the provisioning administrator and
+restores its previous grant afterward. Application/audit roles receive no
+administrative privileges; migration roles remain the schema owners. A failed owner
+transaction rolls back the temporary grant. Identity provisioning uses the same
+helper for its separately hosted database.
+
+Publish a new scan-qualified operations image as part of the backend release,
+then start a fresh runtime-plan and runtime-apply. Existing passwords are verified,
+not rotated. Real PostgreSQL 18 tests cover non-superuser initial setup, repeat
+setup, boundary restrictions, prior grant restoration and rollback. They use an
+isolated local database, not RDS; BP5 pgvector installation remains separately
+qualified. See [PostgreSQL role-creator grants](https://www.postgresql.org/docs/18/role-attributes.html).
