@@ -1,5 +1,0 @@
-bucket = "REPLACE_PRIVATE_STATE_BUCKET"
-key    = "nigson/prod/terraform.tfstate"
-region = "REPLACE_STATE_REGION"
-encrypt = true
-use_lockfile = true

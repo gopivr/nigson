@@ -36,7 +36,8 @@ configuration; there are no built-in production admin credentials.
 
 ```sh
 make build                 # Java build and tests
-make ui-test               # UI regressions and deployment packaging checks
+make ui-test               # UI regressions and CDN routing checks
+make infra-check           # Offline Terraform validate and plan tests
 make security-source-check # Check tracked source for credential patterns
 make local-down            # Stop containers; retain database volumes
 ```

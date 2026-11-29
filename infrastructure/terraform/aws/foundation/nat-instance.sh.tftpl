@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+dnf install -y iptables-services
+echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-nigson-nat.conf
+sysctl --system
+systemctl enable --now iptables
+interface=$(ip route show default | awk '{print $5; exit}')
+# Replace the distribution defaults (which reject forwarding); the security group filters ingress.
+iptables -F
+iptables -t nat -F
+for cidr in ${source_cidrs}; do
+  iptables -t nat -A POSTROUTING -o "$interface" -s "$cidr" -j MASQUERADE
+done
+service iptables save

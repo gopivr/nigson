@@ -1,0 +1,69 @@
+name: Infra — Foundation
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [stage]
+        default: stage
+      action:
+        description: plan, apply, or destroy (destroy deletes all data; destroy every service first)
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+      confirm:
+        description: For destroy, type the environment name
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nigson-${{ inputs.environment }}-foundation
+  cancel-in-progress: false
+
+jobs:
+  foundation:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: infrastructure/terraform/aws/foundation
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - if: inputs.action == 'destroy' && inputs.confirm != inputs.environment
+        run: echo 'Type the environment name in "confirm" to destroy.' >&2; exit 1
+      - id: tf
+        uses: ./.github/actions/terraform-init
+        with:
+          root: foundation
+          state-name: foundation
+          environment: ${{ inputs.environment }}
+          create-state-bucket: 'true'
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
+      - name: Plan
+        run: terraform plan ${{ steps.tf.outputs.tf-vars }} ${{ inputs.action == 'destroy' && '-destroy' || '' }} -out=tfplan
+      - name: Apply
+        if: inputs.action != 'plan'
+        run: terraform apply tfplan
+      - name: Summary
+        if: inputs.action == 'apply'
+        run: |
+          {
+            echo '### Foundation applied'
+            echo 'Delegate the zone at the registrar to these name servers (once):'
+            terraform output -json name_servers | jq -r '.[] | "- `" + . + "`"'
+            echo "NAT egress IP (for provider allowlists): \`$(terraform output -raw nat_egress_ip)\`"
+          } >> "$GITHUB_STEP_SUMMARY"

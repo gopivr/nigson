@@ -1,0 +1,94 @@
+name: Infra — Service (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      service:
+        description: identity, commerce, experience or integration
+        type: string
+        required: true
+      action:
+        description: plan, apply or destroy
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: nigson-${{ inputs.environment }}-${{ inputs.service }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infrastructure/terraform/aws/services/${{ inputs.service }}
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      SERVICE: ${{ inputs.service }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: tf
+        uses: ./.github/actions/terraform-init
+        with:
+          root: services/${{ inputs.service }}
+          state-name: ${{ inputs.service }}
+          environment: ${{ inputs.environment }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+      # Images are tagged with the commit SHA (immutable) and built only if missing.
+      # Terraform pins each task definition to the image digest behind that tag.
+      - name: Build and push images
+        working-directory: .
+        env:
+          ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION || 'eu-west-1' }}
+        run: |
+          set -euo pipefail
+          registry="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
+          aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$registry" >/dev/null
+          exists() { aws ecr describe-images --region "$REGION" --repository-name "nigson/$ENVIRONMENT/$1" --image-ids "imageTag=$IMAGE_TAG" >/dev/null 2>&1; }
+          publish() { # repository dockerfile [target]
+            local repository=$1 dockerfile=$2 target=${3:-}
+            if exists "$repository"; then echo "nigson/$ENVIRONMENT/$repository:$IMAGE_TAG already published"; return; fi
+            local args=(--platform linux/amd64 --file "$dockerfile" --provenance=false --push
+              --tag "$registry/nigson/$ENVIRONMENT/$repository:$IMAGE_TAG"
+              --label "org.opencontainers.image.revision=$IMAGE_TAG")
+            [[ -n "$target" ]] && args+=(--target "$target")
+            # Parallel service deploys may race on the shared migration image; the tag is immutable.
+            docker buildx build "${args[@]}" . || exists "$repository"
+          }
+          case "$SERVICE" in
+            identity)
+              publish identity infrastructure/docker/keycloak/Dockerfile
+              publish operations infrastructure/docker/keycloak/Operations.Dockerfile ;;
+            commerce|experience|integration)
+              publish "$SERVICE" "services/$SERVICE/Dockerfile" application
+              publish migration services/commerce/Dockerfile migration ;;
+            *) echo "Unknown service $SERVICE" >&2; exit 1 ;;
+          esac
+      - name: Plan
+        env:
+          STATE_BUCKET: ${{ steps.tf.outputs.state-bucket }}
+        run: |
+          terraform plan ${{ steps.tf.outputs.tf-vars }} -var="state_bucket=$STATE_BUCKET" -var="image_tag=$IMAGE_TAG" \
+            ${{ inputs.action == 'destroy' && '-destroy' || '' }} -out=tfplan
+      # Apply waits for the ECS deployment to become steady; a failed rollout
+      # is rolled back by the ECS circuit breaker and fails this job.
+      - name: Apply
+        if: inputs.action != 'plan'
+        run: terraform apply tfplan

@@ -1,0 +1,49 @@
+locals {
+  p     = data.terraform_remote_state.foundation.outputs.platform
+  queue = local.p.queues["experience-projections"]
+  ssm   = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/experience"
+  # Public Experience paths on the API host (ALB allows 5 condition values per rule: 1 host + 4 paths).
+  public_paths = [
+    "/api/v1/content", "/api/v1/content/*", "/api/v1/enquiries", "/api/v1/newsletter-subscriptions",
+    "/api/v1/unsubscribe", "/api/v1/career-opportunities", "/api/v1/career-opportunities/*", "/api/v1/career-upload-sessions",
+    "/api/v1/career-upload-sessions/*", "/api/v1/channels", "/api/v1/channels/*", "/api/v1/campaigns",
+    "/api/v1/campaigns/*", "/api/v1/seo", "/api/v1/seo/*",
+  ]
+  path_routes = [for index, paths in chunklist(local.public_paths, 4) : { priority = 20 + index, hosts = [local.p.hostnames.api], paths = paths }]
+  # Review reads are public; review writes go to Commerce (purchase proof).
+  review_route = { priority = 60, hosts = [local.p.hostnames.api], paths = ["/api/v1/reviews", "/api/v1/reviews/*"], methods = ["GET", "HEAD"] }
+}
+
+module "experience" {
+  source        = "../../modules/owner-service"
+  name          = "experience"
+  platform      = local.p
+  port          = 8082
+  image_tag     = var.image_tag
+  cpu           = var.cpu
+  memory        = var.memory
+  desired_count = var.desired_count
+  use_spot      = var.use_spot
+  routes        = concat(local.path_routes, [local.review_route])
+
+  environment = {
+    NIGSON_EVENTS_ENABLED       = "true"
+    NIGSON_EVENT_QUEUE          = local.queue.url
+    NIGSON_EVENT_DLQ            = local.queue.dlq_url
+    NIGSON_COMMERCE_PRIVATE_URL = "http://commerce.${local.p.namespace_name}:8081"
+    NIGSON_PUBLIC_WEB_BASE_URL  = "https://${local.p.zone_name}"
+  }
+  settings = var.settings
+  secrets = merge(
+    { for name in var.secret_names : name => "${local.ssm}/${name}" },
+    { NIGSON_EXPERIENCE_WORKLOAD_SECRET = local.p.secrets["clients/experience"] }
+  )
+
+  task_policy_statements = [
+    { Effect = "Allow", Action = ["sns:Publish"], Resource = local.p.topic_arn },
+    { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = local.queue.arn },
+    { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = local.queue.dlq_arn },
+  ]
+}
+
+output "private_url" { value = module.experience.private_url }

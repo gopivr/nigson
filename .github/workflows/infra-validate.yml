@@ -1,0 +1,38 @@
+name: Infra — Validate
+
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/terraform/aws/**'
+      - '.github/workflows/**'
+      - '.github/actions/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        root: [foundation, services/identity, services/commerce, services/experience, services/integration, services/frontend]
+    defaults:
+      run:
+        working-directory: infrastructure/terraform/aws/${{ matrix.root }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      # Offline plans with mocked AWS: no credentials and no cloud calls.
+      - run: if [ -d tests ] && ls tests/*.tftest.hcl >/dev/null 2>&1; then terraform test; fi
+      - if: matrix.root == 'services/frontend'
+        run: node tests/routes.test.cjs

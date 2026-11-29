@@ -1,0 +1,142 @@
+data "aws_availability_zones" "available" {
+  state = "available"
+  filter {
+    name   = "opt-in-status"
+    values = ["opt-in-not-required"]
+  }
+}
+
+locals {
+  prefix          = "nigson-${var.environment}"
+  zone_name       = var.environment == "prod" ? var.domain_name : "${var.environment}.${var.domain_name}"
+  azs             = slice(sort(data.aws_availability_zones.available.names), 0, 2)
+  public_subnets  = { for index, az in local.azs : az => cidrsubnet(var.vpc_cidr, 8, index) }
+  private_subnets = { for index, az in local.azs : az => cidrsubnet(var.vpc_cidr, 8, 16 + index) }
+}
+
+resource "aws_vpc" "main" {
+  cidr_block           = var.vpc_cidr
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  tags                 = { Name = local.prefix }
+}
+
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
+  tags   = { Name = local.prefix }
+}
+
+# Public subnets hold only the ALB and the NAT instance.
+resource "aws_subnet" "public" {
+  for_each          = local.public_subnets
+  vpc_id            = aws_vpc.main.id
+  availability_zone = each.key
+  cidr_block        = each.value
+  tags              = { Name = "${local.prefix}-public-${each.key}", Tier = "public" }
+}
+
+# Tasks and RDS run here with no public IPs.
+resource "aws_subnet" "private" {
+  for_each          = local.private_subnets
+  vpc_id            = aws_vpc.main.id
+  availability_zone = each.key
+  cidr_block        = each.value
+  tags              = { Name = "${local.prefix}-private-${each.key}", Tier = "private" }
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.main.id
+  }
+  tags = { Name = "${local.prefix}-public" }
+}
+
+resource "aws_route_table_association" "public" {
+  for_each       = aws_subnet.public
+  subnet_id      = each.value.id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table" "private" {
+  vpc_id = aws_vpc.main.id
+  route {
+    cidr_block           = "0.0.0.0/0"
+    network_interface_id = aws_instance.nat.primary_network_interface_id
+  }
+  tags = { Name = "${local.prefix}-private" }
+}
+
+resource "aws_route_table_association" "private" {
+  for_each       = aws_subnet.private
+  subnet_id      = each.value.id
+  route_table_id = aws_route_table.private.id
+}
+
+# Free gateway endpoint: ECR image layers and S3 traffic bypass the NAT instance.
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = aws_vpc.main.id
+  service_name      = "com.amazonaws.${var.region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = [aws_route_table.private.id]
+}
+
+# NAT instance instead of a NAT gateway (~$7/month instead of ~$35/month).
+# It also gives every private task one stable egress IP for provider allowlists.
+data "aws_ssm_parameter" "nat_ami" {
+  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+}
+
+resource "aws_security_group" "nat" {
+  name        = "${local.prefix}-nat"
+  description = "NAT instance: forwards private subnet traffic to the internet"
+  vpc_id      = aws_vpc.main.id
+  ingress {
+    description = "Traffic from private subnets"
+    protocol    = "-1"
+    from_port   = 0
+    to_port     = 0
+    cidr_blocks = values(local.private_subnets)
+  }
+  egress {
+    description = "Internet egress"
+    protocol    = "-1"
+    from_port   = 0
+    to_port     = 0
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_instance" "nat" {
+  ami                         = data.aws_ssm_parameter.nat_ami.value
+  instance_type               = var.nat_instance_type
+  subnet_id                   = aws_subnet.public[local.azs[0]].id
+  vpc_security_group_ids      = [aws_security_group.nat.id]
+  associate_public_ip_address = true
+  source_dest_check           = false
+  user_data_replace_on_change = true
+  user_data = templatefile("${path.module}/nat-instance.sh.tftpl", {
+    source_cidrs = join(" ", values(local.private_subnets))
+  })
+  metadata_options {
+    http_tokens   = "required"
+    http_endpoint = "enabled"
+  }
+  root_block_device {
+    volume_type = "gp3"
+    volume_size = 8
+    encrypted   = true
+  }
+  lifecycle {
+    # A newer AMI must not silently replace the NAT on unrelated applies.
+    ignore_changes = [ami]
+  }
+  tags = { Name = "${local.prefix}-nat" }
+}
+
+resource "aws_eip" "nat" {
+  domain   = "vpc"
+  instance = aws_instance.nat.id
+  tags     = { Name = "${local.prefix}-nat" }
+}

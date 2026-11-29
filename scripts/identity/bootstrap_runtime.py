@@ -5,11 +5,13 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import zlib
 import psycopg
 from psycopg import sql
 from admin import Admin
 from database import bootstrap as identity_database, temporary_owner_membership
+from realm_policy import realm_policy
 
 
 
@@ -123,6 +125,29 @@ def database_roles(host, user, password, ca, owners, credentials):
             if connection.execute('SELECT current_user').fetchone()[0]!=role:raise ValueError('OWNER_LOGIN_REJECTED')
 
 
+def realm_settings():
+    """Use an explicit compressed policy, or build it in-container from deployment settings."""
+    encoded=os.environ.get('SETUP_REALM_POLICY','')
+    if encoded:
+        return json.loads(zlib.decompress(base64.b64decode(encoded)))
+    return realm_policy(required('SETUP_REALM_NAME'), required('SETUP_CALLBACK_URL'), int(required('SETUP_PRODUCT_PHASE')),
+                        required('SETUP_POLICY_REVISION'), required('APP_ENV'), int(required('SETUP_AUDIT_RETENTION_SECONDS')))
+
+
+def wait_for_login(admin, username, password, sleep=time.sleep, clock=time.monotonic):
+    """Keycloak may still be starting beside this sidecar: retry only unreachable or 5xx admin responses."""
+    print('RUNTIME_SETUP_PHASE=realm_login', flush=True)
+    deadline=clock()+int(os.environ.get('SETUP_WAIT_SECONDS','0') or '0')
+    while True:
+        try:
+            return admin.login(username, password)
+        except Exception as error:
+            transient=isinstance(error, OSError) or (isinstance(error, ValueError) and str(error).startswith('ADMIN_HTTP_REJECTED_5'))
+            if not transient or clock()>=deadline:
+                raise SetupPhaseFailure('realm_login', failure_category(error)) from None
+            sleep(10)
+
+
 def main():
     if required('APP_ENV')!='stage':raise ValueError('FIRST_ACCOUNT_STAGING_ONLY')
     mode=required('SETUP_MODE')
@@ -135,11 +160,11 @@ def main():
             dsn=psycopg.conninfo.make_conninfo(host=required('SETUP_IDENTITY_DATABASE_HOST'),port=5432,dbname='postgres',user=required('SETUP_IDENTITY_ADMIN_USER'),password=required('SETUP_IDENTITY_ADMIN_PASSWORD'),sslmode='verify-full',sslrootcert=str(ca))
             run_phase('identity_database', identity_database, dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),'stage')
     elif mode=='realm':
-        policy=json.loads(zlib.decompress(base64.b64decode(required('SETUP_REALM_POLICY'))))
+        policy=run_phase('realm_policy', realm_settings)
         if policy.get('realm')!='nigson-stage':raise ValueError('UNEXPECTED_REALM')
         secrets={client['clientId']:required('SETUP_CLIENT_'+client['clientId'].removeprefix('nigson-').upper()) for client in policy['clients']}
         admin=Admin(required('SETUP_ADMIN_ORIGIN'),None)
-        run_phase('realm_login', admin.login, required('SETUP_BOOTSTRAP_USER'),required('SETUP_BOOTSTRAP_PASSWORD'))
+        wait_for_login(admin, required('SETUP_BOOTSTRAP_USER'), required('SETUP_BOOTSTRAP_PASSWORD'))
         run_phase('realm_provision', admin.provision, policy,secrets)
     else:raise ValueError('UNEXPECTED_SETUP_MODE')
     print('RUNTIME_'+mode.upper()+'_PROVISIONED')

@@ -1,0 +1,40 @@
+# Integration is private: no ALB route, reachable only from Commerce on 8083.
+locals {
+  p     = data.terraform_remote_state.foundation.outputs.platform
+  queue = local.p.queues["integration-work"]
+  ssm   = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/integration"
+}
+
+module "integration" {
+  source        = "../../modules/owner-service"
+  name          = "integration"
+  platform      = local.p
+  port          = 8083
+  image_tag     = var.image_tag
+  cpu           = var.cpu
+  memory        = var.memory
+  desired_count = var.desired_count
+  use_spot      = var.use_spot
+
+  environment = {
+    NIGSON_EVENTS_ENABLED      = "true"
+    NIGSON_EVENT_QUEUE         = local.queue.url
+    NIGSON_EVENT_DLQ           = local.queue.dlq_url
+    NIGSON_COMMERCE_BASE_URL   = "http://commerce.${local.p.namespace_name}:8081"
+    NIGSON_EXPERIENCE_BASE_URL = "http://experience.${local.p.namespace_name}:8082"
+    NIGSON_PANDAGO_ENABLED     = "false"
+    NIGSON_TERMII_ENABLED      = "false"
+  }
+  settings = var.settings
+  secrets = merge(
+    { for name in var.secret_names : name => "${local.ssm}/${name}" },
+    { NIGSON_INTEGRATION_WORKLOAD_SECRET = local.p.secrets["clients/integration"] }
+  )
+
+  task_policy_statements = [
+    { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = local.queue.arn },
+    { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = local.queue.dlq_arn },
+  ]
+}
+
+output "private_url" { value = module.integration.private_url }

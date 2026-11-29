@@ -60,3 +60,44 @@ class BootstrapFilesystemDiagnosticsTests(unittest.TestCase):
         self.assertIn('chown 10001:10001 /tmp && chmod 0700 /tmp',source)
         self.assertIn('VOLUME ["/tmp"]',source)
         self.assertIn('USER 10001:10001',source)
+
+
+class RealmSetupTests(unittest.TestCase):
+    ENV = {'APP_ENV': 'stage', 'SETUP_REALM_NAME': 'nigson-stage', 'SETUP_CALLBACK_URL': 'https://stage.nigson.com/bff/callback',
+           'SETUP_PRODUCT_PHASE': '1', 'SETUP_POLICY_REVISION': 'identity-v1', 'SETUP_AUDIT_RETENTION_SECONDS': '604800'}
+
+    def test_realm_policy_is_built_in_container_without_a_ci_blob(self):
+        with patch.dict(B.os.environ, self.ENV, clear=True):
+            policy = B.realm_settings()
+        self.assertEqual(policy['realm'], 'nigson-stage')
+        self.assertIn('nigson-bff', {client['clientId'] for client in policy['clients']})
+
+    def test_missing_realm_setting_fails_closed(self):
+        environment = dict(self.ENV); del environment['SETUP_CALLBACK_URL']
+        with patch.dict(B.os.environ, environment, clear=True), self.assertRaises(ValueError):
+            B.realm_settings()
+
+    def test_login_waits_for_unreachable_keycloak_then_succeeds(self):
+        class Admin:
+            calls = 0
+            def login(self, username, password):
+                Admin.calls += 1
+                if Admin.calls < 3: raise OSError('connection refused')
+        sleeps = []
+        with patch.dict(B.os.environ, {'SETUP_WAIT_SECONDS': '600'}), patch('builtins.print'):
+            B.wait_for_login(Admin(), 'user', 'private-value', sleep=sleeps.append, clock=lambda: 0)
+        self.assertEqual((Admin.calls, len(sleeps)), (3, 2))
+
+    def test_rejected_credentials_are_not_retried(self):
+        class Admin:
+            def login(self, username, password): raise ValueError('ADMIN_HTTP_REJECTED_401')
+        with patch.dict(B.os.environ, {'SETUP_WAIT_SECONDS': '600'}), patch('builtins.print'), self.assertRaises(B.SetupPhaseFailure) as caught:
+            B.wait_for_login(Admin(), 'user', 'private-value', sleep=self.fail, clock=lambda: 0)
+        self.assertNotIn('private-value', B.safe_failure_message(caught.exception))
+
+    def test_unavailable_keycloak_fails_after_deadline(self):
+        class Admin:
+            def login(self, username, password): raise ValueError('ADMIN_HTTP_REJECTED_503')
+        times = iter([0, 0, 1000])
+        with patch.dict(B.os.environ, {'SETUP_WAIT_SECONDS': '600'}), patch('builtins.print'), self.assertRaises(B.SetupPhaseFailure):
+            B.wait_for_login(Admin(), 'user', 'secret', sleep=lambda _: None, clock=lambda: next(times))
