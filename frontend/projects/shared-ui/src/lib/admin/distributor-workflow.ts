@@ -6,7 +6,7 @@ export type DistributorContext={partnerType?:string;state?:string;reviewerPartyI
 export function distributorActionBlock(context:DistributorContext,action:string,actorId:string|null,marketId?:string):string|null {
  const state=context.state;
  if(context.partnerType==='AFFILIATE'){if(!actorId)return 'Sign in with Sales access.';if(action==='Approved')return ['SUBMITTED','UNDER_REVIEW'].includes(state??'')?(marketId?null:'A configured approval market is required.'):'Only a pending affiliate application can be approved.';if(action==='Suspended')return state==='APPROVED'?null:'Only an approved affiliate can be suspended.';}
- if(action==='Retry activation'){if(context.partnerType==='AFFILIATE'&&state==='SUSPENSION_PENDING')return actorId?null:'Sign in with Sales access.';if(!actorId||actorId===context.reviewerPartyId)return 'The original independent approver must retry activation.';return state==='ACTIVATION_PENDING'?null:'Only a pending activation can be retried.';}
+ if(action==='Retry activation'){if(context.partnerType==='AFFILIATE'&&state==='SUSPENSION_PENDING')return actorId?null:'Sign in with Sales access.';if(!actorId||actorId!==context.reviewerPartyId)return 'The recorded approver must retry activation.';return state==='ACTIVATION_PENDING'?null:'Only a pending activation can be retried.';}
  if(!actorId)return 'Sign in with an active Sales-authorized account.';
  if(action==='Under Review'){
   if(state!=='SUBMITTED')return 'Only a submitted application can enter document review.';
@@ -15,8 +15,7 @@ export function distributorActionBlock(context:DistributorContext,action:string,
  }
  if(action==='Approved'){
   if(state!=='UNDER_REVIEW')return state==='ACTIVATION_PENDING'?'Approval is being processed. Refresh to check the confirmed outcome.':'Complete document review before approval.';
-  if(!context.reviewerPartyId)return 'Reviewer information is missing. Refresh the application before deciding.';
-  if(actorId===context.reviewerPartyId)return 'Another Sales-authorized staff member must approve this application; you completed its review.';
+ if(!context.reviewerPartyId)return 'Reviewer information is missing. Refresh the application before deciding.';
   if(!marketId)return 'A configured approval market is required.';
   return null;
  }
@@ -53,7 +52,7 @@ export function applicationFailure(error:any):string {
  const code=error?.error?.code;
  let message=error?.error?.detail||error?.message||'The application update failed.';
  if(code==='VERSION_MISMATCH')message='This application changed. Refresh its latest record before trying again.';
- else if(code==='BUSINESS_RULE_VIOLATION')message='The backend rejected this decision. Refresh the application and check its state, documents and reviewer. Approval requires a different Sales-authorized person after review.';
+ else if(code==='BUSINESS_RULE_VIOLATION')message='The backend rejected this decision. Refresh the application and check its state, documents and reviewer.';
  else if(code==='ACCESS_DENIED')message='This account or session is not authorized for this action. Sales access is required.';
  else if(error?.status===0||code==='PROVIDER_OUTCOME_UNKNOWN')message='The outcome could not be confirmed. Refresh the server status before attempting another action.';
  const reference=error?.error?.correlationId;

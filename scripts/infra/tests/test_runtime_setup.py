@@ -34,7 +34,7 @@ class Pipeline:
         self.root=Path(root);self.work=self.root/'ci';self.bootstrap=self.work/'bootstrap'
         self.events=events;self.applied=applied or values();self.plans={};self.changes=[]
     def infrastructure(self):
-        return {'runtime_task_definitions':{service:f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-{service}:1' for service in ['identity','commerce','experience','integration']},'secret_arns':{'identity':{'database_password':f'arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:nigson/stage/identity/database_password-abc','tls_key':'unused-legacy-reference'}},'identity_bootstrap_task_definition':f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity-bootstrap:1','identity_security_group_id':'sg-12345678','private_subnet_ids':['subnet-12345678','subnet-87654321'], 'frontend_url':'https://stage.nigson.com','setup_security_group_id':'sg-12345678','setup_task_definitions':{mode:f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-{mode}-setup:1' for mode in ['database','realm']}}
+        return {'runtime_task_definitions':{service:f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-{service}:1' for service in ['identity','commerce','experience','integration']},'secret_arns':{'identity':{'database_password':f'arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:nigson/stage/identity/database_password-abc','tls_key':'unused-legacy-reference'}},'identity_bootstrap_task_definition':f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity-bootstrap:1','identity_security_group_id':'sg-12345678','private_subnet_ids':['subnet-12345678','subnet-87654321'], 'frontend_url':'https://stage.nigson.com','api_url':'https://api.stage.nigson.com','setup_security_group_id':'sg-12345678','setup_task_definitions':{mode:f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-{mode}-setup:1' for mode in ['database','realm']}}
     def prepare_bootstrap(self):self.work.mkdir();self.events.append('prepare')
     def init(self,*args):self.events.append('init')
     def tf(self,root,*args,capture=False):
@@ -551,3 +551,30 @@ class StoppedTaskDiagnosticTests(unittest.TestCase):
             self.assertNotIn('private-value',str(caught.exception))
             self.assertNotIn('migration',events)
             self.assertEqual(setup.runner.record['setup_tasks']['database']['status'],'FAILED_TO_START')
+
+
+class DefaultsAWS:
+    def __init__(self, actor):
+        self.actor = actor
+
+    def call(self, service, operation, **kwargs):
+        self.assertion = (service, operation)
+        if (service, operation) != ('kms', 'get-public-key') or kwargs['key_id'] != self.actor:
+            raise AssertionError((service, operation, kwargs))
+        return {'KeyId': self.actor, 'KeySpec': 'ECC_NIST_P256', 'KeyUsage': 'SIGN_VERIFY', 'PublicKey': 'QUJD'}
+
+
+class RuntimeDefaultsTests(unittest.TestCase):
+    def test_stage_services_receive_an_approved_problem_type_base(self):
+        actor = f'arn:aws:kms:{REGION}:{ACCOUNT}:key/' + 'a' * 36
+        session = f'arn:aws:kms:{REGION}:{ACCOUNT}:key/' + 'b' * 36
+        infrastructure = {'account_id': ACCOUNT, 'region': REGION, 'runtime_actor_key_arn': actor,
+                          'runtime_session_key_arn': session, 'private_subnet_cidrs': ['10.0.0.0/24'],
+                          'identity_issuer': 'https://auth.stage.nigson.com/realms/nigson-stage',
+                          'database_address': 'db.example.internal', 'frontend_url': 'https://stage.nigson.com',
+                          'api_url': 'https://api.stage.nigson.com', 'key_administrator_principal_arn': 'arn:aws:iam::123456789012:role/admin'}
+        result = R.defaults.derive(values(), infrastructure, release(), DefaultsAWS(actor))
+        for owner in ['commerce', 'experience', 'integration']:
+            with self.subTest(owner=owner):
+                self.assertEqual(result['application_environment'][owner]['NIGSON_PROBLEM_TYPE_BASE'],
+                                 'https://api.stage.nigson.com/problems')

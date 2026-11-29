@@ -62,6 +62,7 @@ class FakeAWS:
             suffix = '-migration' if migration else ''
             env = [{'name': 'APP_ENV', 'value': self.env}]
             if migration: env += [{'name': 'MIGRATION_OWNER', 'value': owner}, {'name': 'MIGRATION_RELEASE', 'value': 'BP' + str(self.phase)}]
+            elif owner != 'identity': env.append({'name': 'NIGSON_OIDC_ISSUER', 'value': f'https://auth.{"stage." if self.env == "stage" else ""}nigson.com/realms/nigson-{self.env}'})
             td = {'family': family, 'taskDefinitionArn': kw['task_definition'] if kw['task_definition'].startswith('arn:') else f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/{family}:1',
                   'networkMode': 'awsvpc', 'requiresCompatibilities': ['FARGATE'], 'cpu': '1024', 'memory': '2048',
                   'executionRoleArn': f'arn:aws:iam::{ACCOUNT}:role/nigson-{self.env}-{owner}{suffix}-execution',
@@ -137,6 +138,43 @@ class LatestBackendTests(unittest.TestCase):
         payload=next(p for p in aws.payloads if p['family']=='nigson-stage-commerce')
         self.assertIn({'name':'CONFIG_REVISION','value':'approved-new-template'},payload['containerDefinitions'][0]['environment'])
         self.assertEqual(result['previous_task_definitions']['commerce'],aws.old['commerce'])
+
+    def test_missing_problem_type_base_is_derived_from_the_provisioned_issuer(self):
+        dep,aws,result=self.run_release()
+        for family in ['nigson-stage-commerce','nigson-stage-experience','nigson-stage-integration']:
+            payload=next(p for p in aws.payloads if p['family']==family)
+            values={v['name']:v['value'] for v in payload['containerDefinitions'][0]['environment']}
+            self.assertEqual(values['NIGSON_PROBLEM_TYPE_BASE'],'https://api.stage.nigson.com/problems')
+
+    def test_existing_problem_type_base_is_not_duplicated_or_overridden(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service, operation, **kw):
+            result=original(aws_service, operation, **kw)
+            if operation=='describe-task-definition' and kw['task_definition']=='nigson-stage-commerce':
+                result['taskDefinition']['containerDefinitions'][0]['environment'].append({'name':'NIGSON_PROBLEM_TYPE_BASE','value':'https://problems.stage.nigson.com/base'})
+            return result
+        aws.call=call
+        dep,aws,result=self.run_release(aws)
+        payload=next(p for p in aws.payloads if p['family']=='nigson-stage-commerce')
+        bases=[v for v in payload['containerDefinitions'][0]['environment'] if v['name']=='NIGSON_PROBLEM_TYPE_BASE']
+        self.assertEqual(bases,[{'name':'NIGSON_PROBLEM_TYPE_BASE','value':'https://problems.stage.nigson.com/base'}])
+
+    def test_production_derives_the_apex_api_problem_base(self):
+        dep,aws,result=self.run_release(FakeAWS('prod'),release('prod'))
+        payload=next(p for p in aws.payloads if p['family']=='nigson-prod-commerce')
+        values={v['name']:v['value'] for v in payload['containerDefinitions'][0]['environment']}
+        self.assertEqual(values['NIGSON_PROBLEM_TYPE_BASE'],'https://api.nigson.com/problems')
+
+    def test_unusable_issuer_cannot_derive_a_problem_type_base(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service, operation, **kw):
+            result=original(aws_service, operation, **kw)
+            if operation=='describe-task-definition' and kw['task_definition']=='nigson-stage-commerce':
+                result['taskDefinition']['containerDefinitions'][0]['environment']=[v for v in result['taskDefinition']['containerDefinitions'][0]['environment'] if v['name']!='NIGSON_OIDC_ISSUER']
+            return result
+        aws.call=call
+        with self.assertRaisesRegex(ValueError,'problem-type base'):
+            self.run_release(aws)
 
     def test_wrong_environment_and_incomplete_or_unqualified_receipts_are_refused(self):
         for update in [{'environment':'prod'}, {'account_id':'999999999999'}, {'source_commit':'b'*40}, {'source_run_id':'999'}]:

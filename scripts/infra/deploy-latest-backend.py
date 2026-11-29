@@ -9,9 +9,20 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
 DIGEST = r'sha256:[a-f0-9]{64}'
+
+
+def problem_type_base(values):
+    """Derive the approved problem-type base from the provisioned auth host."""
+    issuer = values.get('NIGSON_OIDC_ISSUER', '')
+    parsed = urllib.parse.urlsplit(issuer)
+    host = parsed.hostname or ''
+    if not issuer.startswith('https://') or not host.startswith('auth.') or host.endswith('.example') or '.' not in host.removeprefix('auth.'):
+        raise ValueError('Task template cannot derive an approved problem-type base; refresh runtime templates')
+    return 'https://api.' + host.removeprefix('auth.') + '/problems'
 
 
 def validate_release(release, environment, account, region, commit, run_id, attempt):
@@ -144,6 +155,10 @@ class Deployer:
             raise ValueError('Migration owner/phase does not match the release')
         if not migration and 'NIGSON_PRODUCT_PHASE' in values and values['NIGSON_PRODUCT_PHASE'] != str(self.release['product_phase']):
             raise ValueError('Provision the approved product phase before deploying its images')
+        if service in {'commerce', 'experience', 'integration'} and not migration and not values.get('NIGSON_PROBLEM_TYPE_BASE'):
+            # Repair templates registered before the non-local problem boundary required this setting.
+            primary['environment'] = [v for v in primary.get('environment', []) if v.get('name') != 'NIGSON_PROBLEM_TYPE_BASE'] + [
+                {'name': 'NIGSON_PROBLEM_TYPE_BASE', 'value': problem_type_base(values)}]
         old_image = primary.get('image', '')
         component = 'migration' if migration else service
         primary['image'] = self.release['components'][component]['image']

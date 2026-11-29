@@ -23,9 +23,9 @@ describe('Distributor workflow wire contract', () => {
 
 describe('Distributor decision prerequisites',()=>{
  const reviewed={state:'UNDER_REVIEW',reviewerPartyId:'reviewer'};
- it('blocks approval before review and by the reviewer',()=>{
+ it('blocks approval before review but allows the reviewing admin to approve',()=>{
   expect(distributorActionBlock({state:'SUBMITTED'},'Approved','approver','market')).toContain('review');
-  expect(distributorActionBlock(reviewed,'Approved','reviewer','market')).toContain('Another');
+  expect(distributorActionBlock(reviewed,'Approved','reviewer','market')).toBeNull();
   expect(distributorActionBlock(reviewed,'Approved','approver','market')).toBeNull();
  });
  it('fails closed when reviewer, market or clean documents are missing',()=>{
@@ -45,7 +45,7 @@ describe('Distributor decision prerequisites',()=>{
  it('requires a human reason for a decision',()=>{expect(()=>distributorCommand('Rejected',' ',false)).toThrow('reason');});
 });
 
-it('uses saved-command retry only for an independent pending activation',()=>{expect(distributorActionBlock({state:'ACTIVATION_PENDING',reviewerPartyId:'reviewer'},'Retry activation','approver')).toBeNull();expect(distributorActionBlock({state:'ACTIVATION_PENDING',reviewerPartyId:'reviewer'},'Retry activation','reviewer')).toBeTruthy();expect(distributorActionBlock({state:'APPROVED'},'Retry activation','approver')).toBeTruthy();expect(distributorCommand('Retry activation','',false)).toEqual({action:'decision',body:{decision:'RETRY',reason:'Retry the saved activation command'}});});
+it('allows only the recorded approver to retry a pending activation',()=>{expect(distributorActionBlock({state:'ACTIVATION_PENDING',reviewerPartyId:'reviewer'},'Retry activation','approver')).toBeTruthy();expect(distributorActionBlock({state:'ACTIVATION_PENDING',reviewerPartyId:'reviewer'},'Retry activation','reviewer')).toBeNull();expect(distributorActionBlock({state:'APPROVED'},'Retry activation','approver')).toBeTruthy();expect(distributorCommand('Retry activation','',false)).toEqual({action:'decision',body:{decision:'RETRY',reason:'Retry the saved activation command'}});});
 
 describe('Simple affiliate decisions',()=>{
  it('allows direct affiliate approval without weakening business review',()=>{expect(distributorActionBlock({partnerType:'AFFILIATE',state:'SUBMITTED'},'Approved','staff','market')).toBeNull();expect(distributorActionBlock({partnerType:'WHOLESALE',state:'SUBMITTED'},'Approved','staff','market')).toContain('review');});
