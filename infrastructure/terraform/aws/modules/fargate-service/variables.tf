@@ -38,10 +38,20 @@ variable "containers" {
     mounts       = optional(map(string), { "/tmp" = "tmp" })
     health_check = optional(list(string))
     stop_timeout = optional(number, 30)
+    # Init containers only: other init containers that must succeed first, and what
+    # the main container waits for ("SUCCESS", or "COMPLETE" to tolerate failure).
+    start_after    = optional(list(string), [])
+    main_waits_for = optional(string, "SUCCESS")
   }))
   validation {
     condition     = length([for container in values(var.containers) : container if container.kind == "main"]) == 1 && alltrue([for container in values(var.containers) : contains(["main", "init", "sidecar"], container.kind)])
     error_message = "Define exactly one main container; others must be init or sidecar."
+  }
+  validation {
+    condition = alltrue([for container in values(var.containers) :
+      contains(["SUCCESS", "COMPLETE"], container.main_waits_for) && alltrue([for name in container.start_after : contains(keys(var.containers), name)])
+    ])
+    error_message = "main_waits_for must be SUCCESS or COMPLETE, and start_after must name defined containers."
   }
 }
 

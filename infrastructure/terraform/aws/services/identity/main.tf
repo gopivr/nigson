@@ -81,11 +81,24 @@ locals {
     })
     secrets = {
       KC_DB_PASSWORD = local.p.secrets["identity/database_password"]
-      # Keycloak creates this temporary admin only while the master realm has none.
-      KC_BOOTSTRAP_ADMIN_USERNAME = local.p.secrets["identity/bootstrap_username"]
-      KC_BOOTSTRAP_ADMIN_PASSWORD = local.p.secrets["identity/bootstrap_password"]
     }
   }
+
+  # The entrypoint refuses bootstrap credentials on `start`; the temporary admin is
+  # created by a separate `bootstrap-admin user` run of the same image, after the
+  # database exists. Keycloak waits for it to finish, not to succeed: on later task
+  # starts the admin already exists, and a genuine first-run failure surfaces in the
+  # realm-setup login instead.
+  bootstrap_admin = merge(local.keycloak, {
+    kind           = "init"
+    command        = ["bootstrap-admin", "user"]
+    start_after    = ["database-setup"]
+    main_waits_for = "COMPLETE"
+    secrets = merge(local.keycloak.secrets, {
+      KC_BOOTSTRAP_ADMIN_USERNAME = local.p.secrets["identity/bootstrap_username"]
+      KC_BOOTSTRAP_ADMIN_PASSWORD = local.p.secrets["identity/bootstrap_password"]
+    })
+  })
 }
 
 data "aws_ecr_image" "keycloak" {
@@ -114,6 +127,7 @@ module "identity" {
   health_grace_seconds = 600
   containers = merge(
     { database-setup = local.database_setup, keycloak = local.keycloak },
+    var.provision_realm ? { bootstrap-admin = local.bootstrap_admin } : {},
     var.provision_realm ? { realm-setup = local.realm_setup } : {}
   )
   routes = [

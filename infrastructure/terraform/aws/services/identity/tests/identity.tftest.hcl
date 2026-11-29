@@ -59,12 +59,24 @@ variables {
 run "keycloak_with_setup_containers" {
   command = plan
   assert {
-    condition     = toset([for c in jsondecode(module.identity.task_definition_json) : c.name]) == toset(["database-setup", "keycloak", "realm-setup"])
+    condition     = toset([for c in jsondecode(module.identity.task_definition_json) : c.name]) == toset(["database-setup", "bootstrap-admin", "keycloak", "realm-setup"])
     error_message = "Database setup, Keycloak and the realm sidecar."
   }
   assert {
-    condition     = one([for c in jsondecode(module.identity.task_definition_json) : c.dependsOn if c.name == "keycloak"]) == [{ containerName = "database-setup", condition = "SUCCESS" }]
-    error_message = "Keycloak starts only after the database setup succeeds."
+    condition     = toset(one([for c in jsondecode(module.identity.task_definition_json) : [for d in c.dependsOn : "${d.containerName}:${d.condition}"] if c.name == "keycloak"])) == toset(["database-setup:SUCCESS", "bootstrap-admin:COMPLETE"])
+    error_message = "Keycloak starts after the database setup succeeds and the bootstrap admin step completes."
+  }
+  assert {
+    condition     = one([for c in jsondecode(module.identity.task_definition_json) : [for d in c.dependsOn : d.containerName] if c.name == "bootstrap-admin"]) == ["database-setup"]
+    error_message = "The bootstrap admin is created only after the keycloak database exists."
+  }
+  assert {
+    condition     = !anytrue([for s in one([for c in jsondecode(module.identity.task_definition_json) : c.secrets if c.name == "keycloak"]) : startswith(s.name, "KC_BOOTSTRAP_")])
+    error_message = "The entrypoint refuses bootstrap credentials on start."
+  }
+  assert {
+    condition     = one([for c in jsondecode(module.identity.task_definition_json) : c.command if c.name == "bootstrap-admin"]) == ["bootstrap-admin", "user"]
+    error_message = "The bootstrap step runs the entrypoint's bootstrap-admin mode."
   }
   assert {
     condition     = !one([for c in jsondecode(module.identity.task_definition_json) : c.essential if c.name == "realm-setup"])

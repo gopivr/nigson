@@ -31,7 +31,9 @@ locals {
     logConfiguration = { logDriver = "awslogs", options = {
       awslogs-group = aws_cloudwatch_log_group.service.name, awslogs-region = local.p.region, awslogs-stream-prefix = name
     } }
-    dependsOn = container.kind == "main" ? [for init in local.inits : { containerName = init, condition = "SUCCESS" }] : container.kind == "sidecar" ? [{ containerName = local.main, condition = "START" }] : []
+    dependsOn = (container.kind == "main" ? [for init in local.inits : { containerName = init, condition = var.containers[init].main_waits_for }] :
+      container.kind == "sidecar" ? [{ containerName = local.main, condition = "START" }] :
+    [for name in container.start_after : { containerName = name, condition = "SUCCESS" }])
     },
     container.command == null ? {} : { command = container.command },
     container.health_check == null ? {} : { healthCheck = { command = container.health_check, interval = 30, timeout = 5, retries = 3, startPeriod = 120 } }
