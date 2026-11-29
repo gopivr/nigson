@@ -146,7 +146,7 @@ class Deployer:
         payload['tags'] = [{'key': 'Application', 'value': 'nigson'}, {'key': 'Environment', 'value': self.env},
                            {'key': 'SourceCommit', 'value': self.release['source_commit']}]
         reusable = migration and old_image == primary['image'] and old_arch == arch
-        return {'previous': td['taskDefinitionArn'], 'payload': payload, 'reuse': reusable}
+        return {'previous': td['taskDefinitionArn'], 'payload': payload, 'reuse': reusable, 'matches_release': old_image == primary['image'] and old_arch == arch}
 
     def check_scans(self):
         for name, image in self.release['components'].items():

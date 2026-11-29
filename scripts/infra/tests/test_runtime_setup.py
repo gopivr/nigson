@@ -34,7 +34,7 @@ class Pipeline:
         self.root=Path(root);self.work=self.root/'ci';self.bootstrap=self.work/'bootstrap'
         self.events=events;self.applied=applied or values();self.plans={};self.changes=[]
     def infrastructure(self):
-        return {'secret_arns':{'identity':{'database_password':f'arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:nigson/stage/identity/database_password-abc','tls_key':'unused-legacy-reference'}},'identity_bootstrap_task_definition':f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity-bootstrap:1','identity_security_group_id':'sg-12345678','private_subnet_ids':['subnet-12345678','subnet-87654321'], 'frontend_url':'https://stage.nigson.com','setup_security_group_id':'sg-12345678','setup_task_definitions':{mode:f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-{mode}-setup:1' for mode in ['database','realm']}}
+        return {'runtime_task_definitions':{service:f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-{service}:1' for service in ['identity','commerce','experience','integration']},'secret_arns':{'identity':{'database_password':f'arn:aws:secretsmanager:{REGION}:{ACCOUNT}:secret:nigson/stage/identity/database_password-abc','tls_key':'unused-legacy-reference'}},'identity_bootstrap_task_definition':f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity-bootstrap:1','identity_security_group_id':'sg-12345678','private_subnet_ids':['subnet-12345678','subnet-87654321'], 'frontend_url':'https://stage.nigson.com','setup_security_group_id':'sg-12345678','setup_task_definitions':{mode:f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-{mode}-setup:1' for mode in ['database','realm']}}
     def prepare_bootstrap(self):self.work.mkdir();self.events.append('prepare')
     def init(self,*args):self.events.append('init')
     def tf(self,root,*args,capture=False):
@@ -77,6 +77,9 @@ class AWS(FakeAWS):
         if operation=='describe-task-definition':
             td=result['taskDefinition'];td['runtimePlatform']['cpuArchitecture']='ARM64'
             if '-migration-' in td['family']:td['containerDefinitions'][0]['image']=release()['components']['migration']['image']
+            else:
+                owner=td['family'].removeprefix('nigson-stage-')
+                if owner in release()['components']:td['containerDefinitions'][0]['image']=release()['components'][owner]['image']
         if operation=='describe-tasks' and self.setup:
             result['tasks'][0]['containers']=[{'name':'runtime-setup','exitCode':0}]
         if operation=='describe-tasks' and self.bootstrap:
@@ -168,6 +171,41 @@ class RuntimeSetupTests(unittest.TestCase):
         def fail(issuer):raise ValueError('realm missing')
         with self.assertRaisesRegex(ValueError,'realm missing'):self.run_setup(check=fail)
         self.assertIn('apply:runtime-identity',self.events);self.assertNotIn('apply:runtime-activation',self.events)
+    def test_activation_promotes_exact_applied_revision_without_family_latest_lookup(self):
+        original_infrastructure=self.pipeline.infrastructure
+        def infrastructure():
+            value=original_infrastructure()
+            value['runtime_task_definitions']['identity']=f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity:15'
+            return value
+        self.pipeline.infrastructure=infrastructure
+        original=self.aws.call
+        def call(aws_service,operation,**kwargs):
+            if operation=='describe-task-definition' and not kwargs['task_definition'].startswith('arn:'):
+                raise AssertionError('Family-latest lookup must never select a runtime candidate')
+            return original(aws_service,operation,**kwargs)
+        self.aws.call=call
+        self.run_setup()
+        promotions=[call for call in self.aws.calls if call[1]=='update-service' and call[2]['service']=='nigson-stage-identity']
+        self.assertEqual(len(promotions),1)
+        self.assertTrue(promotions[0][2]['task_definition'].endswith('nigson-stage-identity:15'))
+        self.assertTrue(self.aws.current['identity'].endswith(':15'))
+
+    def test_matching_revision_is_not_restarted(self):
+        self.run_setup()
+        self.assertFalse(any(call[1]=='update-service' for call in self.aws.calls))
+
+    def test_mismatched_identity_image_cannot_be_activated(self):
+        original=self.aws.call
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-task-definition' and kwargs['task_definition'].endswith('nigson-stage-identity:1'):
+                result['taskDefinition']['containerDefinitions'][0]['image']='wrong-image'
+            return result
+        self.aws.call=call
+        with self.assertRaisesRegex(ValueError,'selected image/architecture'):self.run_setup()
+        self.assertFalse(any(call[1]=='update-service' for call in self.aws.calls))
+        self.assertNotIn('realm',self.events)
+
     def test_resuming_partial_identity_does_not_run_bootstrap_again(self):
         applied=values();applied.update(configuration());applied.update(publish_task_definitions=True,activate_identity=True,cpu_architecture='ARM64',image_digests={n:v['image'].split('@')[1] for n,v in release()['components'].items() if n!='migration'},migration_image_digest=release()['components']['migration']['image'].split('@')[1])
         self.pipeline.applied=applied

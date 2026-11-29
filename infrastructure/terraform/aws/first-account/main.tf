@@ -451,8 +451,11 @@ output "infrastructure" {
     secret_arns                = module.secrets.secret_arns
     migration_task_definitions = try(module.migrations[0].task_definition_arns, {
     })
-    applications_activated             = var.activate_applications
-    identity_activated                 = var.activate_identity
+    applications_activated = var.activate_applications
+    identity_activated     = var.activate_identity
+    runtime_task_definitions = merge(module.compute.task_definition_arns, {
+      identity = module.identity.keycloak_task_definition_arn
+    })
     identity_bootstrap_task_definition = module.identity.bootstrap_task_definition_arn
     identity_security_group_id         = module.identity.identity_security_group_id
     key_administrator_principal_arn    = local.operator

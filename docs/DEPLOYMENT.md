@@ -568,3 +568,20 @@ Inspect the service counts and deployment revision in ECS before changing networ
 or database settings. Deprecation warnings alone do not explain the failed check;
 a JGroups broken pipe may accompany a peer stopping and needs deployment context.
 The diagnostic improvement is a workflow-script change and needs no image rebuild.
+
+### Identity is healthy on a revision older than the latest family registration
+
+Terraform keeps registering immutable task templates while ECS services retain
+their promoted revisions (`ignore_changes = [task_definition]`). A family-latest
+lookup is therefore not a valid expected candidate for first runtime activation.
+The applied `infrastructure.runtime_task_definitions` output now supplies exact
+identity and backend task ARNs. Setup verifies the entire requested cohort against
+the selected image release and architecture before promotions, updates services
+that use a different revision, and checks health against those exact ARNs. Services
+already on the intended revision are not restarted. Ordinary backend deployment
+continues to verify its explicitly registered release revisions.
+
+Merge this workflow/Terraform-output fix, then start new runtime-plan/runtime-apply
+runs from the updated branch using the same image release for a partially activated
+identity environment. No image rebuild, credential rotation or manual task revision
+selection is required. The workflow refreshes the output during its template phase.

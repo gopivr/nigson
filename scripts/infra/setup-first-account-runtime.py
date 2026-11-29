@@ -505,6 +505,38 @@ class RuntimeSetup:
             raise RuntimeError('Identity bootstrap failed; services remain stopped. Verify the identity database role/password and bootstrap credentials')
         receipt['status'] = 'SUCCEEDED'; runner.save()
 
+    def activate_provisioned(self, infrastructure, services):
+        """Promote only exact Terraform-applied, release-qualified task revisions."""
+        runner = self.runner
+        definitions = infrastructure.get('runtime_task_definitions') or {}
+        # Verify the whole requested cohort before changing any service.
+        candidates = {}
+        for service in services:
+            definition = definitions.get(service)
+            if not isinstance(definition,str) or not re.fullmatch(
+                    rf'arn:aws:ecs:{runner.region}:{runner.account}:task-definition/{re.escape(runner.family(service))}:[0-9]+',definition):
+                raise ValueError('Missing exact Terraform runtime task revision for '+service)
+            template = runner.template(service, definition)
+            if not template['matches_release']:
+                raise ValueError('Terraform runtime task revision does not match the selected image/architecture: '+service)
+            candidates[service] = definition
+        response = self.aws.call('ecs','describe-services',cluster=runner.cluster,
+                                 services=[runner.family(service) for service in services])
+        states = response.get('services',[])
+        by_name = {state.get('serviceName'):state for state in states}
+        if (response.get('failures') or len(states)!=len(services) or len(by_name)!=len(services)
+                or any(by_name.get(runner.family(service),{}).get('status')!='ACTIVE'
+                       or by_name.get(runner.family(service),{}).get('clusterArn')!=runner.cluster for service in services)):
+            raise ValueError('Provisioned runtime services are unavailable for activation')
+        for service, definition in candidates.items():
+            runner.record['task_definitions'][service] = definition
+            runner.save()
+            if by_name[runner.family(service)].get('taskDefinition') != definition:
+                # Terraform intentionally ignores task_definition after creation;
+                # application deployment owns promotions, including partial resumes.
+                self.aws.call('ecs','update-service',cluster=runner.cluster,service=runner.family(service),task_definition=definition)
+            runner.stable(service,definition)
+
     def run(self):
         if 'operations' not in self.release['components']:
             raise ValueError('Publish a new complete image release including the scan-qualified operations image before initial setup')
@@ -551,12 +583,13 @@ class RuntimeSetup:
                 runner.migrate(owner,template['previous'])
             self.run_bootstrap(infrastructure)
             self.plan(dict(values,activate_identity=True),'runtime-identity',apply=True)
-            runner.stable('identity',runner.template('identity',runner.family('identity'))['previous'])
+            infrastructure = json.loads(self.pipeline.tf(self.platform,'output','-json','infrastructure',capture=True))
+            self.activate_provisioned(infrastructure, ['identity'])
             self.run_setup_task(infrastructure, "realm")
             self.realm_check('https://auth.stage.nigson.com/realms/nigson-stage')
             self.plan(final,'runtime-activation',apply=True)
-            for owner in runner.owners:
-                runner.stable(owner,runner.template(owner,runner.family(owner))['previous'])
+            infrastructure = json.loads(self.pipeline.tf(self.platform,'output','-json','infrastructure',capture=True))
+            self.activate_provisioned(infrastructure, runner.owners)
             runner.record['status']='RUNTIME_ACTIVATED'
         except (ValueError,RuntimeError,KeyError,OSError):
             runner.record['status']='RUNTIME_SETUP_STOPPED_OPERATOR_ACTION_REQUIRED'
