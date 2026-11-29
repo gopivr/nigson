@@ -600,3 +600,19 @@ failure. See [AWS waiter semantics](https://docs.aws.amazon.com/cli/latest/refer
 
 This script-only fix needs no image rebuild. Start a new run on the updated branch
 using the same image release for partial identity activation.
+
+### Commerce exits but its error log contains only OPERATOR_EVENT
+
+The shared JSON encoder suppresses unrecognized library messages and throwable
+text to avoid credential/SQL disclosure. Spring's exact `Application run failed`
+event now emits `STARTUP_FAILED` with fixed exception categories and up to six
+application source-file/line locations. It retains the existing ten-field log
+schema. Exception messages, rejected property values, arguments and stack traces
+remain excluded. Arbitrary application/request errors cannot enable this path.
+
+Merge the diagnostic change, publish a new backend image release, then deploy it
+with **Backend — Deploy Release** when runtime services already exist. Inspect the
+new `STARTUP_FAILED` line in `/nigson/stage/commerce` and use the source location to
+identify the rejected startup configuration. This changes diagnostics only; it
+neither identifies an earlier generic error retrospectively nor relaxes startup
+checks, database permissions or rollout gates.
