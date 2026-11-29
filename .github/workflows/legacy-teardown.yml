@@ -64,5 +64,37 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
           unset-current-credentials: true
+      # Legacy images carry attestation indexes; ECR rejects deleting a child manifest in
+      # the same batch as its parent. Delete in passes until each repository is empty.
+      - name: Empty legacy ECR repositories
+        if: inputs.action == 'destroy'
+        run: |
+          set -euo pipefail
+          repos=$(aws ecr describe-repositories --region "$AWS_REGION" --query "repositories[?starts_with(repositoryName, 'nigson/stage/')].repositoryName" --output text)
+          for repo in $repos; do
+            previous=-1
+            for pass in $(seq 1 20); do
+              ids=$(aws ecr list-images --region "$AWS_REGION" --repository-name "$repo" --query imageIds --output json)
+              count=$(jq length <<<"$ids")
+              echo "$repo: pass $pass, $count image references"
+              [[ "$count" -eq 0 ]] && break
+              if [[ "$count" -eq "$previous" ]]; then
+                echo "No progress emptying $repo; failure codes:" >&2
+                aws ecr batch-delete-image --region "$AWS_REGION" --repository-name "$repo" \
+                  --image-ids "$(jq -c '.[0:100]' <<<"$ids")" --query 'failures[].failureCode' --output text >&2 || true
+                exit 1
+              fi
+              previous=$count
+              # Delete tagged references (the indexes) first, then everything else, 100 at a time.
+              for selector in 'map(select(.imageTag != null))' 'map(select(.imageTag == null))'; do
+                batch_ids=$(jq -c "$selector" <<<"$ids")
+                total=$(jq length <<<"$batch_ids")
+                for ((offset = 0; offset < total; offset += 100)); do
+                  aws ecr batch-delete-image --region "$AWS_REGION" --repository-name "$repo" \
+                    --image-ids "$(jq -c ".[$offset:$((offset + 100))]" <<<"$batch_ids")" --output text --query 'length(failures)' >/dev/null
+                done
+              done
+            done
+          done
       - name: Tear down the legacy stack
         run: python3 scripts/infra/destroy-first-account.py "$DESTROY_ACTION"
