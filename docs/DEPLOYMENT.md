@@ -636,3 +636,13 @@ recorded in the deployment artifact. If repair fails, the workflow does not
 explicitly roll the selected service back to its already unhealthy prior revision;
 operator attention is required. Other services retain their existing rollback
 behavior. This workflow-only change does not require another image rebuild.
+
+If multiple initial backends have stopped, select
+`recovery_service=all-stopped-backends` rather than recovering one while preflight
+blocks on another. This explicitly permits recovery of Commerce, Experience and
+Integration in the same qualified release. Every unhealthy backend must still
+have zero running/pending tasks and exactly one matching failed/in-progress
+deployment. Identity and production remain excluded. Preflight reports all
+unrecoverable rollout blockers and their safe task counts before registering task
+revisions, running migrations or updating any services. Normal deployments keep
+`recovery_service=none`.

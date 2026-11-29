@@ -511,3 +511,43 @@ class StoppedServiceRecoveryTests(unittest.TestCase):
                 aws=FakeAWS(environment)
                 with self.assertRaises(ValueError):D.Deployer(release(environment),aws,Path(directory)/'deploy',recover_service=service)
                 self.assertEqual(aws.calls,[])
+
+
+class MultipleStoppedBackendsRecoveryTests(unittest.TestCase):
+    def aws(self, blocked=None):
+        aws=FakeAWS();original=aws.service
+        def service(name):
+            state=original(name);owner=name.removeprefix('nigson-stage-')
+            if owner in {'commerce','experience','integration'} and aws.current[owner]==aws.old[owner]:
+                state.update(runningCount=0,pendingCount=1 if owner==blocked else 0)
+                state['deployments']=[{'rolloutState':'IN_PROGRESS','taskDefinition':state['taskDefinition']}]
+            return state
+        aws.service=service
+        return aws
+
+    def test_all_stopped_backends_can_recover_as_one_qualified_release(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws();deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='all-stopped-backends')
+            result=deploy.run()
+            self.assertEqual(result['status'],'SUCCEEDED')
+            self.assertEqual(set(result['recovery']),{'commerce','experience','integration'})
+
+    def test_any_pending_backend_stops_entire_cohort_before_mutations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws(blocked='experience');deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='all-stopped-backends')
+            with self.assertRaisesRegex(ValueError,'experience.*pendingCount=1'):deploy.run()
+            self.assertFalse(any(call[1] in {'run-task','update-service','register-task-definition'} for call in aws.calls))
+
+    def test_all_unselected_unhealthy_backends_are_reported_at_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=self.aws();deploy=D.Deployer(release(),aws,Path(directory)/'deploy',recover_service='commerce')
+            with self.assertRaises(ValueError) as caught:deploy.run()
+            self.assertIn('experience (',str(caught.exception))
+            self.assertIn('integration (',str(caught.exception))
+            self.assertFalse(any(call[1]=='update-service' for call in aws.calls))
+
+    def test_all_backend_recovery_cannot_be_enabled_for_production(self):
+        with tempfile.TemporaryDirectory() as directory:
+            aws=FakeAWS('prod')
+            with self.assertRaises(ValueError):D.Deployer(release('prod'),aws,Path(directory)/'deploy',recover_service='all-stopped-backends')
+            self.assertEqual(aws.calls,[])

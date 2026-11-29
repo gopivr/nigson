@@ -93,9 +93,11 @@ class Deployer:
         self.cluster = f'arn:aws:ecs:{self.region}:{self.account}:cluster/nigson-{self.env}'
         self.owners = ['commerce', 'experience', 'integration'] + (['ai'] if release['product_phase'] == 5 else [])
         self.services = ['identity'] + self.owners
-        if recover_service != 'none' and (self.env != 'stage' or recover_service not in {'commerce','experience','integration'}):
-            raise ValueError('Recovery is restricted to one staging backend service')
+        if recover_service != 'none' and (self.env != 'stage' or recover_service not in {'commerce','experience','integration','all-stopped-backends'}):
+            raise ValueError('Recovery is restricted to staging backend services')
         self.recover_service = recover_service
+        self.recovery_services = ({'commerce','experience','integration'} if recover_service == 'all-stopped-backends'
+                                  else {recover_service} if recover_service != 'none' else set())
         self.recovering = set()
         self.record = {'status': 'PREFLIGHT', 'environment': self.env, 'source_commit': release['source_commit'],
                        'source_run_id': release['source_run_id'], 'images': {k: v['image'] for k, v in release['components'].items()}, 'previous_task_definitions': {},
@@ -199,6 +201,7 @@ class Deployer:
                 + 'No task revisions, migrations or services were changed.')
         self.current = returned
         self.targets = {}
+        rollout_blockers = []
         for service in self.services:
             state = self.current.get(self.family(service), {})
             if state.get('status') != 'ACTIVE' or state.get('clusterArn') != self.cluster or state.get('desiredCount', 0) < 1:
@@ -206,14 +209,17 @@ class Deployer:
             if (len(state.get('deployments', [])) != 1 or state.get('runningCount') != state['desiredCount'] or
                     state.get('pendingCount', 0) != 0 or state['deployments'][0].get('rolloutState') in {'IN_PROGRESS', 'FAILED'}):
                 deployments = state.get('deployments', [])
-                recoverable = (service == self.recover_service and state.get('runningCount') == 0
+                recoverable = (service in self.recovery_services and state.get('runningCount') == 0
                     and state.get('pendingCount') == 0 and len(deployments) == 1
                     and deployments[0].get('rolloutState') in {'IN_PROGRESS','FAILED'}
                     and deployments[0].get('taskDefinition') == state.get('taskDefinition')
                     and state.get('clusterArn') == self.cluster)
                 if not recoverable:
-                    raise ValueError('Wait for the existing service rollout to finish: ' + service+
-                        '. For a stopped staging backend with zero running/pending tasks, explicitly select its recovery_service in Backend — Deploy Release')
+                    rollout = deployments[0].get('rolloutState') if len(deployments)==1 else None
+                    rollout = rollout if rollout in {'IN_PROGRESS','FAILED','COMPLETED'} else 'UNKNOWN'
+                    counts = ', '.join(key+'='+str(state.get(key)) for key in ['desiredCount','runningCount','pendingCount'] if type(state.get(key)) is int)
+                    rollout_blockers.append(service+' ('+counts+'; rollout='+rollout+'; deployments='+str(len(deployments))+')')
+                    continue
                 self.recovering.add(service)
                 self.record.setdefault('recovery',{})[service] = 'EXPLICIT_STOPPED_SERVICE_RECOVERY'
                 self.save()
@@ -223,6 +229,10 @@ class Deployer:
             # the running service intentionally retains its last promoted revision.
             self.targets[service] = self.template(service, self.family(service))
             self.targets[service]['previous'] = current['previous']
+        if rollout_blockers:
+            raise ValueError('Wait for the existing service rollout to finish: '+ '; '.join(rollout_blockers)+
+                '. Explicit staging recovery requires zero running/pending tasks and one matching deployment. '
+                'Select a service or all-stopped-backends; other unhealthy rollouts remain blocked')
         self.migrations = {owner: self.template(owner, self.family(owner, True), True) for owner in self.owners}
         network = copy.deepcopy(self.current[self.family('commerce')].get('networkConfiguration', {}).get('awsvpcConfiguration', {}))
         subnets = sorted(network.get('subnets', []))
@@ -389,7 +399,7 @@ class Deployer:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('environment', choices=['stage', 'prod'])
-    parser.add_argument('--recover-service', choices=['none','commerce','experience','integration'], default='none')
+    parser.add_argument('--recover-service', choices=['none','commerce','experience','integration','all-stopped-backends'], default='none')
     parser.add_argument('--receipt', type=Path, required=True)
     parser.add_argument('--source-commit', required=True)
     parser.add_argument('--source-run-id', required=True)

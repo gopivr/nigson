@@ -10,10 +10,10 @@ on:
         options: [stage, prod]
 
       recovery_service:
-        description: Explicit staging-only recovery of one stopped backend (zero running/pending tasks)
+        description: Explicit staging-only recovery of stopped backends (zero running/pending tasks)
         required: false
         type: choice
-        options: [none, commerce, experience, integration]
+        options: [none, commerce, experience, integration, all-stopped-backends]
         default: none
 
 permissions:

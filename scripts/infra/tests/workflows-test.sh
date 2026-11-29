@@ -112,7 +112,7 @@ triggers = w['on'] || w[true]
 inputs = triggers['workflow_dispatch']['inputs']
 raise 'only environment should be required to deploy' unless inputs.select { |_, config| config['required'] }.keys == ['environment']
 raise 'unexpected deploy inputs' unless inputs.keys.sort == ['environment', 'recovery_service']
-raise 'recovery must be an optional explicit service choice' unless inputs['recovery_service']['default'] == 'none' && inputs['recovery_service']['required'] == false && inputs['recovery_service']['options'] == ['none', 'commerce', 'experience', 'integration']
+raise 'recovery must be an optional explicit service choice' unless inputs['recovery_service']['default'] == 'none' && inputs['recovery_service']['required'] == false && inputs['recovery_service']['options'] == ['none', 'commerce', 'experience', 'integration', 'all-stopped-backends']
 raise 'recovery choice must be passed without shell interpolation' unless job['env']['RECOVERY_SERVICE'] == "${{ inputs.recovery_service || 'none' }}" && job['steps'].any? { |s| s.fetch('run', '').include?('--recover-service "$RECOVERY_SERVICE"') }
 raise 'artifact lookup requires read-only Actions access' unless job.dig('permissions', 'actions') == 'read'
 download = job['steps'].find { |s| s.fetch('uses', '').start_with?('actions/download-artifact@') }
