@@ -514,3 +514,28 @@ not rotated. Real PostgreSQL 18 tests cover non-superuser initial setup, repeat
 setup, boundary restrictions, prior grant restoration and rollback. They use an
 isolated local database, not RDS; BP5 pgvector installation remains separately
 qualified. See [PostgreSQL role-creator grants](https://www.postgresql.org/docs/18/role-attributes.html).
+
+### Owner migration fails before rollout
+
+Open CloudWatch `/nigson/stage/owner-migrations`, then
+`commerce/owner-migration/<task-id>` (substitute the reported owner). The deployment
+receipt includes the exact log stream, task ARN and exit code. Share the first
+exception/SQLSTATE with credentials removed; the workflow summary alone cannot
+identify a migration failure. A missing exit code stays UNKNOWN, and no automatic
+migration retry or service rollout is performed. Inspect migration state before
+retrying because earlier changesets may already have committed.
+
+### Java migration cannot create `/tmp/nigson-rds-ca-*.pem`
+
+`AccessDeniedException` for the temporary CA file occurs before the migration tool
+opens its database connection. The Commerce, Experience and Integration runtime
+bases now declare `/tmp` as a volume owned by UID/GID `10001` with mode `0700`.
+This applies to both migration and application image stages. CA files remain
+mode `0600`; containers remain non-root with read-only root filesystems.
+
+Publish a new backend image cohort from the merged fix, then start a fresh
+runtime-plan/runtime-apply run. Reusing an old migration image will retain the
+permission failure. No database privilege or Terraform network change is required
+for this correction. Local verification creates the CA file in an isolated Java
+container with no networking, dropped capabilities and a read-only root filesystem;
+it does not run migrations against RDS.

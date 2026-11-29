@@ -259,10 +259,19 @@ class Deployer:
         if details.get('failures') or len(tasks) != 1 or tasks[0].get('lastStatus') != 'STOPPED':
             raise RuntimeError('Migration outcome is UNKNOWN; inspect receipt before retrying: ' + owner)
         exits = [c.get('exitCode') for c in tasks[0].get('containers', []) if c.get('name') == 'owner-migration']
-        if exits != [0]:
+        receipt['log_group'] = f'/nigson/{self.env}/owner-migrations'
+        receipt['log_stream'] = owner+'/owner-migration/'+receipt['task_arn'].rsplit('/',1)[1]
+        if len(exits) != 1 or type(exits[0]) is not int:
+            self.save()
+            raise RuntimeError('Owner migration exit status is UNKNOWN: '+owner+'. CloudWatch log group: '+
+                               receipt['log_group']+'; stream: '+receipt['log_stream']+'; no automatic retry')
+        receipt['exit_code'] = exits[0]
+        if exits[0] != 0:
             receipt['status'] = 'FAILED'
             self.save()
-            raise RuntimeError('Owner migration failed; no service rollout started: ' + owner)
+            raise RuntimeError('Owner migration failed; no service rollout started: ' + owner+
+                               ' (exit '+str(exits[0])+'). CloudWatch log group: '+receipt['log_group']+
+                               '; stream: '+receipt['log_stream']+'; no automatic retry')
         receipt.update(status='SUCCEEDED', exit_code=0)
         self.save()
 

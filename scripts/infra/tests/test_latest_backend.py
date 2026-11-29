@@ -195,6 +195,29 @@ class LatestBackendTests(unittest.TestCase):
         record=json.loads((self.work/'deployment.json').read_text())
         self.assertEqual(record['migration_tasks']['commerce']['status'],'UNKNOWN')
 
+    def test_migration_failure_records_exit_and_exact_private_log_location(self):
+        aws=FakeAWS();aws.fail_receipt=True
+        with self.assertRaisesRegex(RuntimeError,'CloudWatch log group: /nigson/stage/owner-migrations'):
+            self.run_release(aws)
+        receipt=json.loads((self.work/'deployment.json').read_text())['migration_tasks']['commerce']
+        self.assertEqual(receipt['exit_code'],1)
+        self.assertEqual(receipt['log_stream'],'commerce/owner-migration/'+receipt['task_arn'].rsplit('/',1)[1])
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
+    def test_missing_migration_exit_remains_unknown_without_retry(self):
+        aws=FakeAWS();original=aws.call
+        def call(service,operation,**kwargs):
+            result=original(service,operation,**kwargs)
+            if operation=='describe-tasks':result['tasks'][0]['containers'][0].pop('exitCode')
+            return result
+        aws.call=call
+        with self.assertRaisesRegex(RuntimeError,'exit status is UNKNOWN'):self.run_release(aws)
+        receipt=json.loads((self.work/'deployment.json').read_text())['migration_tasks']['commerce']
+        self.assertEqual(receipt['status'],'UNKNOWN')
+        self.assertNotIn('exit_code',receipt)
+        self.assertEqual(len([c for c in aws.calls if c[1]=='run-task']),1)
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
     def test_failed_migration_never_rolls_out_services(self):
         aws=FakeAWS();aws.fail_receipt=True
         with self.assertRaises(RuntimeError):self.run_release(aws)
