@@ -1,0 +1,81 @@
+# Offline plan with mocked providers: no AWS calls, synthetic identifiers only.
+mock_provider "aws" {
+  mock_data "aws_availability_zones" {
+    defaults = { names = ["eu-west-1a", "eu-west-1b", "eu-west-1c"] }
+  }
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{}" }
+  }
+  mock_data "aws_kms_public_key" {
+    defaults = { public_key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEsynthetic" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000" }
+  }
+  mock_resource "aws_db_instance" {
+    defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds-synthetic", kms_key_id = "", secret_status = "active" }] }
+  }
+}
+mock_provider "http" {
+  mock_data "http" {
+    defaults = { status_code = 200, response_body = "-----BEGIN CERTIFICATE-----\nsynthetic\n-----END CERTIFICATE-----\n" }
+  }
+}
+
+variables {
+  expected_account_id = "123456789012"
+  region              = "eu-west-1"
+  environment         = "stage"
+}
+
+run "minimal_cost_foundation" {
+  command = plan
+
+  assert {
+    condition     = aws_db_instance.main.instance_class == "db.t4g.micro" && !aws_db_instance.main.multi_az && !aws_db_instance.main.publicly_accessible && aws_db_instance.main.storage_encrypted
+    error_message = "One small, private, encrypted single-AZ database."
+  }
+  assert {
+    condition     = aws_instance.nat.instance_type == "t4g.nano" && !aws_instance.nat.source_dest_check && aws_instance.nat.metadata_options[0].http_tokens == "required"
+    error_message = "A NAT instance (not a NAT gateway) with IMDSv2."
+  }
+  assert {
+    condition     = length(aws_subnet.private) == 2 && length(aws_subnet.public) == 2 && aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway"
+    error_message = "Two AZs and the free S3 gateway endpoint."
+  }
+  assert {
+    condition     = one(aws_ecs_cluster_capacity_providers.main.default_capacity_provider_strategy).capacity_provider == "FARGATE_SPOT"
+    error_message = "Spot is the default capacity provider."
+  }
+  assert {
+    condition     = !aws_lb.edge.internal && aws_lb_listener.https.default_action[0].type == "fixed-response" && aws_lb_listener_rule.deny_internal.priority == 1
+    error_message = "Shared ALB denies unknown hosts and /internal by default."
+  }
+  assert {
+    condition     = !contains(keys(aws_vpc_security_group_ingress_rule.workload_from_alb), "integration")
+    error_message = "Integration must never be reachable from the ALB."
+  }
+  assert {
+    condition     = toset(keys(aws_sqs_queue.consumer)) == toset(["commerce-domain", "experience-projections", "integration-work"])
+    error_message = "BP1-BP4 consumer queues."
+  }
+  assert {
+    condition     = alltrue([for parameter in aws_ssm_parameter.generated : parameter.type == "SecureString" && parameter.value_wo_version == 1])
+    error_message = "Generated credentials are write-only SecureStrings."
+  }
+  assert {
+    condition     = length(aws_scheduler_schedule.database) == 0
+    error_message = "Nightly shutdown is off by default."
+  }
+}
+
+run "nightly_shutdown" {
+  command = plan
+  variables {
+    nightly_shutdown = true
+  }
+  assert {
+    condition     = toset(keys(aws_scheduler_schedule.database)) == toset(["stop", "start"])
+    error_message = "Nightly shutdown schedules RDS stop/start."
+  }
+}

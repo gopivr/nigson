@@ -7,7 +7,7 @@ This runbook applies to the production PostgreSQL recovery process described by 
 1. Name the incident commander, data owner, recovery window and approved source recovery point. Record the backup timestamp and incident start time without copying customer data into the evidence report.
 2. Create a unique restore target in the same approved stage account/region with encryption and the approved KMS key. Keep it private in the approved database subnet group. Attach only the restore database security group and a separate auditor security group with no ingress. Never restore over the production database or a shared developer database.
 3. Obtain the restore-auditor secret through the approved secret channel; do not put it in CLI arguments, shell history, logs or evidence. Use TLS `verify-full`, the exact restored RDS hostname and PostgreSQL port 5432.
-4. Run `scripts/infra/verify-rds-restore.sh <nigson-stage-restore-unique-id>` with the exact expected account, region, KMS key ARN, subnet group, security groups, product phase and read-only auditor inputs. The verifier only inspects the target and reads schema/Liquibase state; it does not create or repair a restore.
+4. Inspect the target (engine PostgreSQL 18, encryption, subnet group, security groups, private endpoint) with `aws rds describe-db-instances`, then read owner schema and Liquibase state over TLS with read-only credentials. Inspection never creates or repairs a restore.
 
 ## Validate and reopen
 
@@ -16,4 +16,4 @@ This runbook applies to the production PostgreSQL recovery process described by 
 - Reconcile provider state after restore before reopening side effects. Payments, refunds, carrier booking/cancellation and messaging writes with erased or ambiguous evidence remain `UNKNOWN`; recover them against the original stable business/provider reference. Missing local evidence is not proof that a remote write did not occur.
 - Reopen one owner/workflow at a time after current identity/configuration, migration history, outbox/inbox, durable job and audit evidence are checked. Keep the restore target isolated until the incident owner signs off on disposition.
 
-Never promote restored data over a live database, disable TLS/security checks, broaden database ingress for convenience, or use schema rollback to reconcile provider outcomes. Real RDS restore, RPO and RTO evidence remains NOT_RUN until approved AWS inputs and an isolated target exist. See `docs/runbooks/deploy.md` for immutable release and rollback controls.
+Never promote restored data over a live database, disable TLS/security checks, broaden database ingress for convenience, or use schema rollback to reconcile provider outcomes. Real RDS restore, RPO and RTO evidence remains NOT_RUN until approved AWS inputs and an isolated target exist. See [Deploy to AWS](../DEPLOYMENT.md) for immutable release and rollback controls.

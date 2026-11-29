@@ -81,14 +81,14 @@ NIGSON_PROBLEM_TYPE_BASE must be approved HTTPS outside local/test. Configure
 application env directly; the ordinary Compose setup deliberately enables no
 external collector or AWS exporter. No agent/collector fallback is automatic.
 
-[The observability Terraform module](../infrastructure/terraform/aws/modules/observability/main.tf)
-requires an actual region from its caller/provider, KMS key, approved retention and
-policy revision, named operator and alert SNS destinations. It creates encrypted
-log groups, an operations dashboard, 5xx >1% for five minutes, outbox >60s for five
-minutes, queue age >120s for five minutes, any DLQ message, pool >80% for ten
-minutes, UNKNOWN payment >15m, either-sign stock difference, refund >30m and BP5
-AI 80%/100% budget alarms. Missing telemetry remains INSUFFICIENT_DATA. AI resources
-are absent before BP5; there is no invented activation/contact or notification.
+The AWS foundation (`infrastructure/terraform/aws/foundation/alarms.tf`) creates
+log groups with 7-day retention and a minimal alarm set sent to an SNS topic with
+optional email: any DLQ message, ALB target 5xx >10 in five minutes, RDS free
+storage <2 GB, and NAT instance automatic recovery. The earlier dashboard and
+outbox, queue-age, pool, UNKNOWN-payment, stock, refund and AI budget alarms are
+not deployed in the minimal stage footprint; add them as CloudWatch alarms when
+the matching application metrics are exported. Missing telemetry remains
+INSUFFICIENT_DATA; there is no invented activation/contact or notification.
 Alarm notification is not a budget enforcement mechanism: AI-GATEW-001 must enforce
 the actual cutoff transactionally. Business/identity/provider dashboards and their
 policy-dependent alarm thresholds grow with the corresponding tasks.

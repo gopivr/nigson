@@ -1,5 +1,7 @@
 # ADR-035: Terraform first-account bootstrap
 
+Superseded for deployment mechanics by [ADR-036](ADR-036-terraform-only-minimal-aws.md); the first-account roots and pipeline were removed.
+
 Status: User-directed implementation, 24 November 2026.
 
 No AWS resource IDs, state bucket, network, certificates, WAF or repositories are pre-created in the console. A small local-state bootstrap root creates an encrypted/versioned/private state bucket and an environment DNS zone. The first-account root uses that remote bucket and composes existing owner modules with defaults for a new account. Stage delegates stage.nigson.com using Squarespace NS records; production uses nigson.com and requires the registrar nameserver change. Terraform cannot prove domain control without that registrar action. Credentials use the AWS SDK chain, never Terraform variables or repository .env.

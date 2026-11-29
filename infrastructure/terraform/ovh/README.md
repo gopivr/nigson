@@ -12,7 +12,7 @@ terraform -chdir=infrastructure/terraform/ovh/environments/stage plan -out=ovh.t
 # Review the plan before applying it.
 ```
 
-No cloud resources have been applied. To validate code without credentials or spending: `bash scripts/infra/validate-terraform.sh ovh`.
+No cloud resources have been applied. To validate code without credentials or spending: `terraform -chdir=infrastructure/terraform/ovh/environments/stage init -backend=false && terraform -chdir=infrastructure/terraform/ovh/environments/stage validate`.
 
 After a separately approved apply, configure DNS to `deployment.public_ip`. Reach private VMs through your existing VPN/routed administrator connection; no public VM SSH is opened. Export `compose_files` and upload each node's document as `/etc/nigson/compose.yaml`. Inject root-only `runtime.env`, secrets and configuration outside Terraform, authenticate Docker to the registry, bootstrap databases with `bootstrap_sql`, run the existing owner migration image per owner, then `sudo systemctl start nigson`. Hosts deliberately do not start incomplete workloads. Cloud-init installs Docker; security groups allow apt HTTP and registry/provider HTTPS, with other outbound ports configurable. Supply a real edge image/configuration that serves the frontend, terminates TLS on 443 and routes only approved public endpoints; never expose `/internal` or Keycloak administrative endpoints.
 

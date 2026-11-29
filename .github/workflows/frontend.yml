@@ -1,0 +1,94 @@
+name: Frontend — Build and Deploy
+
+on:
+  pull_request:
+    paths: ['frontend/**', 'infrastructure/terraform/aws/services/frontend/**', '.github/workflows/frontend.yml']
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [stage]
+        default: stage
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NIGSON_GOOGLE_RECAPTCHA_SITE_KEY: ${{ vars.NIGSON_GOOGLE_RECAPTCHA_SITE_KEY }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.15.0
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: test -n "$NIGSON_GOOGLE_RECAPTCHA_SITE_KEY" || { echo 'Set the public NIGSON_GOOGLE_RECAPTCHA_SITE_KEY Actions variable.' >&2; exit 1; }
+      - run: npm ci
+      - name: Checkout and order regression tests
+        run: |
+          npx vitest run --config vitest.checkout.config.mjs
+          npx vitest run --config vitest.cancellation.config.mjs
+      - run: node ../infrastructure/terraform/aws/services/frontend/tests/routes.test.cjs
+      - run: npm run build:release -- --output "$GITHUB_WORKSPACE/frontend/.build/site"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: site-${{ github.sha }}
+          path: frontend/.build/site/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: nigson-${{ inputs.environment }}-frontend
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infrastructure/terraform/aws/services/frontend
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      RELEASE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: site-${{ github.sha }}
+          path: site
+      - id: tf
+        uses: ./.github/actions/terraform-init
+        with:
+          root: services/frontend
+          state-name: frontend
+          environment: ${{ inputs.environment }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
+      # Upload to a new immutable prefix first; old prefixes stay for rollback.
+      - name: Upload release
+        env:
+          BUCKET: nigson-${{ inputs.environment }}-${{ secrets.AWS_ACCOUNT_ID }}-frontend
+        run: aws s3 sync "$GITHUB_WORKSPACE/site" "s3://$BUCKET/releases/$RELEASE/" --only-show-errors
+      - name: Point CloudFront at the release
+        env:
+          STATE_BUCKET: ${{ steps.tf.outputs.state-bucket }}
+        run: |
+          terraform plan ${{ steps.tf.outputs.tf-vars }} -var="state_bucket=$STATE_BUCKET" -var="release_id=$RELEASE" -out=tfplan
+          terraform apply tfplan

@@ -97,9 +97,7 @@ provider-live-check:
 observability-check: ai-sync
 	ENV=test python3 scripts/platform/observability_check.py
 observability-infra-check:
-	terraform -chdir=infrastructure/terraform/aws/modules/observability init -backend=false
-	terraform -chdir=infrastructure/terraform/aws/modules/observability validate
-	terraform -chdir=infrastructure/terraform/aws/modules/observability test
+	$(MAKE) infra-check
 
 .PHONY: collector-config-check
 collector-config-check:
@@ -113,17 +111,26 @@ identity-policy-check: identity-sync
 identity-check: identity-policy-check
 	ENV=test $(CURDIR)/.build/identity-env/bin/python scripts/identity/qualify.py
 identity-infra-check:
-	terraform -chdir=infrastructure/terraform/aws/modules/identity init -backend=false
-	terraform -chdir=infrastructure/terraform/aws/modules/identity validate
-	terraform -chdir=infrastructure/terraform/aws/modules/identity test
+	$(MAKE) infra-check
 
 .PHONY: security-check security-infra-check
 security-check:
 	ENV=test python3 scripts/security/verify.py
 security-infra-check:
-	terraform -chdir=infrastructure/terraform/aws/modules/private-trust init -backend=false
-	terraform -chdir=infrastructure/terraform/aws/modules/private-trust validate
-	terraform -chdir=infrastructure/terraform/aws/modules/private-trust test
+	$(MAKE) infra-check
+
+# Offline fmt/validate/mock-plan tests for every AWS Terraform root (no credentials).
+AWS_ROOTS := foundation services/identity services/commerce services/experience services/integration services/frontend
+.PHONY: infra-check
+infra-check:
+	@for root in $(AWS_ROOTS); do \
+	  dir=infrastructure/terraform/aws/$$root; echo "== $$root"; \
+	  terraform -chdir=$$dir fmt -check -recursive && \
+	  terraform -chdir=$$dir init -backend=false -input=false >/dev/null && \
+	  terraform -chdir=$$dir validate && \
+	  { [ ! -d $$dir/tests ] || ! ls $$dir/tests/*.tftest.hcl >/dev/null 2>&1 || terraform -chdir=$$dir test; } || exit 1; \
+	done
+	node infrastructure/terraform/aws/services/frontend/tests/routes.test.cjs
 
 .PHONY: authorization-check
 authorization-check:
@@ -236,8 +243,7 @@ local-app-config:
 ui-install:
 	cd frontend && npm ci
 ui-test:
-	cd frontend && python3 -m unittest discover -s scripts/deploy/tests -v
-	cd frontend && ruby scripts/deploy/tests/check-workflow.rb
+	node infrastructure/terraform/aws/services/frontend/tests/routes.test.cjs
 	cd frontend && npx vitest run --config vitest.checkout.config.mjs
 	cd frontend && npx vitest run --config vitest.cancellation.config.mjs
 ui-build:

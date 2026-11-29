@@ -1,0 +1,53 @@
+name: Infra — Deploy Services
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [stage]
+        default: stage
+      service:
+        description: all deploys identity first, then the three owner services in parallel
+        type: choice
+        options: [all, identity, commerce, experience, integration]
+        default: all
+      action:
+        type: choice
+        options: [apply, plan, destroy]
+        default: apply
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+        run: echo 'Deploy from the default branch.' >&2; exit 1
+
+  identity:
+    needs: guard
+    if: inputs.service == 'all' || inputs.service == 'identity'
+    uses: ./.github/workflows/service.yml
+    with:
+      environment: ${{ inputs.environment }}
+      service: identity
+      action: ${{ inputs.action }}
+    secrets: inherit
+
+  owners:
+    needs: [guard, identity]
+    # Runs after identity, or without it when a single owner service is selected.
+    if: always() && needs.guard.result == 'success' && inputs.service != 'identity' && contains(fromJSON('["success","skipped"]'), needs.identity.result)
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(inputs.service == 'all' && '["commerce","experience","integration"]' || format('["{0}"]', inputs.service)) }}
+    uses: ./.github/workflows/service.yml
+    with:
+      environment: ${{ inputs.environment }}
+      service: ${{ matrix.service }}
+      action: ${{ inputs.action }}
+    secrets: inherit

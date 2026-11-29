@@ -13,7 +13,7 @@
     "test:distributor": "vitest run --config vitest.distributor.config.mjs",
     "test:wishlist": "vitest run --config vitest.wishlist.config.mjs",
     "test:auth": "vitest run --config vitest.auth.config.mjs",
-    "build:release": "python3 scripts/deploy/build-release.py"
+    "build:release": "node scripts/deploy/build-release.mjs"
   },
   "private": true,
   "packageManager": "npm@11.19.0",

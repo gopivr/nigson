@@ -11,6 +11,9 @@
 **/*.tfstate.*
 **/*.tfvars
 !**/*.tfvars.example
+# Reviewed, non-secret environment inputs for the AWS roots (secret-like keys are rejected by validation).
+!infrastructure/terraform/aws/**/stage.tfvars
+!infrastructure/terraform/aws/**/prod.tfvars
 .idea/
 .vscode/
 .build/
