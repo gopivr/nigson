@@ -8,9 +8,21 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
+import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
 DIGEST = r'sha256:[a-f0-9]{64}'
+
+
+def problem_type_base(values):
+    """Derive the approved problem-type base from the provisioned auth host."""
+    issuer = values.get('NIGSON_OIDC_ISSUER', '')
+    parsed = urllib.parse.urlsplit(issuer)
+    host = parsed.hostname or ''
+    if not issuer.startswith('https://') or not host.startswith('auth.') or host.endswith('.example') or '.' not in host.removeprefix('auth.'):
+        raise ValueError('Task template cannot derive an approved problem-type base; refresh runtime templates')
+    return 'https://api.' + host.removeprefix('auth.') + '/problems'
 
 
 def validate_release(release, environment, account, region, commit, run_id, attempt):
@@ -18,7 +30,7 @@ def validate_release(release, environment, account, region, commit, run_id, atte
         raise ValueError('Invalid deployment account or region')
     required = {'schema_version', 'environment', 'account_id', 'region', 'architecture',
                 'source_commit', 'source_run_id', 'source_run_attempt', 'product_phase', 'components'}
-    if not isinstance(release, dict) or set(release) != required or type(release['schema_version']) is not int or release['schema_version'] != 1:
+    if not isinstance(release, dict) or set(release) != required or type(release['schema_version']) is not int or release['schema_version'] not in {1, 2}:
         raise ValueError('Unsupported or incomplete release artifact')
     if not str(run_id).isdigit() or not str(attempt).isdigit():
         raise ValueError('Expected immutable publication run metadata')
@@ -33,6 +45,8 @@ def validate_release(release, environment, account, region, commit, run_id, atte
         components.add('ai')
     if not isinstance(release['components'], dict) or set(release['components']) not in [components, components | {'operations'}]:
         raise ValueError('Release must contain the complete environment image cohort')
+    if release['schema_version'] == 2 and set(release['components']) != components | {'operations'}:
+        raise ValueError('V2 release must include the scan-qualified operations image; publish images again')
     for component, item in release['components'].items():
         repository = 'commerce' if component == 'migration' else ('identity' if component == 'operations' else component)
         prefix = f'{account}.dkr.ecr.{region}.amazonaws.com/nigson/{environment}/{repository}@'
@@ -50,14 +64,29 @@ class AWS:
         args = ['aws', aws_service, operation]
         for key, value in kwargs.items():
             if isinstance(value, bool):
-                args.append('--' + ('' if value else 'no-') + key.replace('_', '-'))
+                # ECS Exec uses a custom negative flag, unlike ordinary CLI booleans.
+                if key == 'enable_execute_command' and not value:
+                    args.append('--disable-execute-command')
+                else:
+                    args.append('--' + ('' if value else 'no-') + key.replace('_', '-'))
             else:
                 args += ['--' + key.replace('_', '-'), json.dumps(value) if isinstance(value, (dict, list)) else str(value)]
         args += ['--region', os.environ['AWS_REGION'], '--output', 'json', '--no-cli-pager']
         result = subprocess.run(args, capture_output=True, text=True, check=False)
         if result.returncode:
             code = re.search(r'An error occurred \(([A-Za-z0-9]+)\)', result.stderr)
-            raise RuntimeError(f'AWS {aws_service}/{operation} failed: ' + (code.group(1) if code else 'REQUEST_FAILED'))
+            category = code.group(1) if code else 'REQUEST_FAILED'
+            if not code:
+                # Fixed labels only: CLI stderr can include complete arguments.
+                for marker, label in [('Unknown options:', 'CLI_UNKNOWN_OPTION'),
+                                      ('Parameter validation failed:', 'CLI_PARAMETER_VALIDATION_FAILED'),
+                                      ('Invalid JSON:', 'CLI_INVALID_JSON'),
+                                      ('Unable to locate credentials', 'CREDENTIALS_UNAVAILABLE'),
+                                      ('Could not connect to the endpoint URL', 'ENDPOINT_UNREACHABLE')]:
+                    if marker in result.stderr:
+                        category = label
+                        break
+            raise RuntimeError(f'AWS {aws_service}/{operation} failed: ' + category)
         return json.loads(result.stdout) if result.stdout.strip() else {}
 
     def wait(self, waiter, **kwargs):
@@ -69,12 +98,18 @@ class AWS:
 
 
 class Deployer:
-    def __init__(self, release, aws, work):
+    def __init__(self, release, aws, work, recover_service="none"):
         self.release, self.aws, self.work = release, aws, Path(work)
         self.env, self.account, self.region = (release[k] for k in ('environment', 'account_id', 'region'))
         self.cluster = f'arn:aws:ecs:{self.region}:{self.account}:cluster/nigson-{self.env}'
         self.owners = ['commerce', 'experience', 'integration'] + (['ai'] if release['product_phase'] == 5 else [])
         self.services = ['identity'] + self.owners
+        if recover_service != 'none' and (self.env != 'stage' or recover_service not in {'commerce','experience','integration','all-stopped-backends'}):
+            raise ValueError('Recovery is restricted to staging backend services')
+        self.recover_service = recover_service
+        self.recovery_services = ({'commerce','experience','integration'} if recover_service == 'all-stopped-backends'
+                                  else {recover_service} if recover_service != 'none' else set())
+        self.recovering = set()
         self.record = {'status': 'PREFLIGHT', 'environment': self.env, 'source_commit': release['source_commit'],
                        'source_run_id': release['source_run_id'], 'images': {k: v['image'] for k, v in release['components'].items()}, 'previous_task_definitions': {},
                        'task_definitions': {}, 'migration_tasks': {}, 'rollback': {}}
@@ -120,6 +155,10 @@ class Deployer:
             raise ValueError('Migration owner/phase does not match the release')
         if not migration and 'NIGSON_PRODUCT_PHASE' in values and values['NIGSON_PRODUCT_PHASE'] != str(self.release['product_phase']):
             raise ValueError('Provision the approved product phase before deploying its images')
+        if service in {'commerce', 'experience', 'integration'} and not migration and not values.get('NIGSON_PROBLEM_TYPE_BASE'):
+            # Repair templates registered before the non-local problem boundary required this setting.
+            primary['environment'] = [v for v in primary.get('environment', []) if v.get('name') != 'NIGSON_PROBLEM_TYPE_BASE'] + [
+                {'name': 'NIGSON_PROBLEM_TYPE_BASE', 'value': problem_type_base(values)}]
         old_image = primary.get('image', '')
         component = 'migration' if migration else service
         primary['image'] = self.release['components'][component]['image']
@@ -129,7 +168,7 @@ class Deployer:
         payload['tags'] = [{'key': 'Application', 'value': 'nigson'}, {'key': 'Environment', 'value': self.env},
                            {'key': 'SourceCommit', 'value': self.release['source_commit']}]
         reusable = migration and old_image == primary['image'] and old_arch == arch
-        return {'previous': td['taskDefinitionArn'], 'payload': payload, 'reuse': reusable}
+        return {'previous': td['taskDefinitionArn'], 'payload': payload, 'reuse': reusable, 'matches_release': old_image == primary['image'] and old_arch == arch}
 
     def check_scans(self):
         for name, image in self.release['components'].items():
@@ -177,18 +216,38 @@ class Deployer:
                 + 'No task revisions, migrations or services were changed.')
         self.current = returned
         self.targets = {}
+        rollout_blockers = []
         for service in self.services:
             state = self.current.get(self.family(service), {})
             if state.get('status') != 'ACTIVE' or state.get('clusterArn') != self.cluster or state.get('desiredCount', 0) < 1:
                 raise ValueError('Service is missing or inactive; complete runtime activation first: ' + service)
             if (len(state.get('deployments', [])) != 1 or state.get('runningCount') != state['desiredCount'] or
                     state.get('pendingCount', 0) != 0 or state['deployments'][0].get('rolloutState') in {'IN_PROGRESS', 'FAILED'}):
-                raise ValueError('Wait for the existing service rollout to finish: ' + service)
+                deployments = state.get('deployments', [])
+                recoverable = (service in self.recovery_services and state.get('runningCount') == 0
+                    and state.get('pendingCount') == 0 and len(deployments) == 1
+                    and deployments[0].get('rolloutState') in {'IN_PROGRESS','FAILED'}
+                    and deployments[0].get('taskDefinition') == state.get('taskDefinition')
+                    and state.get('clusterArn') == self.cluster)
+                if not recoverable:
+                    rollout = deployments[0].get('rolloutState') if len(deployments)==1 else None
+                    rollout = rollout if rollout in {'IN_PROGRESS','FAILED','COMPLETED'} else 'UNKNOWN'
+                    counts = ', '.join(key+'='+str(state.get(key)) for key in ['desiredCount','runningCount','pendingCount'] if type(state.get(key)) is int)
+                    rollout_blockers.append(service+' ('+counts+'; rollout='+rollout+'; deployments='+str(len(deployments))+')')
+                    continue
+                self.recovering.add(service)
+                self.record.setdefault('recovery',{})[service] = 'EXPLICIT_STOPPED_SERVICE_RECOVERY'
+                self.save()
+                print('Recovery selected for stopped staging service: '+service+'; previous revision is not a verified rollback target',flush=True)
             current = self.template(service, state['taskDefinition'])
             # Terraform may have registered a newer configuration template while
             # the running service intentionally retains its last promoted revision.
             self.targets[service] = self.template(service, self.family(service))
             self.targets[service]['previous'] = current['previous']
+        if rollout_blockers:
+            raise ValueError('Wait for the existing service rollout to finish: '+ '; '.join(rollout_blockers)+
+                '. Explicit staging recovery requires zero running/pending tasks and one matching deployment. '
+                'Select a service or all-stopped-backends; other unhealthy rollouts remain blocked')
         self.migrations = {owner: self.template(owner, self.family(owner, True), True) for owner in self.owners}
         network = copy.deepcopy(self.current[self.family('commerce')].get('networkConfiguration', {}).get('awsvpcConfiguration', {}))
         subnets = sorted(network.get('subnets', []))
@@ -242,19 +301,76 @@ class Deployer:
         if details.get('failures') or len(tasks) != 1 or tasks[0].get('lastStatus') != 'STOPPED':
             raise RuntimeError('Migration outcome is UNKNOWN; inspect receipt before retrying: ' + owner)
         exits = [c.get('exitCode') for c in tasks[0].get('containers', []) if c.get('name') == 'owner-migration']
-        if exits != [0]:
+        receipt['log_group'] = f'/nigson/{self.env}/owner-migrations'
+        receipt['log_stream'] = owner+'/owner-migration/'+receipt['task_arn'].rsplit('/',1)[1]
+        if len(exits) != 1 or type(exits[0]) is not int:
+            self.save()
+            raise RuntimeError('Owner migration exit status is UNKNOWN: '+owner+'. CloudWatch log group: '+
+                               receipt['log_group']+'; stream: '+receipt['log_stream']+'; no automatic retry')
+        receipt['exit_code'] = exits[0]
+        if exits[0] != 0:
             receipt['status'] = 'FAILED'
             self.save()
-            raise RuntimeError('Owner migration failed; no service rollout started: ' + owner)
+            raise RuntimeError('Owner migration failed; no service rollout started: ' + owner+
+                               ' (exit '+str(exits[0])+'). CloudWatch log group: '+receipt['log_group']+
+                               '; stream: '+receipt['log_stream']+'; no automatic retry')
         receipt.update(status='SUCCEEDED', exit_code=0)
         self.save()
 
     def stable(self, service, definition):
         self.aws.wait('services-stable', cluster=self.cluster, services=[self.family(service)])
-        result = self.aws.call('ecs', 'describe-services', cluster=self.cluster, services=[self.family(service)])
-        states = result.get('services', [])
-        if result.get('failures') or len(states) != 1 or states[0].get('taskDefinition') != definition or states[0].get('status') != 'ACTIVE' or states[0].get('clusterArn') != self.cluster or states[0].get('desiredCount', 0) < 1 or len(states[0].get('deployments', [])) != 1 or states[0]['deployments'][0].get('rolloutState') != 'COMPLETED' or states[0].get('runningCount') != states[0].get('desiredCount') or states[0].get('pendingCount', 0) != 0:
-            raise RuntimeError('Service is not healthy on the candidate revision: ' + service)
+        # The CLI waiter checks counts, not rolloutState. Allow ECS to finish
+        # publishing rollout completion without retrying any deployment mutation.
+        for attempt in range(41):
+            result = self.aws.call('ecs', 'describe-services', cluster=self.cluster, services=[self.family(service)])
+            states = result.get('services', [])
+            state = states[0] if len(states) == 1 else {}
+            deployments = state.get('deployments', [])
+            checks = {
+                'service_present': not result.get('failures') and len(states) == 1,
+                'candidate_revision_matches': state.get('taskDefinition') == definition,
+                'service_active': state.get('status') == 'ACTIVE',
+                'cluster_matches': state.get('clusterArn') == self.cluster,
+                'desired_count_positive': type(state.get('desiredCount')) is int and state['desiredCount'] > 0,
+                'single_deployment': len(deployments) == 1,
+                'rollout_completed': len(deployments) == 1 and deployments[0].get('rolloutState') == 'COMPLETED',
+                'running_count_matches': type(state.get('runningCount')) is int and state.get('runningCount') == state.get('desiredCount'),
+                'no_pending_tasks': state.get('pendingCount') == 0,
+            }
+            if all(checks.values()):
+                return
+            rollout = deployments[0].get('rolloutState') if len(deployments) == 1 else None
+            # A deployment may replace tasks while still IN_PROGRESS even after
+            # the counts-only CLI waiter returned. Observe that same candidate
+            # to completion within the original deadline; never restart it here.
+            candidate_valid = all(checks[key] for key in (
+                'service_present','candidate_revision_matches','service_active',
+                'cluster_matches','desired_count_positive','single_deployment'))
+            counts_match = checks['running_count_matches'] and checks['no_pending_tasks']
+            observable = candidate_valid and (rollout == 'IN_PROGRESS' or rollout is None and counts_match)
+            if observable and attempt < 40:
+                if attempt % 4 == 0:
+                    counts = ', '.join(key+'='+str(state[key]) for key in ['desiredCount','runningCount','pendingCount'] if type(state.get(key)) is int)
+                    print('Waiting for ECS rollout completion: '+service+'; candidate revision matches; '+counts,flush=True)
+                time.sleep(15)
+                continue
+            break
+        if not all(checks.values()):
+            details = {'checks': checks, 'counts':{key:state[key] for key in ['desiredCount','runningCount','pendingCount'] if type(state.get(key)) is int},
+                       'deployment_count':len(deployments),
+                       'rollout_state':rollout if rollout in {'IN_PROGRESS','COMPLETED','FAILED'} else 'MISSING' if rollout is None else 'UNKNOWN'}
+            # Service events and rollout failure messages may contain provider payloads.
+            # Only emit fixed flags/counts and validated task ARNs.
+            pattern=rf'arn:aws:ecs:{self.region}:{self.account}:task-definition/{re.escape(self.family(service))}:[0-9]+'
+            for key,value in [('expected_revision',definition),('observed_revision',state.get('taskDefinition'))]:
+                if isinstance(value,str) and re.fullmatch(pattern,value):details[key]=value
+            self.record.setdefault('service_checks',{})[service]=details
+            self.save()
+            failed=', '.join(key for key,passed in checks.items() if not passed)
+            counts=', '.join(key+'='+str(value) for key,value in details['counts'].items())
+            raise RuntimeError('Service is not healthy on the candidate revision: '+service+
+                               '; failed checks: '+failed+'; rollout='+details['rollout_state']+'; '+counts+
+                               '. Inspect ECS deployments and /nigson/'+self.env+'/'+service+' logs; no automatic retry')
 
     def run(self):
         try:
@@ -285,6 +401,9 @@ class Deployer:
         except (ValueError, RuntimeError, KeyError, OSError):
             self.record['status'] = 'FAILED'
             for service in reversed(changed):
+                if service in self.recovering:
+                    self.record['rollback'][service] = 'UNHEALTHY_PREVIOUS_REVISION_NOT_REDEPLOYED'
+                    continue
                 if service == 'identity':
                     self.record['rollback'][service] = 'MANUAL_SCHEMA_COMPATIBILITY_REVIEW_REQUIRED'
                     continue
@@ -303,6 +422,7 @@ class Deployer:
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('environment', choices=['stage', 'prod'])
+    parser.add_argument('--recover-service', choices=['none','commerce','experience','integration','all-stopped-backends'], default='none')
     parser.add_argument('--receipt', type=Path, required=True)
     parser.add_argument('--source-commit', required=True)
     parser.add_argument('--source-run-id', required=True)
@@ -312,7 +432,7 @@ if __name__ == '__main__':
         release = validate_release(json.loads(args.receipt.read_text()), args.environment,
                                    os.environ.get('AWS_EXPECTED_ACCOUNT_ID', ''), os.environ.get('AWS_REGION', ''),
                                    args.source_commit, args.source_run_id, args.source_run_attempt)
-        deployer = Deployer(release, AWS(), ROOT / '.build/backend-deploy')
+        deployer = Deployer(release, AWS(), ROOT / '.build/backend-deploy', recover_service=args.recover_service)
         deployer.run()
         print('Deployment healthy: ' + args.environment + ' / ' + release['source_commit'])
         if os.environ.get('GITHUB_STEP_SUMMARY'):

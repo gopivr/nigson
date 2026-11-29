@@ -17,6 +17,7 @@ export * from './lib/shared-ui';
 export * from './lib/button/button';
 export * from './lib/input/input';
 export * from './lib/qty-stepper/qty-stepper.component';
+export * from './lib/product-card/product-card.component';
 export * from './lib/login-required/login-required.component';
 export * from './lib/country-select/country-select.component';
 export * from './lib/otp-input/otp-input.component';

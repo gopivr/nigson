@@ -1,5 +1,6 @@
 """Private one-shot database/realm provisioning. ECS supplies all secret values."""
 import base64
+import errno
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,71 @@ import zlib
 import psycopg
 from psycopg import sql
 from admin import Admin
-from database import bootstrap as identity_database
+from database import bootstrap as identity_database, temporary_owner_membership
+
+
+
+SAFE_FAILURE_CODES = {
+    'RUNTIME_SETUP_CONFIGURATION_REQUIRED', 'RUNTIME_DATABASE_TARGET_REJECTED',
+    'POSTGRESQL_18_REQUIRED', 'OWNER_ROLE_PRIVILEGE_DRIFT', 'OWNER_SCHEMA_DRIFT',
+    'APPROVED_PGVECTOR_VERSION_REQUIRED', 'OWNER_LOGIN_REJECTED', 'FIRST_ACCOUNT_STAGING_ONLY',
+    'UNEXPECTED_REALM', 'UNEXPECTED_SETUP_MODE', 'IDENTITY_DATABASE_INPUT_REQUIRED',
+    'VERIFIED_IDENTITY_DATABASE_TLS_REQUIRED', 'DEDICATED_IDENTITY_BOOTSTRAP_REQUIRED',
+    'IDENTITY_ROLE_PRIVILEGE_DRIFT', 'IDENTITY_DATABASE_OWNER_DRIFT',
+}
+
+
+def failure_category(error):
+    if isinstance(error, ValueError) and str(error) in SAFE_FAILURE_CODES:
+        return str(error)
+    if isinstance(error, json.JSONDecodeError):
+        return 'CONFIGURATION_JSON_INVALID'
+    if isinstance(error, PermissionError):
+        return 'FILESYSTEM_PERMISSION_DENIED'
+    if isinstance(error, FileNotFoundError):
+        return 'TEMPORARY_DIRECTORY_UNAVAILABLE' if error.errno == errno.ENOENT else 'CONFIGURATION_FILE_NOT_FOUND'
+    if isinstance(error, OSError):
+        if error.errno == errno.EROFS:
+            return 'FILESYSTEM_READ_ONLY'
+        if error.errno == errno.ENOSPC:
+            return 'EPHEMERAL_STORAGE_FULL'
+    if isinstance(error, TypeError):
+        return 'CONFIGURATION_TYPE_INVALID'
+    if isinstance(error, KeyError):
+        return 'CONFIGURATION_KEY_MISSING'
+    if isinstance(error, psycopg.Error):
+        state = error.sqlstate
+        categories = {'42501':'DATABASE_INSUFFICIENT_PRIVILEGE', '28P01':'DATABASE_AUTHENTICATION_FAILED',
+                      '28000':'DATABASE_AUTHORIZATION_FAILED', '3D000':'DATABASE_NOT_FOUND',
+                      '42P04':'DATABASE_ALREADY_EXISTS', '42710':'DATABASE_OBJECT_ALREADY_EXISTS',
+                      '3F000':'DATABASE_SCHEMA_NOT_FOUND', '23505':'DATABASE_UNIQUE_VIOLATION',
+                      '40P01':'DATABASE_DEADLOCK', '40001':'DATABASE_SERIALIZATION_FAILURE'}
+        if state in categories:
+            return categories[state] + ' SQLSTATE=' + state
+        # Connection failures often have no SQLSTATE. Never print libpq error text.
+        if isinstance(error, psycopg.OperationalError):
+            return 'DATABASE_CONNECTION_FAILED'
+        return 'DATABASE_OPERATION_FAILED'
+    return 'UNCLASSIFIED_SETUP_FAILURE'
+
+
+class SetupPhaseFailure(Exception):
+    def __init__(self, phase, category):
+        self.phase, self.category = phase, category
+
+
+def run_phase(phase, operation, *args, **kwargs):
+    print('RUNTIME_SETUP_PHASE=' + phase, flush=True)
+    try:
+        return operation(*args, **kwargs)
+    except Exception as error:
+        raise SetupPhaseFailure(phase, failure_category(error)) from None
+
+
+def safe_failure_message(error):
+    if isinstance(error, SetupPhaseFailure):
+        return 'RUNTIME_PROVISIONING_FAILED phase=' + error.phase + ' category=' + error.category
+    return 'RUNTIME_PROVISIONING_FAILED phase=configuration category=' + failure_category(error)
 
 
 def required(name):
@@ -34,22 +99,24 @@ def database_roles(host, user, password, ca, owners, credentials):
                     if suffix=='audit':connection.execute(sql.SQL('CREATE ROLE {} NOLOGIN').format(sql.Identifier(role)))
                     else:connection.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS').format(sql.Identifier(role),sql.Literal(credentials[role])))
                 connection.execute(sql.SQL('ALTER ROLE {} SET search_path={}').format(sql.Identifier(role),sql.Identifier(owner)))
-            current=connection.execute('SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname=%s',(owner,)).fetchone()
-            if current and current[0]!='nigson_'+owner+'_migrator':raise ValueError('OWNER_SCHEMA_DRIFT')
-            connection.execute(sql.SQL('CREATE SCHEMA IF NOT EXISTS {} AUTHORIZATION {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+owner+'_migrator')))
-            connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(sql.Identifier(owner)))
-            for suffix in ['app','audit']:
-                role='nigson_'+owner+'_'+suffix
-                connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier(role)))
-                connection.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(owner),sql.Identifier(role)))
         for owner in owners:
-            for other in owners:
-                if owner!=other:
-                    for suffix in ['migrator','app','audit']:
-                        connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+other+'_'+suffix)))
+            with temporary_owner_membership(connection, 'nigson_'+owner+'_migrator'):
+                current=connection.execute('SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname=%s',(owner,)).fetchone()
+                if current and current[0]!='nigson_'+owner+'_migrator':raise ValueError('OWNER_SCHEMA_DRIFT')
+                connection.execute(sql.SQL('CREATE SCHEMA IF NOT EXISTS {} AUTHORIZATION {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+owner+'_migrator')))
+                connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(sql.Identifier(owner)))
+                for suffix in ['app','audit']:
+                    role='nigson_'+owner+'_'+suffix
+                    connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier(role)))
+                    connection.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(owner),sql.Identifier(role)))
+                for other in owners:
+                    if owner!=other:
+                        for suffix in ['migrator','app','audit']:
+                            connection.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(sql.Identifier(owner),sql.Identifier('nigson_'+other+'_'+suffix)))
         if 'ai' in owners:
-            connection.execute('CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA ai')
-            if connection.execute("SELECT extversion FROM pg_extension WHERE extname='vector' AND extnamespace='ai'::regnamespace").fetchone()!=('0.8.2',):raise ValueError('APPROVED_PGVECTOR_VERSION_REQUIRED')
+            with temporary_owner_membership(connection, 'nigson_ai_migrator'):
+                connection.execute('CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA ai')
+                if connection.execute("SELECT extversion FROM pg_extension WHERE extname='vector' AND extnamespace='ai'::regnamespace").fetchone()!=('0.8.2',):raise ValueError('APPROVED_PGVECTOR_VERSION_REQUIRED')
     # Existing passwords are verified, never implicitly rotated.
     for role,value in credentials.items():
         with psycopg.connect(**connection_args,user=role,password=value) as connection:
@@ -60,24 +127,24 @@ def main():
     if required('APP_ENV')!='stage':raise ValueError('FIRST_ACCOUNT_STAGING_ONLY')
     mode=required('SETUP_MODE')
     if mode=='database':
-        with tempfile.TemporaryDirectory() as folder:
+        with run_phase('temporary_storage', tempfile.TemporaryDirectory, dir='/tmp') as folder:
             ca=Path(folder)/'rds.pem';ca.write_text(required('SETUP_DB_CA_PEM'));ca.chmod(0o600)
             owners=json.loads(required('SETUP_OWNERS'))
             credentials={'nigson_'+owner+'_'+kind:required('SETUP_'+owner.upper()+'_'+kind.upper()+'_PASSWORD') for owner in owners for kind in ['migrator','app']}
-            database_roles(required('SETUP_DATABASE_HOST'),required('SETUP_DATABASE_ADMIN_USER'),required('SETUP_DATABASE_ADMIN_PASSWORD'),str(ca),owners,credentials)
+            run_phase('owner_database', database_roles, required('SETUP_DATABASE_HOST'),required('SETUP_DATABASE_ADMIN_USER'),required('SETUP_DATABASE_ADMIN_PASSWORD'),str(ca),owners,credentials)
             dsn=psycopg.conninfo.make_conninfo(host=required('SETUP_IDENTITY_DATABASE_HOST'),port=5432,dbname='postgres',user=required('SETUP_IDENTITY_ADMIN_USER'),password=required('SETUP_IDENTITY_ADMIN_PASSWORD'),sslmode='verify-full',sslrootcert=str(ca))
-            identity_database(dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),'stage')
+            run_phase('identity_database', identity_database, dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),'stage')
     elif mode=='realm':
         policy=json.loads(zlib.decompress(base64.b64decode(required('SETUP_REALM_POLICY'))))
         if policy.get('realm')!='nigson-stage':raise ValueError('UNEXPECTED_REALM')
         secrets={client['clientId']:required('SETUP_CLIENT_'+client['clientId'].removeprefix('nigson-').upper()) for client in policy['clients']}
         admin=Admin(required('SETUP_ADMIN_ORIGIN'),None)
-        admin.login(required('SETUP_BOOTSTRAP_USER'),required('SETUP_BOOTSTRAP_PASSWORD'))
-        admin.provision(policy,secrets)
+        run_phase('realm_login', admin.login, required('SETUP_BOOTSTRAP_USER'),required('SETUP_BOOTSTRAP_PASSWORD'))
+        run_phase('realm_provision', admin.provision, policy,secrets)
     else:raise ValueError('UNEXPECTED_SETUP_MODE')
     print('RUNTIME_'+mode.upper()+'_PROVISIONED')
 
 
 if __name__=='__main__':
     try:main()
-    except Exception:raise SystemExit('RUNTIME_PROVISIONING_FAILED: verify task configuration and database/identity readiness; no credentials were logged') from None
+    except Exception as error:raise SystemExit(safe_failure_message(error)) from None

@@ -80,7 +80,8 @@ locals {
       health_path             = name == "ai" ? "/health" : "/actuator/health/readiness"
       probe_command           = name == "ai" ? ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8084/health')"] : ["CMD", "java", "-cp", "/app/probe", "HealthProbe"]
       environment = merge({
-        APP_ENV = var.environment, NIGSON_PRODUCT_PHASE = tostring(var.product_phase)
+        APP_ENV                  = var.environment, NIGSON_PRODUCT_PHASE = tostring(var.product_phase)
+        NIGSON_PROBLEM_TYPE_BASE = "https://api.${var.zone_name}/problems"
         }, lookup(var.application_environment, name, {
       }))
       secret_arns = merge({
@@ -451,8 +452,11 @@ output "infrastructure" {
     secret_arns                = module.secrets.secret_arns
     migration_task_definitions = try(module.migrations[0].task_definition_arns, {
     })
-    applications_activated             = var.activate_applications
-    identity_activated                 = var.activate_identity
+    applications_activated = var.activate_applications
+    identity_activated     = var.activate_identity
+    runtime_task_definitions = merge(module.compute.task_definition_arns, {
+      identity = module.identity.keycloak_task_definition_arn
+    })
     identity_bootstrap_task_definition = module.identity.bootstrap_task_definition_arn
     identity_security_group_id         = module.identity.identity_security_group_id
     key_administrator_principal_arn    = local.operator
@@ -621,4 +625,21 @@ output "deployment_configuration" {
       cpu_architecture                = var.cpu_architecture
     }
   }
+}
+
+
+# ECR layer downloads use S3 gateway addresses outside the VPC CIDR.
+# Setup tasks share the migration security group; all image consumers need this.
+resource "aws_vpc_security_group_egress_rule" "image_layers" {
+  for_each = merge(module.compute.service_security_group_ids, {
+    identity   = module.identity.identity_security_group_id
+    migrations = module.database.migration_task_security_group_id
+  })
+  security_group_id = each.value
+  prefix_list_id    = module.network.s3_prefix_list_id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  description       = "ECR image layers through the regional S3 gateway endpoint"
+  tags              = { Application = "nigson", Environment = var.environment, Service = each.key }
 }

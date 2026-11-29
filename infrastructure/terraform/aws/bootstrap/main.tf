@@ -341,15 +341,19 @@ locals {
     { Sid = "CreateInitialServices", Effect = "Allow", Action = ["ecs:CreateService", "ecs:TagResource"], Resource = local.deploy_service_arns, Condition = { ArnEquals = { "ecs:cluster" = local.deploy_cluster_arn } } },
     { Sid = "InspectInitialTasks", Effect = "Allow", Action = ["ecs:DescribeClusters", "ecs:ListTasks"], Resource = local.deploy_cluster_arn },
     { Sid = "ReadTaskTags", Effect = "Allow", Action = ["ecs:ListTagsForResource"], Resource = concat(local.setup_definition_arns, local.deploy_service_arns, [local.deploy_cluster_arn]) },
+    { Sid = "RepairOwnerDatabaseEgress", Effect = "Allow", Action = ["ec2:AuthorizeSecurityGroupEgress"], Resource = "arn:aws:ec2:${var.region}:${var.expected_account_id}:security-group/*", Condition = { StringEquals = { "aws:ResourceTag/Application" = "nigson", "aws:ResourceTag/Environment" = var.environment, "aws:ResourceTag/Service" = local.migration_owners } } },
+    { Sid = "CreateTaggedDatabaseRule", Effect = "Allow", Action = ["ec2:AuthorizeSecurityGroupEgress"], Resource = "arn:aws:ec2:${var.region}:${var.expected_account_id}:security-group-rule/*", Condition = { StringEquals = { "aws:RequestTag/Application" = "nigson", "aws:RequestTag/Environment" = var.environment } } },
+    { Sid = "TagNewDatabaseRule", Effect = "Allow", Action = ["ec2:CreateTags"], Resource = "arn:aws:ec2:${var.region}:${var.expected_account_id}:security-group-rule/*", Condition = { StringEquals = { "ec2:CreateAction" = "AuthorizeSecurityGroupEgress", "aws:RequestTag/Application" = "nigson", "aws:RequestTag/Environment" = var.environment } } },
     { Sid = "InitialRoutes", Effect = "Allow", Action = ["elasticloadbalancing:CreateRule", "elasticloadbalancing:AddTags", "elasticloadbalancing:SetRulePriorities"], Resource = ["arn:aws:elasticloadbalancing:${var.region}:${var.expected_account_id}:listener/app/nigson-${var.environment}/*/*", "arn:aws:elasticloadbalancing:${var.region}:${var.expected_account_id}:listener-rule/app/nigson-${var.environment}/*/*/*"] },
     { Sid = "InitialScaling", Effect = "Allow", Action = ["application-autoscaling:RegisterScalableTarget", "application-autoscaling:PutScalingPolicy", "application-autoscaling:TagResource"], Resource = "arn:aws:application-autoscaling:${var.region}:${var.expected_account_id}:scalable-target/*", Condition = { StringEqualsIfExists = { "application-autoscaling:service-namespace" = "ecs", "application-autoscaling:scalable-dimension" = "ecs:service:DesiredCount" } } },
     { Sid = "ServiceLinkedRoles", Effect = "Allow", Action = ["iam:CreateServiceLinkedRole"], Resource = ["arn:aws:iam::${var.expected_account_id}:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS", "arn:aws:iam::${var.expected_account_id}:role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService"], Condition = { StringEquals = { "iam:AWSServiceName" = ["ecs.amazonaws.com", "ecs.application-autoscaling.amazonaws.com"] } } }
   ])
 }
 resource "aws_iam_policy" "github_runtime_setup" {
-  for_each = { for index, statements in chunklist(local.runtime_setup_statements, 6) : tostring(index) => statements }
+  # Chunk homogeneous indices: IAM statements have heterogeneous object types.
+  for_each = { for index, indices in chunklist(range(length(local.runtime_setup_statements)), 6) : tostring(index) => indices }
   name     = "nigson-${var.environment}-first-runtime-${each.key}"
-  policy   = jsonencode({ Version = "2012-10-17", Statement = each.value })
+  policy   = jsonencode({ Version = "2012-10-17", Statement = [for index in each.value : local.runtime_setup_statements[index]] })
 }
 resource "aws_iam_role_policy_attachment" "github_runtime_setup" {
   for_each   = aws_iam_policy.github_runtime_setup

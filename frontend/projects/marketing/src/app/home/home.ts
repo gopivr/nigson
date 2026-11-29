@@ -1,4 +1,5 @@
-import { Component, HostListener, OnInit, OnDestroy, inject, computed } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, OnDestroy, inject, computed } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { 
@@ -10,7 +11,7 @@ import {
   LucideChevronLeft,
   LucideChevronRight
 } from '@lucide/angular';
-import { CatalogService, ShopService, CmsService, QtyStepperComponent } from 'shared-ui';
+import { CatalogService, ShopService, CmsService, ProductCardComponent } from 'shared-ui';
 
 @Component({
   selector: 'app-home',
@@ -25,7 +26,7 @@ import { CatalogService, ShopService, CmsService, QtyStepperComponent } from 'sh
     LucideHeadphones,
     LucideChevronLeft,
     LucideChevronRight,
-    QtyStepperComponent
+    ProductCardComponent
   ],
   templateUrl: './home.html',
 })
@@ -33,6 +34,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   catalog = inject(CatalogService);
   shop = inject(ShopService);
   cms = inject(CmsService);
+  private destroyRef = inject(DestroyRef);
 
   /** CMS sections for the home page (reads published content) */
   private sections = this.cms.getPageSections('home');
@@ -132,15 +134,11 @@ export class HomeComponent implements OnInit, OnDestroy {
   wholesaleImage = '/assets/nigson-wholesale.jpg';
   lifestyleWork  = '/assets/nigson-lifestyle-work.jpg';
 
-  get products() {
-    return this.catalog.products().filter((prod: any) => this.catalog.isDeal(prod)).slice(0, 4).map((prod: any) => ({
-      name: prod.name,
-      detail: prod.description,
-      price: this.catalog.formatPrice(prod.priceMinorUnits ?? 0),
-      image: this.catalog.imageFor(prod.categoryName ?? ""),
-      product: prod
-    }));
-  }
+  products = computed(() => {
+    const all = this.catalog.products();
+    const deals = all.filter(prod => this.catalog.isDeal(prod));
+    return (deals.length ? deals : all).slice(0, 4);
+  });
 
   // ── carousel state ────────────────────────────────────────────────────────
   get N() { return this.carouselSlides().length || 1; }
@@ -153,7 +151,12 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   mod(n: number) { return ((n % this.N) + this.N) % this.N; }
 
-  ngOnInit() { this.startInterval(); }
+  ngOnInit() {
+    this.startInterval();
+    if (!this.catalog.loaded() && !this.catalog.loading()) {
+      this.catalog.loadProducts({ size: 20 }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+    }
+  }
   ngOnDestroy() { if (this.intervalId) clearInterval(this.intervalId); }
 
   startInterval() {

@@ -36,7 +36,9 @@ def derive(applied, infrastructure, release, aws):
                   'NIGSON_PRIVATE_PEER_CIDRS':','.join(infrastructure['private_subnet_cidrs']),
                   'NIGSON_ACTOR_PUBLIC_KEYS':json.dumps({kid:public},separators=(',',':')),
                   'NIGSON_PROVIDERS_ENABLED':'false','NIGSON_PANDAGO_ENABLED':'false','NIGSON_TERMII_ENABLED':'false',
-                  'NIGSON_FILES_ENABLED':'false','LAUNCH_COUNTRY':'NG','LAUNCH_MARKET':'NG','LAUNCH_CURRENCY':'NGN'}
+                  'NIGSON_FILES_ENABLED':'false','LAUNCH_COUNTRY':'NG','LAUNCH_MARKET':'NG','LAUNCH_CURRENCY':'NGN',
+                  # Non-local boundaries refuse to start without an approved HTTPS problem-type base.
+                  'NIGSON_PROBLEM_TYPE_BASE':infrastructure['api_url']+'/problems'}
         if owner=='commerce':defaults.update(NIGSON_ACTOR_KMS_KEY=actor,NIGSON_ACTOR_KEY_ID=kid,NIGSON_ACTOR_PUBLIC_KEY=public,
             NIGSON_SESSION_KMS_KEY=session,NIGSON_SESSION_KEY_REVISION=REVISION,
             NIGSON_BFF_CALLBACK=infrastructure['frontend_url']+'/bff/callback',NIGSON_BFF_ALLOWED_ORIGINS=infrastructure['frontend_url'],

@@ -16,13 +16,17 @@ public final class LeadValues {
     public static final Pattern EMAIL=Pattern.compile("(?i)^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$");
     public record Enquiry(String type,String name,String email,String phone,String subject,String message,String antiSpamToken) {}
     public record Created(UUID id,String state,java.time.Instant receivedAt) {}
+    public record RequestedItem(UUID skuId,String quantity) {}
     public record Lead(UUID id,String type,String subject,String name,String email,String phone,String message,String state,
-                       String priority,UUID assignedTo,java.time.Instant followUpAt,long version,java.time.Instant createdAt) {}
+                       String priority,UUID assignedTo,java.time.Instant followUpAt,long version,java.time.Instant createdAt,
+                       List<RequestedItem> requestedItems) {
+        public Lead { requestedItems=requestedItems==null?List.of():List.copyOf(requestedItems); }
+    }
     public record Activity(String kind,String note,java.time.Instant createdAt) {}
     public record Detail(UUID id,String type,String subject,String name,String email,String phone,String message,String state,String priority,
-                         UUID assignedTo,java.time.Instant followUpAt,long version,java.time.Instant createdAt,List<Activity> activities) {
-        public Detail { activities=List.copyOf(activities); }
-        public Detail(Lead lead,List<Activity> activities){this(lead.id(),lead.type(),lead.subject(),lead.name(),lead.email(),lead.phone(),lead.message(),lead.state(),lead.priority(),lead.assignedTo(),lead.followUpAt(),lead.version(),lead.createdAt(),activities);}
+                         UUID assignedTo,java.time.Instant followUpAt,long version,java.time.Instant createdAt,List<RequestedItem> requestedItems,List<Activity> activities) {
+        public Detail { requestedItems=requestedItems==null?List.of():List.copyOf(requestedItems); activities=List.copyOf(activities); }
+        public Detail(Lead lead,List<Activity> activities){this(lead.id(),lead.type(),lead.subject(),lead.name(),lead.email(),lead.phone(),lead.message(),lead.state(),lead.priority(),lead.assignedTo(),lead.followUpAt(),lead.version(),lead.createdAt(),lead.requestedItems(),activities);}
     }
     public record Page<T>(List<T> items,int page,int size,long totalElements,long totalPages) { public Page { items=List.copyOf(items); } }
     public record Patch(String state,boolean hasState,UUID assignedTo,boolean hasAssignedTo,String priority,boolean hasPriority,

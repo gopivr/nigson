@@ -124,6 +124,8 @@ resource "aws_db_parameter_group" "identity" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    # Match AWS's recorded method; its default cannot be changed independently of the value.
+    apply_method = "pending-reboot"
   }
   parameter {
     name  = "log_statement"
@@ -275,24 +277,10 @@ resource "aws_iam_role" "task" {
   assume_role_policy = aws_iam_role.execution.assume_role_policy
   tags               = local.tags
 }
-resource "aws_ecs_task_definition" "identity" {
-  # Keep running and rollback revisions available after template updates.
-  skip_destroy             = true
-  count                    = var.provision_tasks ? 1 : 0
-  family                   = local.name
-  network_mode             = "awsvpc"
-  requires_compatibilities = ["FARGATE"]
-  cpu                      = "1024"
-  memory                   = "2048"
-  execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
-  runtime_platform {
-    operating_system_family = "LINUX"
-    cpu_architecture        = var.cpu_architecture
-  }
-  volume { name = "identity-data" }
-  volume { name = "identity-tmp" }
-  container_definitions = jsonencode([{
+# Share configuration objects, not provider-normalized task JSON. ECS provider
+# normalization must not change another resource's input during apply.
+locals {
+  identity_container = {
     name         = "keycloak", image = var.identity_image, essential = true, user = "1000:0", readonlyRootFilesystem = true,
     command      = ["start", "--optimized"], stopTimeout = 120,
     portMappings = [for port in [8443, 9000, 7800, 57800] : { containerPort = port, protocol = "tcp" }],
@@ -309,8 +297,29 @@ resource "aws_ecs_task_definition" "identity" {
     } : { name = name, valueFrom = ref } if ref != null && (var.tls_mode == "secret-pem" || !contains(["NIGSON_IDENTITY_CERT_PEM", "NIGSON_IDENTITY_KEY_PEM"], name))],
     linuxParameters  = { capabilities = { drop = ["ALL"] }, initProcessEnabled = true },
     logConfiguration = { logDriver = "awslogs", options = { awslogs-group = aws_cloudwatch_log_group.identity.name, awslogs-region = data.aws_region.current.region, awslogs-stream-prefix = "keycloak" } }
-  }])
-  tags = local.tags
+  }
+}
+
+resource "aws_ecs_task_definition" "identity" {
+  lifecycle { create_before_destroy = true }
+  # Keep running and rollback revisions available after template updates.
+  skip_destroy             = true
+  count                    = var.provision_tasks ? 1 : 0
+  family                   = local.name
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "1024"
+  memory                   = "2048"
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task.arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = var.cpu_architecture
+  }
+  volume { name = "identity-data" }
+  volume { name = "identity-tmp" }
+  container_definitions = jsonencode([local.identity_container])
+  tags                  = local.tags
 }
 resource "aws_ecs_service" "identity" {
   count                              = var.provision_tasks && var.provision_service ? 1 : 0
@@ -471,6 +480,8 @@ resource "aws_iam_role_policy" "bootstrap_execution" {
   ]) })
 }
 resource "aws_ecs_task_definition" "bootstrap" {
+  lifecycle { create_before_destroy = true }
+  skip_destroy             = true
   count                    = var.provision_tasks ? 1 : 0
   family                   = "${local.name}-bootstrap"
   network_mode             = "awsvpc"
@@ -485,9 +496,14 @@ resource "aws_ecs_task_definition" "bootstrap" {
   }
   volume { name = "identity-data" }
   volume { name = "identity-tmp" }
-  container_definitions = jsonencode([for container in jsondecode(aws_ecs_task_definition.identity[0].container_definitions) : merge(container, {
+  container_definitions = jsonencode([merge(local.identity_container, {
     command = ["bootstrap-admin", "user"],
-    secrets = concat(container.secrets, [{ name = "KC_BOOTSTRAP_ADMIN_USERNAME", valueFrom = var.bootstrap_secret_refs.username }, { name = "KC_BOOTSTRAP_ADMIN_PASSWORD", valueFrom = var.bootstrap_secret_refs.password }])
+    secrets = [for name, secret in {
+      for entry in concat(local.identity_container.secrets, [
+        { name = "KC_BOOTSTRAP_ADMIN_USERNAME", valueFrom = var.bootstrap_secret_refs.username },
+        { name = "KC_BOOTSTRAP_ADMIN_PASSWORD", valueFrom = var.bootstrap_secret_refs.password }
+      ]) : entry.name => entry
+    } : secret]
   })])
   tags = local.tags
 }

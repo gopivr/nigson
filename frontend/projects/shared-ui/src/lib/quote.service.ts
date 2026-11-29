@@ -41,6 +41,19 @@ export interface QuoteRequestsPage {
   totalPages: number;
 }
 
+export interface AcceptedQuoteCheckout {
+  order?: { id: string; [key: string]: unknown };
+  payment?: {
+    attemptId?: string;
+    state?: string;
+    checkoutUrl?: string | null;
+    reference?: string | null;
+  } | null;
+  /** Compatibility with an older acknowledgement shape. */
+  orderId?: string;
+  [key: string]: unknown;
+}
+
 @Injectable({ providedIn: "root" })
 export class QuoteService {
   private http = inject(HttpClient);
@@ -79,6 +92,13 @@ export class QuoteService {
     const cleanedPhone = rawPhone ? rawPhone.slice(0, 32) : undefined;
     const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : null;
 
+    // Submit the exact API contract. SKU and quantity are already first-class
+    // product fields and must not be duplicated into the free-text message.
+    const fullMessage = (payload.message || 'Wholesale pricing quote requested')
+      .replace(/[\u0000-\u001F\u007F-\u009F]+/g, ' ')
+      .trim()
+      .slice(0, 10000);
+
     const directPayload: any = {
       marketId: payload.marketId,
       products: (payload.products || []).map(p => ({
@@ -86,7 +106,7 @@ export class QuoteService {
         quantity: String(p.quantity || '1').trim()
       })),
       subject: (payload.subject || 'Quote Request').trim().slice(0, 200),
-      message: (payload.message || 'Wholesale pricing quote requested').trim().slice(0, 10000),
+      message: fullMessage,
       contact: {
         name: cleanedName,
         email: cleanedEmail
@@ -109,13 +129,11 @@ export class QuoteService {
       directHeaders['X-CSRF-TOKEN'] = csrf;
     }
 
-    // Structured quote details for staff viewing in admin portal
     const productLine = payload.productName || 'Catalogue Product';
     const skuCode = payload.skuCode || payload.products?.[0]?.skuId || 'N/A';
     const qty = payload.products?.[0]?.quantity || '1';
-    const structuredSuffix = `\n\n--- Quote Request Details ---\nProduct: ${productLine}\nSKU: ${skuCode}\nQuantity: ${qty}\n[Product SKU: ${skuCode} | Qty: ${qty}]`;
-    const fullMessage = ((payload.message || '') + structuredSuffix).trim().slice(0, 10000);
-
+    const structuredSuffix = ` — Product: ${productLine}; SKU: ${skuCode}; Quantity: ${qty}; [Product SKU: ${skuCode} | Qty: ${qty}]`;
+    const fallbackMessage = (fullMessage + structuredSuffix).slice(0, 10000);
     const fallback$ = from(
       this.recaptcha.execute('lead_submit').catch(() => 'local-dev-recaptcha-override')
     ).pipe(
@@ -125,7 +143,7 @@ export class QuoteService {
           name: cleanedName,
           email: cleanedEmail,
           subject: (payload.subject || `Quote request - ${productLine}`).trim().slice(0, 200),
-          message: fullMessage,
+          message: fallbackMessage,
           antiSpamToken: token || 'local-dev-recaptcha-override'
         };
         if (normalizedPhone) {
@@ -146,28 +164,34 @@ export class QuoteService {
       })
     );
 
-    // If active customer session with CSRF exists, try direct Commerce BFF route first
-    if (this.session.authenticated() && this.session.isCustomer() && csrf) {
-      return this.http.post<QuoteRequestCreated>('/api/v1/quote-requests', directPayload, {
-        headers: directHeaders,
-        withCredentials: true
-      }).pipe(
-        catchError(err => {
-          console.warn('[QuoteService] Direct /api/v1/quote-requests failed, submitting quote as lead enquiry:', err);
-          return fallback$;
-        }),
+    // Quote requests must remain structured. Do not silently downgrade them to
+    // a generic enquiry, otherwise SKU and quantity are lost for Admin offers.
+    if (!this.session.authenticated() || !this.session.isCustomer()) {
+      return of(null as never).pipe(
+        switchMap(() => { throw new Error('Please sign in as a customer before requesting a quote.'); }),
         finalize(() => this.submitting.set(false))
       );
     }
+    return this.http.post<QuoteRequestCreated>('/api/v1/quote-requests', directPayload, {
+      headers: directHeaders,
+      withCredentials: true
+    }).pipe(finalize(() => this.submitting.set(false)));
+  }
 
-    // Otherwise (guest, admin/staff, or missing CSRF), submit directly to quote lead intake
-    return fallback$.pipe(
-      catchError(err => {
-        console.error('[QuoteService] Fallback quote enquiry failed:', err);
-        throw err;
-      }),
-      finalize(() => this.submitting.set(false))
-    );
+  loadQuote(quoteId: string): Observable<any> {
+    return this.http.get<any>(`/api/v1/quotes/${encodeURIComponent(quoteId)}`);
+  }
+
+  getQuoteDelivery(quoteId: string, input: Record<string, unknown>, version: number): Observable<any> {
+    return this.http.post<any>(`/api/v1/quotes/${encodeURIComponent(quoteId)}/delivery-quotes`, input, {
+      headers: { 'If-Match': `"${version}"`, 'Idempotency-Key': crypto.randomUUID() }, withCredentials: true
+    });
+  }
+
+  acceptQuote(quoteId: string, input: { revisionId: string; addressId: string; carrierQuoteId: string }, version: number): Observable<AcceptedQuoteCheckout> {
+    return this.http.post<AcceptedQuoteCheckout>(`/api/v1/quotes/${encodeURIComponent(quoteId)}/accept`, input, {
+      headers: { 'If-Match': `"${version}"`, 'Idempotency-Key': crypto.randomUUID() }, withCredentials: true
+    });
   }
 
   statusLabel(status: string): string {

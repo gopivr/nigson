@@ -22,6 +22,7 @@ public final class SafeJsonEncoder extends EncoderBase<ILoggingEvent> {
  }
  private static String safeMessage(ILoggingEvent event){
   String raw=event.getMessage();
+  if("org.springframework.boot.SpringApplication".equals(event.getLoggerName()) && "Application run failed".equals(raw))return startupFailure(event);
   if(Set.of("REQUEST_COMPLETE","REQUEST_FAILED","OUTBOX_RELAY_UNAVAILABLE","EVENT_POLL_UNAVAILABLE","AUDIT_PERSISTED").contains(raw))return raw;
   String formatted=event.getFormattedMessage();
   Matcher callback=Pattern.compile("BFF_CALLBACK_(?:FILTER_)?REJECTED stage=([a-z_]+)").matcher(formatted);
@@ -31,6 +32,39 @@ public final class SafeJsonEncoder extends EncoderBase<ILoggingEvent> {
   Matcher trust=Pattern.compile("OIDC_TRUST_DENIED category=(RESPONSE|ACCESS_SIGNATURE|ID_SIGNATURE|BINDING)").matcher(formatted);
   if(trust.matches())return formatted;
   return "OPERATOR_EVENT";
+ }
+ private static String startupFailure(ILoggingEvent event){
+  var categories=new LinkedHashSet<String>();var sources=new LinkedHashSet<String>();
+  var cause=event.getThrowableProxy();
+  for(int depth=0;cause!=null&&depth<16;depth++,cause=cause.getCause()){
+   String category=switch(cause.getClassName()){
+    case "org.springframework.beans.factory.UnsatisfiedDependencyException" -> "DEPENDENCY_INJECTION";
+    case "org.springframework.beans.factory.BeanCreationException","org.springframework.beans.BeanInstantiationException" -> "BEAN_CREATION";
+    case "org.springframework.boot.context.properties.bind.BindException","org.springframework.boot.context.properties.ConfigurationPropertiesBindException" -> "CONFIGURATION_BINDING";
+    case "org.springframework.util.PlaceholderResolutionException" -> "CONFIGURATION_PLACEHOLDER";
+    case "java.lang.IllegalArgumentException" -> "CONFIGURATION_REJECTED";
+    case "java.lang.IllegalStateException" -> "STATE_REJECTED";
+    case "org.postgresql.util.PSQLException" -> "DATABASE_ERROR";
+    case "java.net.ConnectException" -> "CONNECTION_FAILED";
+    case "java.net.UnknownHostException" -> "DNS_FAILED";
+    case "javax.net.ssl.SSLHandshakeException" -> "TLS_HANDSHAKE_FAILED";
+    case "java.nio.file.AccessDeniedException" -> "FILESYSTEM_ACCESS_DENIED";
+    case "java.lang.NoSuchMethodError","java.lang.NoClassDefFoundError","java.lang.ClassNotFoundException" -> "CLASSPATH_ERROR";
+    default -> "UNCLASSIFIED_CAUSE";
+   };
+   categories.add(category);
+   // Source locations come from application stack metadata, never exception text.
+   var frames=cause.getStackTraceElementProxyArray();
+   if(frames!=null)for(var proxy:frames){
+    var frame=proxy.getStackTraceElement();String file=frame.getFileName();
+    if(frame.getClassName().startsWith("com.nigson.")&&file!=null&&file.matches("[A-Za-z0-9_]+\\.java")&&frame.getLineNumber()>0){
+     if(sources.size()<6)sources.add(file+":"+frame.getLineNumber());
+     break;
+    }
+   }
+  }
+  if(categories.isEmpty())categories.add("NO_THROWABLE_METADATA");
+  return "STARTUP_FAILED categories="+String.join(",",categories)+(sources.isEmpty()?"":" sources="+String.join(",",sources));
  }
  private static String errorCode(String value){return value!=null&&Set.of("VALIDATION_ERROR","AUTH_REQUIRED","ACCESS_DENIED","NOT_FOUND","CONFLICT","IDEMPOTENCY_HASH_MISMATCH","IDEMPOTENCY_IN_PROGRESS","VERSION_MISMATCH","BUSINESS_RULE_VIOLATION","INVALID_TRANSITION","FEATURE_DISABLED","RATE_LIMITED","PROVIDER_UNAVAILABLE","PROVIDER_OUTCOME_UNKNOWN","INTERNAL_ERROR","BODY_TOO_LARGE","UNSUPPORTED_MEDIA_TYPE","METHOD_NOT_ALLOWED","REQUEST_REJECTED","OUTBOX_PUBLISH_FAILED","EVENT_PROCESS_FAILED").contains(value)?value:null;}
  private static String safe(String value,String pattern){return value!=null&&value.matches(pattern)?value:null;}

@@ -74,12 +74,13 @@ export class CartService {
   readonly syncing = signal(false);
   readonly pricingError = signal<string | null>(null);
   readonly reviewRequired = signal(false);
-  readonly readyForCheckout = computed(() => !this.loading() && !this.syncing() && !this.pricingError() && !this.reviewRequired() && this.items().length > 0 && this.selectedItems().every(item=>!item.purchaseError));
+  readonly readyForCheckout = computed(() => !this.loading() && !this.syncing() && !this.pricingError() && !this.reviewRequired() && this.selectedItems().length > 0 && this.selectedItems().every(item=>!item.purchaseError));
   acknowledgePrices() { this.reviewRequired.set(false); }
 
 
   // Selective Checkout Signals
   readonly selectedLineIds = signal<Set<string>>(new Set());
+  private selectionInitialized = false;
 
   readonly itemCount = computed(() => this.items().reduce((n, i) => n + i.quantity, 0));
   readonly subtotalNaira = computed(() =>
@@ -118,6 +119,7 @@ export class CartService {
   }
 
   toggleSelected(lineOrSkuId: string) {
+    this.selectionInitialized = true;
     const current = new Set(this.selectedLineIds());
     if (current.has(lineOrSkuId)) {
       current.delete(lineOrSkuId);
@@ -128,6 +130,7 @@ export class CartService {
   }
 
   selectAll(selected: boolean) {
+    this.selectionInitialized = true;
     if (selected) {
       const all = new Set(this.items().map(i => i.lineId || i.skuId));
       this.selectedLineIds.set(all);
@@ -164,6 +167,7 @@ export class CartService {
     sessionStorage.removeItem('nigson_active_cart_id');
     this.items.set([]);
     this.selectedLineIds.set(new Set());
+    this.selectionInitialized = false;
   }
 
   private cartLoad?: Observable<CartSummary | null>;
@@ -564,18 +568,15 @@ export class CartService {
       };
     });
 
-    // Ensure newly loaded items are selected for checkout by default
+    // Select all on the initial load only. Subsequent refreshes must preserve
+    // deliberate deselection made on the cart page.
     const currentSelected = new Set(this.selectedLineIds());
-    if (currentSelected.size === 0) {
+    if (!this.selectionInitialized) {
       mapped.forEach(l => currentSelected.add(l.lineId || l.skuId));
+      this.selectionInitialized = true;
     } else {
-      mapped.forEach(l => {
-        // Keep item selected if it was before or if it's newly added
-        const key = l.lineId || l.skuId;
-        if (!currentSelected.has(key)) {
-          currentSelected.add(key);
-        }
-      });
+      const available = new Set(mapped.map(l => l.lineId || l.skuId));
+      for (const key of currentSelected) if (!available.has(key)) currentSelected.delete(key);
     }
     this.selectedLineIds.set(currentSelected);
     return mapped;

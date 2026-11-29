@@ -33,6 +33,10 @@ run "production_database_is_private_and_protected" {
   command = apply
 
   assert {
+    condition = one([for parameter in aws_db_parameter_group.database.parameter : parameter if parameter.name == "rds.force_ssl"]).value == "1" && one([for parameter in aws_db_parameter_group.database.parameter : parameter if parameter.name == "rds.force_ssl"]).apply_method == "pending-reboot"
+    error_message = "Forced TLS must stay enabled without scheduling an immediate parameter update against AWS's pending-reboot default."
+  }
+  assert {
     condition     = aws_db_instance.database.publicly_accessible == false
     error_message = "RDS must remain private."
   }

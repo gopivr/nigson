@@ -214,8 +214,11 @@ export class AccountService {
     if (!this.session.authenticated()) return of([]);
     this.loadingAddresses.set(true);
     return this.http.get<AddressDTO[]>("/api/v1/me/addresses").pipe(
+      // A checkout-only address is an implementation detail used while a
+      // delivery quote is created. It is never an address-book entry.
+      map(addrs => (addrs ?? []).filter(address => address.label !== 'Checkout')),
       tap(addrs => {
-        this.addresses.set(addrs ?? []);
+        this.addresses.set(addrs);
         this.loadingAddresses.set(false);
       }),
       catchError(err => {

@@ -35,7 +35,7 @@ import { LucideCheck, LucideX } from '@lucide/angular';
       <main class="flex-1">
         <router-outlet></router-outlet>
       </main>
-      <app-footer *ngIf="!isAdminRoute()"></app-footer>
+      <app-footer *ngIf="!isAdminRoute()" [compactTop]="isAuthRoute()"></app-footer>
       <app-floating-actions *ngIf="!isAdminRoute()"></app-floating-actions>
       <ui-login-required></ui-login-required>
 
@@ -78,6 +78,7 @@ export class AppComponent {
   title = 'shell';
   readonly currentPage=signal(typeof window!=='undefined'?window.location.pathname:'/');
   isAdminRoute = signal(typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'));
+  isAuthRoute = signal(typeof window !== 'undefined' && window.location.pathname.startsWith('/auth'));
   shop = inject(ShopService);
   apiErrors = inject(ApiErrorsService);
 
@@ -88,6 +89,7 @@ export class AppComponent {
     ).subscribe((event: any) => {
       this.currentPage.set(event.urlAfterRedirects.split(/[?#]/)[0]);
       this.isAdminRoute.set(event.urlAfterRedirects.startsWith('/admin'));
+      this.isAuthRoute.set(event.urlAfterRedirects.startsWith('/auth'));
       if (typeof window !== 'undefined' && !event.urlAfterRedirects.includes('#')) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         document.documentElement.scrollTop = 0;

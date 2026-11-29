@@ -171,6 +171,13 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                     <input [(ngModel)]="address.postal" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
                   </div>
                 </div>
+                <label *ngIf="!selectedAddressId" class="flex cursor-pointer items-center gap-3 rounded-xl border border-hairline p-4 text-sm">
+                  <input type="checkbox" [(ngModel)]="saveNewAddress" (ngModelChange)="saveAddressChoiceChanged()" class="h-4 w-4 accent-brand" />
+                  <span>
+                    <span class="block font-semibold">Save this address for future orders</span>
+                    <span class="block text-xs text-muted-ink">Otherwise it is used only for this checkout.</span>
+                  </span>
+                </label>
                 <div class="space-y-3 rounded-xl border border-hairline p-4">
                   <div>
                     <p class="text-xs font-semibold uppercase tracking-wider text-muted-ink">Delivery timing</p>
@@ -496,7 +503,8 @@ export class CheckoutComponent implements OnInit {
   deliveryQuote = signal<CarrierQuotePreview | null>(null);
   savedAddresses: CheckoutAddress[] = [];
   selectedAddressId = '';
-  private createdAddressId: string | null = null;
+  saveNewAddress = false;
+  private createdAddress: CheckoutAddress | null = null;
   private deliveryQuoteAddressId: string | null = null;
 
   payLabel = computed(() => PAY_LABEL[this.payment()]);
@@ -534,7 +542,7 @@ export class CheckoutComponent implements OnInit {
 
   selectAddress(id: string) {
     this.selectedAddressId = id;
-    this.createdAddressId = null;
+    this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
     const a = this.savedAddresses.find(x => x.id === id);
@@ -559,7 +567,15 @@ export class CheckoutComponent implements OnInit {
   }
 
   addressChanged() {
-    this.createdAddressId = null;
+    this.createdAddress = null;
+    this.deliveryQuote.set(null);
+    this.deliveryQuoteAddressId = null;
+  }
+
+  saveAddressChoiceChanged() {
+    // The persistence choice is part of the address request, so obtain a fresh
+    // address id and quote if the customer changes it.
+    this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
   }
@@ -609,9 +625,14 @@ export class CheckoutComponent implements OnInit {
   }
 
   checkoutItems = computed(() => {
-    const sel = this.cart.selectedItems();
-    return sel.length > 0 ? sel : this.cart.items();
+    return this.cart.selectedItems();
   });
+
+  private selectedLineIds(): string[] {
+    const ids = this.checkoutItems().map(item => item.lineId).filter(Boolean);
+    if (!ids.length) throw new Error('Select at least one cart item before checkout.');
+    return ids;
+  }
 
   subtotalMinor = computed((): number => {
     const items = this.checkoutItems();
@@ -658,6 +679,8 @@ export class CheckoutComponent implements OnInit {
       try {
         await this.requestDeliveryQuote();
       } catch (error: any) {
+        this.deliveryQuote.set(null);
+        this.deliveryQuoteAddressId = null;
         this.errorMsg.set(this.errorMessage(error));
         return;
       }
@@ -708,19 +731,16 @@ export class CheckoutComponent implements OnInit {
     if (this.selectedAddressId) {
       const address = this.savedAddresses.find(a => a.id === this.selectedAddressId);
       if (!address) throw new Error('Reload checkout to refresh the selected delivery address.');
-      if (address.phone !== phone) {
-        const updated = await firstValueFrom(this.http.patch<CheckoutAddress>(
-          '/api/v1/me/addresses/' + address.id, { phone },
-          { headers: new HttpHeaders({ 'If-Match': '"' + address.version + '"', 'Idempotency-Key': crypto.randomUUID() }) }
-        ));
-        this.savedAddresses = this.savedAddresses.map(a => a.id === updated.id ? updated : a);
-      }
+      // Checkout must never silently overwrite a saved address.  Customers edit
+      // saved addresses from their account page instead.
       return this.selectedAddressId;
     }
-    if (this.createdAddressId) return this.createdAddressId;
+    if (this.createdAddress) return this.createdAddress.id;
     const recipient = this.customer.fullName || this.session.fullName() || 'Customer';
-    const saved = await firstValueFrom(this.http.post<{ id: string }>('/api/v1/me/addresses', {
-      label: 'Checkout',
+    const saved = await firstValueFrom(this.http.post<CheckoutAddress>('/api/v1/me/addresses', {
+      // Commerce currently needs an address id to quote delivery.  Unsaved
+      // checkout addresses are removed after the order snapshot is created.
+      label: this.saveNewAddress ? 'Saved address' : 'Checkout',
       recipient,
       phone,
       line1: this.address.street,
@@ -732,8 +752,25 @@ export class CheckoutComponent implements OnInit {
       organizationId: null,
       isDefault: false
     }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));
-    this.createdAddressId = saved.id;
+    this.createdAddress = saved;
     return saved.id;
+  }
+
+  private async removeTemporaryAddressAfterOrder() {
+    const temporary = this.createdAddress;
+    if (!temporary || this.saveNewAddress) return;
+    this.createdAddress = null;
+    try {
+      await firstValueFrom(this.http.delete('/api/v1/me/addresses/' + temporary.id, {
+        headers: new HttpHeaders({
+          'If-Match': '"' + temporary.version + '"',
+          'Idempotency-Key': crypto.randomUUID()
+        })
+      }));
+    } catch {
+      // The order contains its own immutable delivery-address snapshot. Cleanup
+      // is best effort and must not make a successful order look unsuccessful.
+    }
   }
 
   private async requestDeliveryQuote(): Promise<CarrierQuotePreview> {
@@ -745,6 +782,7 @@ export class CheckoutComponent implements OnInit {
       const scheduledFor = this.selectedScheduledFor();
       const quote = await firstValueFrom(this.http.post<CarrierQuotePreview>(`/api/v1/carts/${cartId}/delivery-quotes`, {
         addressId,
+        lineIds: this.selectedLineIds(),
         deliveryMode: this.deliveryMode(),
         ...(scheduledFor ? { scheduledFor: scheduledFor.toISOString() } : {})
       }, { headers: new HttpHeaders({
@@ -850,10 +888,11 @@ export class CheckoutComponent implements OnInit {
       const quote = await firstValueFrom(this.http.post<any>('/api/v1/checkout/quotes', {
         cartId,
         addressId,
-        carrierQuoteId: carrierQuote.id
+        carrierQuoteId: carrierQuote.id,
+        lineIds: this.selectedLineIds()
       }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));
 
-      const displayed = this.cart.items();
+      const displayed = this.checkoutItems();
       const changed = !Array.isArray(quote.lines) || quote.lines.length !== displayed.length || quote.lines.some((line: any) => {
         const item = displayed.find(i => i.skuId === line.skuId);
         return !item || Number(line.quantity) !== item.quantity || Math.round(Number(line.unitAmount) * 100) !== item.unitPriceMinorUnits;
@@ -871,6 +910,7 @@ export class CheckoutComponent implements OnInit {
       }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));
 
       const orderId = checkout?.order?.id;
+      if (orderId) await this.removeTemporaryAddressAfterOrder();
       if (cashOnDelivery) {
         this.processing.set(false);
         this.payOpen.set(false);

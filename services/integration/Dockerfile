@@ -41,6 +41,9 @@ COPY --from=build /jre /opt/java
 ENV PATH=/opt/java/bin:$PATH
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -Djava.io.tmpdir=/tmp"
 WORKDIR /app
+# ECS bind mounts inherit this declared volume's non-root ownership.
+RUN chown 10001:10001 /tmp && chmod 0700 /tmp
+VOLUME ["/tmp"]
 USER 10001:10001
 
 FROM runtime-base AS migration
