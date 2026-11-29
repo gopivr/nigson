@@ -63,7 +63,7 @@ resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
   route {
     cidr_block           = "0.0.0.0/0"
-    network_interface_id = aws_instance.nat.primary_network_interface_id
+    network_interface_id = aws_network_interface.nat.id
   }
   tags = { Name = "${local.prefix}-private" }
 }
@@ -108,17 +108,31 @@ resource "aws_security_group" "nat" {
   }
 }
 
+# The interface and Elastic IP exist before the instance boots, so the setup script
+# always has a stable public address (no mid-boot address swap).
+resource "aws_network_interface" "nat" {
+  subnet_id         = aws_subnet.public[local.azs[0]].id
+  security_groups   = [aws_security_group.nat.id]
+  source_dest_check = false
+  tags              = { Name = "${local.prefix}-nat" }
+}
+
+resource "aws_eip" "nat" {
+  domain            = "vpc"
+  network_interface = aws_network_interface.nat.id
+  tags              = { Name = "${local.prefix}-nat" }
+}
+
 resource "aws_instance" "nat" {
   ami                         = data.aws_ssm_parameter.nat_ami.value
   instance_type               = var.nat_instance_type
-  subnet_id                   = aws_subnet.public[local.azs[0]].id
-  vpc_security_group_ids      = [aws_security_group.nat.id]
-  associate_public_ip_address = true
-  source_dest_check           = false
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/nat-instance.sh.tftpl", {
     source_cidrs = join(" ", values(local.private_subnets))
   })
+  primary_network_interface {
+    network_interface_id = aws_network_interface.nat.id
+  }
   metadata_options {
     http_tokens   = "required"
     http_endpoint = "enabled"
@@ -132,11 +146,6 @@ resource "aws_instance" "nat" {
     # A newer AMI must not silently replace the NAT on unrelated applies.
     ignore_changes = [ami]
   }
-  tags = { Name = "${local.prefix}-nat" }
-}
-
-resource "aws_eip" "nat" {
-  domain   = "vpc"
-  instance = aws_instance.nat.id
-  tags     = { Name = "${local.prefix}-nat" }
+  tags       = { Name = "${local.prefix}-nat" }
+  depends_on = [aws_eip.nat]
 }
