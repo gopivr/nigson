@@ -554,3 +554,17 @@ or edit Terraform state for this filesystem correction. The cache-stack warning
 printed by nonserver bootstrap is distinct from the fatal cache-folder error.
 The exact production image was built and tested locally for cache writes with
 networking disabled; live identity bootstrap remains a separate deployment check.
+
+### Identity is stable in ECS but candidate verification fails
+
+The deployment verifies revision, cluster, ACTIVE status, desired/running/pending
+counts, a single deployment and COMPLETED rollout after the ECS waiter succeeds.
+A failure does not necessarily mean Keycloak crashed: the service may be running
+a different revision. The workflow now names failed checks and records validated
+expected/observed task ARNs and counts under `service_checks` in `deployment.json`.
+Provider event text is excluded from that artifact.
+
+Inspect the service counts and deployment revision in ECS before changing network
+or database settings. Deprecation warnings alone do not explain the failed check;
+a JGroups broken pipe may accompany a peer stopping and needs deployment context.
+The diagnostic improvement is a workflow-script change and needs no image rebuild.

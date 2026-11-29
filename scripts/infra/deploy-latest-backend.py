@@ -279,8 +279,34 @@ class Deployer:
         self.aws.wait('services-stable', cluster=self.cluster, services=[self.family(service)])
         result = self.aws.call('ecs', 'describe-services', cluster=self.cluster, services=[self.family(service)])
         states = result.get('services', [])
-        if result.get('failures') or len(states) != 1 or states[0].get('taskDefinition') != definition or states[0].get('status') != 'ACTIVE' or states[0].get('clusterArn') != self.cluster or states[0].get('desiredCount', 0) < 1 or len(states[0].get('deployments', [])) != 1 or states[0]['deployments'][0].get('rolloutState') != 'COMPLETED' or states[0].get('runningCount') != states[0].get('desiredCount') or states[0].get('pendingCount', 0) != 0:
-            raise RuntimeError('Service is not healthy on the candidate revision: ' + service)
+        state = states[0] if len(states) == 1 else {}
+        deployments = state.get('deployments', [])
+        checks = {
+            'service_present': not result.get('failures') and len(states) == 1,
+            'candidate_revision_matches': state.get('taskDefinition') == definition,
+            'service_active': state.get('status') == 'ACTIVE',
+            'cluster_matches': state.get('clusterArn') == self.cluster,
+            'desired_count_positive': type(state.get('desiredCount')) is int and state['desiredCount'] > 0,
+            'single_deployment': len(deployments) == 1,
+            'rollout_completed': len(deployments) == 1 and deployments[0].get('rolloutState') == 'COMPLETED',
+            'running_count_matches': type(state.get('runningCount')) is int and state.get('runningCount') == state.get('desiredCount'),
+            'no_pending_tasks': state.get('pendingCount') == 0,
+        }
+        if not all(checks.values()):
+            details = {'checks': checks, 'counts':{key:state[key] for key in ['desiredCount','runningCount','pendingCount'] if type(state.get(key)) is int},
+                       'deployment_count':len(deployments)}
+            # Service events and rollout failure messages may contain provider payloads.
+            # Only emit fixed flags/counts and validated task ARNs.
+            pattern=rf'arn:aws:ecs:{self.region}:{self.account}:task-definition/{re.escape(self.family(service))}:[0-9]+'
+            for key,value in [('expected_revision',definition),('observed_revision',state.get('taskDefinition'))]:
+                if isinstance(value,str) and re.fullmatch(pattern,value):details[key]=value
+            self.record.setdefault('service_checks',{})[service]=details
+            self.save()
+            failed=', '.join(key for key,passed in checks.items() if not passed)
+            counts=', '.join(key+'='+str(value) for key,value in details['counts'].items())
+            raise RuntimeError('Service is not healthy on the candidate revision: '+service+
+                               '; failed checks: '+failed+'; '+counts+
+                               '. Inspect ECS deployments and /nigson/'+self.env+'/'+service+' logs; no automatic retry')
 
     def run(self):
         try:

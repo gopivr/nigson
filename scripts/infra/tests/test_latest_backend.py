@@ -218,6 +218,28 @@ class LatestBackendTests(unittest.TestCase):
         self.assertEqual(len([c for c in aws.calls if c[1]=='run-task']),1)
         self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
 
+    def test_health_failure_distinguishes_revision_mismatch_from_unhealthy_counts(self):
+        for mismatch in ['revision','counts']:
+            aws=FakeAWS();original=aws.call
+            def call(service,operation,**kwargs):
+                result=original(service,operation,**kwargs)
+                if operation=='describe-services':
+                    for state in result.get('services',[]):
+                        if mismatch=='revision':state['taskDefinition']=f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity:99'
+                        else:state['runningCount']=0;state['pendingCount']=1
+                        state['events']=[{'message':'private-value'}]
+                return result
+            aws.call=call
+            deploy=D.Deployer(release(),aws,self.work/mismatch)
+            definition=f'arn:aws:ecs:{REGION}:{ACCOUNT}:task-definition/nigson-stage-identity:1'
+            with self.subTest(mismatch=mismatch),self.assertRaises(RuntimeError) as caught:
+                deploy.stable('identity',definition)
+            expected='candidate_revision_matches' if mismatch=='revision' else 'running_count_matches'
+            self.assertIn(expected,str(caught.exception))
+            saved=(self.work/mismatch/'deployment.json').read_text()
+            self.assertNotIn('private-value',saved)
+            self.assertIn('service_checks',saved)
+
     def test_failed_migration_never_rolls_out_services(self):
         aws=FakeAWS();aws.fail_receipt=True
         with self.assertRaises(RuntimeError):self.run_release(aws)
