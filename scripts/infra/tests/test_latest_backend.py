@@ -240,6 +240,46 @@ class LatestBackendTests(unittest.TestCase):
             self.assertNotIn('private-value',saved)
             self.assertIn('service_checks',saved)
 
+    def test_stable_waits_for_rollout_completion_after_count_waiter(self):
+        aws=FakeAWS();original=aws.call;reads=[]
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':
+                reads.append(1)
+                result['services'][0]['deployments'][0]['rolloutState']='IN_PROGRESS' if len(reads)==1 else 'COMPLETED'
+            return result
+        aws.call=call
+        deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep:
+            deploy.stable('identity',aws.current['identity'])
+        sleep.assert_called_once_with(15)
+        self.assertEqual(len(reads),2)
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
+    def test_failed_rollout_is_not_retried_even_when_counts_match(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':result['services'][0]['deployments'][0]['rolloutState']='FAILED'
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep,self.assertRaisesRegex(RuntimeError,'rollout=FAILED'):
+            deploy.stable('identity',aws.current['identity'])
+        sleep.assert_not_called()
+
+    def test_rollout_observation_has_a_bound_and_missing_state_never_passes(self):
+        aws=FakeAWS();original=aws.call
+        def call(aws_service,operation,**kwargs):
+            result=original(aws_service,operation,**kwargs)
+            if operation=='describe-services':result['services'][0]['deployments'][0].pop('rolloutState')
+            return result
+        aws.call=call;deploy=D.Deployer(release(),aws,self.work)
+        with patch.object(D.time,'sleep') as sleep,self.assertRaisesRegex(RuntimeError,'rollout=MISSING'):
+            deploy.stable('identity',aws.current['identity'])
+        self.assertEqual(sleep.call_count,40)
+        self.assertEqual(len([c for c in aws.calls if c[1]=='describe-services']),41)
+        self.assertFalse(any(c[1]=='update-service' for c in aws.calls))
+
     def test_failed_migration_never_rolls_out_services(self):
         aws=FakeAWS();aws.fail_receipt=True
         with self.assertRaises(RuntimeError):self.run_release(aws)

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 DIGEST = r'sha256:[a-f0-9]{64}'
@@ -277,24 +278,38 @@ class Deployer:
 
     def stable(self, service, definition):
         self.aws.wait('services-stable', cluster=self.cluster, services=[self.family(service)])
-        result = self.aws.call('ecs', 'describe-services', cluster=self.cluster, services=[self.family(service)])
-        states = result.get('services', [])
-        state = states[0] if len(states) == 1 else {}
-        deployments = state.get('deployments', [])
-        checks = {
-            'service_present': not result.get('failures') and len(states) == 1,
-            'candidate_revision_matches': state.get('taskDefinition') == definition,
-            'service_active': state.get('status') == 'ACTIVE',
-            'cluster_matches': state.get('clusterArn') == self.cluster,
-            'desired_count_positive': type(state.get('desiredCount')) is int and state['desiredCount'] > 0,
-            'single_deployment': len(deployments) == 1,
-            'rollout_completed': len(deployments) == 1 and deployments[0].get('rolloutState') == 'COMPLETED',
-            'running_count_matches': type(state.get('runningCount')) is int and state.get('runningCount') == state.get('desiredCount'),
-            'no_pending_tasks': state.get('pendingCount') == 0,
-        }
+        # The CLI waiter checks counts, not rolloutState. Allow ECS to finish
+        # publishing rollout completion without retrying any deployment mutation.
+        for attempt in range(41):
+            result = self.aws.call('ecs', 'describe-services', cluster=self.cluster, services=[self.family(service)])
+            states = result.get('services', [])
+            state = states[0] if len(states) == 1 else {}
+            deployments = state.get('deployments', [])
+            checks = {
+                'service_present': not result.get('failures') and len(states) == 1,
+                'candidate_revision_matches': state.get('taskDefinition') == definition,
+                'service_active': state.get('status') == 'ACTIVE',
+                'cluster_matches': state.get('clusterArn') == self.cluster,
+                'desired_count_positive': type(state.get('desiredCount')) is int and state['desiredCount'] > 0,
+                'single_deployment': len(deployments) == 1,
+                'rollout_completed': len(deployments) == 1 and deployments[0].get('rolloutState') == 'COMPLETED',
+                'running_count_matches': type(state.get('runningCount')) is int and state.get('runningCount') == state.get('desiredCount'),
+                'no_pending_tasks': state.get('pendingCount') == 0,
+            }
+            if all(checks.values()):
+                return
+            rollout = deployments[0].get('rolloutState') if len(deployments) == 1 else None
+            otherwise_stable = all(passed for key,passed in checks.items() if key != 'rollout_completed')
+            if otherwise_stable and rollout in {None, 'IN_PROGRESS'} and attempt < 40:
+                if attempt % 4 == 0:
+                    print('Waiting for ECS rollout completion: '+service+'; task counts and candidate revision match',flush=True)
+                time.sleep(15)
+                continue
+            break
         if not all(checks.values()):
             details = {'checks': checks, 'counts':{key:state[key] for key in ['desiredCount','runningCount','pendingCount'] if type(state.get(key)) is int},
-                       'deployment_count':len(deployments)}
+                       'deployment_count':len(deployments),
+                       'rollout_state':rollout if rollout in {'IN_PROGRESS','COMPLETED','FAILED'} else 'MISSING' if rollout is None else 'UNKNOWN'}
             # Service events and rollout failure messages may contain provider payloads.
             # Only emit fixed flags/counts and validated task ARNs.
             pattern=rf'arn:aws:ecs:{self.region}:{self.account}:task-definition/{re.escape(self.family(service))}:[0-9]+'
@@ -305,7 +320,7 @@ class Deployer:
             failed=', '.join(key for key,passed in checks.items() if not passed)
             counts=', '.join(key+'='+str(value) for key,value in details['counts'].items())
             raise RuntimeError('Service is not healthy on the candidate revision: '+service+
-                               '; failed checks: '+failed+'; '+counts+
+                               '; failed checks: '+failed+'; rollout='+details['rollout_state']+'; '+counts+
                                '. Inspect ECS deployments and /nigson/'+self.env+'/'+service+' logs; no automatic retry')
 
     def run(self):

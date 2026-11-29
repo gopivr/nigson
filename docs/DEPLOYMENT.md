@@ -585,3 +585,18 @@ Merge this workflow/Terraform-output fix, then start new runtime-plan/runtime-ap
 runs from the updated branch using the same image release for a partially activated
 identity environment. No image rebuild, credential rotation or manual task revision
 selection is required. The workflow refreshes the output during its template phase.
+
+### Task counts match but rollout completion is still pending
+
+The AWS CLI `services-stable` waiter checks deployment count and running count,
+not `rolloutState`. A subsequent read can still show `IN_PROGRESS`. Deployment now
+polls that read-only status every 15 seconds for up to 10 minutes while all other
+revision, cluster, service and count checks remain satisfied. It requires
+`COMPLETED`, fails immediately on `FAILED` or other unhealthy checks, and fails
+closed if status is absent or never completes. It never retries a service update
+or migration while observing completion. Errors and `service_checks` record the
+safe rollout-state label so a timeout can be distinguished from circuit-breaker
+failure. See [AWS waiter semantics](https://docs.aws.amazon.com/cli/latest/reference/ecs/wait/services-stable.html).
+
+This script-only fix needs no image rebuild. Start a new run on the updated branch
+using the same image release for partial identity activation.
