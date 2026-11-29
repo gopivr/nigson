@@ -5,7 +5,7 @@ output "name_servers" {
 
 output "nat_egress_ip" {
   description = "Stable egress IP of every private task (give it to providers that allowlist IPs)."
-  value       = aws_eip.nat.public_ip
+  value       = aws_eip.nat_egress.public_ip
 }
 
 # Consumed by the service roots through terraform_remote_state.
@@ -24,7 +24,7 @@ output "platform" {
     private_subnets  = [for subnet in aws_subnet.private : subnet.id]
     private_cidrs    = values(local.private_subnets)
     public_cidrs     = values(local.public_subnets)
-    nat_egress_cidr  = "${aws_eip.nat.public_ip}/32"
+    nat_egress_cidr  = "${aws_eip.nat_egress.public_ip}/32"
     cluster_name     = aws_ecs_cluster.main.name
     cluster_arn      = aws_ecs_cluster.main.arn
     namespace_id     = aws_service_discovery_private_dns_namespace.services.id
