@@ -9,7 +9,7 @@ COPY scripts/identity/pyproject.toml scripts/identity/uv.lock ./
 RUN uv sync --locked --no-dev
 FROM runtime-base
 COPY --from=build /identity/.venv /identity/.venv
-COPY scripts/identity/admin.py scripts/identity/backup.py scripts/identity/database.py scripts/identity/provision.py scripts/identity/realm_policy.py scripts/identity/retire_bootstrap.py scripts/identity/bootstrap_runtime.py /app/scripts/identity/
+COPY scripts/identity/admin.py scripts/identity/backup.py scripts/identity/database.py scripts/identity/provision.py scripts/identity/realm_policy.py scripts/identity/retire_bootstrap.py scripts/identity/bootstrap_runtime.py scripts/identity/grant_first_admin.py /app/scripts/identity/
 COPY contracts/security/workload-scopes.json /app/contracts/security/workload-scopes.json
 # ECS copies declared volume ownership from the image for its bind mount.
 # The setup process needs private writable storage for the verified RDS CA.

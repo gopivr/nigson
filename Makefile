@@ -120,7 +120,7 @@ security-infra-check:
 	$(MAKE) infra-check
 
 # Offline fmt/validate/mock-plan tests for every AWS Terraform root (no credentials).
-AWS_ROOTS := foundation services/identity services/commerce services/experience services/integration services/frontend
+AWS_ROOTS := foundation first-admin services/identity services/commerce services/experience services/integration services/frontend
 .PHONY: infra-check
 infra-check:
 	@for root in $(AWS_ROOTS); do \
