@@ -116,6 +116,12 @@ by Commerce in any other environment) lets an ADMIN enable the NG market once al
 drafts are complete. Use **Admin → Commerce Settings → Market Settings**
 (`/admin/markets`, ADMIN only; reads API-247):
 
+0. **Catalogue setup (once):** click **Activate catalogue metadata**. Product creation
+   returns `FEATURE_DISABLED` until `catalogue.metadata` (API-135) is active. This
+   activates exactly what the product editor writes: unit `unit` (whole numbers) and
+   division `ELECTRONICS` with its specification fields
+   (`frontend/projects/shared-ui/src/lib/catalogue-metadata.ts`). A later click
+   reports that it was already set up and changes nothing.
 1. **Retail price book:** create, activate and link an NGN RETAIL book with at least
    one SKU price (listing products needs the Content Editor role), or link an
    existing active book.

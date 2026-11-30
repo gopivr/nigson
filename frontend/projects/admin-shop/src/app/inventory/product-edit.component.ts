@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ProductPricesService, CommercialPrices, AdminService, CatalogService, retailAmount, canEditRetailPrice } from 'shared-ui';
+import { ProductPricesService, CommercialPrices, AdminService, CatalogService, retailAmount, canEditRetailPrice, CATALOGUE_DIVISION } from 'shared-ui';
 
 export interface CustomSpec {
   key: string;
@@ -1111,7 +1111,7 @@ export class ProductEditComponent implements OnInit {
 
       payload = {
         ...this.product,
-        divisionCode: this.product.divisionCode || 'SYNTHETIC_ELECTRONICS',
+        divisionCode: this.product.divisionCode || CATALOGUE_DIVISION,
         description: this.product.desc,
         specifications,
         carrierPackaging: rule

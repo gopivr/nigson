@@ -3,7 +3,7 @@ import {CommonModule} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {
  AdminHeadingComponent,SessionService,MarketSettingsService,StaffMarket,MarketForm,RetailBookSummary,SkuOption,
- ADDRESS_FIELDS,AddressField,marketForm,enableBlockers
+ ADDRESS_FIELDS,AddressField,marketForm,enableBlockers,CATALOGUE_DIVISION,CATALOGUE_METADATA
 } from 'shared-ui';
 
 /** NG market configuration: tax, returns, delivery rules, retail price book and enablement (ADMIN). */
@@ -24,6 +24,16 @@ import {
     <span class="rounded-lg px-2.5 py-1 text-xs font-semibold" [class]="m.enabled ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'">{{ m.enabled ? 'Enabled' : 'Disabled' }}</span>
     <span class="text-xs text-muted-ink">Policy revision {{ m.policyRevision }} · version {{ m.version }}</span>
    </div>
+
+   <!-- Catalogue setup -->
+   <section class="mb-6 rounded-2xl border border-hairline bg-white p-5 shadow-sm">
+    <h2 class="mb-1 text-base font-bold text-ink">Catalogue setup</h2>
+    <p class="mb-3 text-sm text-muted-ink">Products can only be created after the catalogue metadata is activated once: SKUs sold by the whole unit, and the {{ division }} division with the {{ attributeCount }} specification fields the product editor uses.</p>
+    <label class="block text-sm">Reason
+     <input [(ngModel)]="catalogueReason" class="mt-1 block w-full rounded-xl border border-hairline px-3 py-2 text-sm" placeholder="Activate catalogue fields used by the product editor">
+    </label>
+    <button type="button" (click)="setupCatalogue()" [disabled]="busy()" class="mt-3 h-10 rounded-xl border border-hairline px-4 text-sm font-bold disabled:opacity-50">Activate catalogue metadata</button>
+   </section>
 
    <!-- 1. Retail price book -->
    <section class="mb-6 rounded-2xl border border-hairline bg-white p-5 shadow-sm">
@@ -126,6 +136,9 @@ export class AdminMarketSettingsComponent implements OnInit {
  private service=inject(MarketSettingsService);
  private session=inject(SessionService);
  readonly fields=ADDRESS_FIELDS;
+ readonly division=CATALOGUE_DIVISION;
+ readonly attributeCount=CATALOGUE_METADATA.divisions[0].attributes.length;
+ catalogueReason='';
  market=signal<StaffMarket|null>(null);
  books=signal<RetailBookSummary[]>([]);
  skus=signal<SkuOption[]>([]);
@@ -152,6 +165,12 @@ export class AdminMarketSettingsComponent implements OnInit {
    try{this.skus.set(await this.service.skus());if(!this.skus().length)this.skuError.set('No products exist yet. Create products before pricing them.');}
    catch{this.skuError.set(this.session.roles().includes('CONTENT_EDITOR')?'Products could not be loaded.':'Listing products needs the Content Editor role. Add it under Users, then sign in again.');}
   }
+ }
+
+ async setupCatalogue(){
+  await this.run(async()=>await this.service.activateCatalogueMetadata(this.catalogueReason)
+   ?'Catalogue metadata activated. You can now create products.'
+   :'Catalogue metadata was already set up; nothing was changed.');
  }
 
  toggleField(field:AddressField){

@@ -59,6 +59,8 @@ metadata = {
         }
     ]
 }
+# The admin product editor uses ELECTRONICS; demo products keep the synthetic division.
+metadata["divisions"].append({"code": "ELECTRONICS", "attributes": metadata["divisions"][0]["attributes"]})
 
 val_str = json.dumps(metadata).replace("'", "''")
 row_id = str(uuid.uuid4())
