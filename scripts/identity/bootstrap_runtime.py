@@ -165,7 +165,7 @@ def main():
         secrets={client['clientId']:required('SETUP_CLIENT_'+client['clientId'].removeprefix('nigson-').upper()) for client in policy['clients']}
         admin=Admin(required('SETUP_ADMIN_ORIGIN'),None)
         wait_for_login(admin, required('SETUP_BOOTSTRAP_USER'), required('SETUP_BOOTSTRAP_PASSWORD'))
-        run_phase('realm_provision', admin.provision, policy,secrets)
+        run_phase('realm_provision', admin.provision, policy,secrets,required('SETUP_ADMIN_ORIGIN'))
     else:raise ValueError('UNEXPECTED_SETUP_MODE')
     print('RUNTIME_'+mode.upper()+'_PROVISIONED')
 
