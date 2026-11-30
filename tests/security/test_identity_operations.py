@@ -42,6 +42,39 @@ class IdentityOperationsTest(unittest.TestCase):
             wanted={r['scope'] for r in rows if r['client']==client['clientId'] and r['owner']!='ai' and r['phase']<=1}
             self.assertEqual(set(client['defaultClientScopes']),wanted)
             self.assertFalse(client['fullScopeAllowed']);self.assertEqual(client['optionalClientScopes'],[])
+    def test_bff_requested_scopes_exist_and_are_assigned(self):
+        # The BFF sends scope=openid profile email; Keycloak rejects scopes the client lacks.
+        policy = self.policy()
+        names = {scope['name'] for scope in policy['clientScopes']}
+        self.assertTrue({'profile','email'} <= names)
+        bff = policy['clients'][0]
+        self.assertEqual(bff['clientId'],'nigson-bff')
+        self.assertEqual(set(bff['defaultClientScopes']),{'profile','email'})
+        # Claims stay on the client's own explicit mappers, not on these scopes.
+        self.assertTrue(all(scope['protocolMappers']==[] for scope in policy['clientScopes'] if scope['name'] in {'profile','email'}))
+    def test_provisioning_adds_missing_bff_scopes_without_removing_any(self):
+        import admin
+        policy = self.policy()
+        calls = []
+        class Recorder(admin.Admin):
+            def __init__(self): pass
+            def request(self, path, method='GET', body=None, form=False):
+                calls.append((method, path))
+                if path == '/admin/realms': return [{'realm': policy['realm']}]
+                if path.endswith('/client-scopes'): return [{'name': s['name'], 'id': 'id-' + s['name']} for s in policy['clientScopes']]
+                if path.endswith('/roles'): return [{'name': r['name']} for r in policy['roles']['realm']]
+                if path.endswith('/clients'): return [{'clientId': c['clientId'], 'id': 'cid-' + c['clientId']} for c in policy['clients']]
+                if '/clients?' in path: return [{'id': 'cid-' + path.rsplit('=', 1)[1]}]
+                if path.endswith('/protocol-mappers/models'): return []
+                if path.endswith('cid-nigson-bff/default-client-scopes'): return [{'name': 'email', 'id': 'id-email'}, {'name': 'web-origins', 'id': 'id-web-origins'}]
+                if path.endswith('/default-client-scopes'): return []
+                if path == '/admin/realms/master': return {'attributes': {}}
+                return {}
+            def staff_flow(self, prefix): pass
+        Recorder().provision(policy, {c['clientId']: 'x' * 40 for c in policy['clients']})
+        bff = [c for c in calls if 'cid-nigson-bff/default-client-scopes' in c[1]]
+        self.assertIn(('PUT', '/admin/realms/' + policy['realm'] + '/clients/cid-nigson-bff/default-client-scopes/id-profile'), bff)
+        self.assertNotIn('DELETE', {method for method, _ in bff})
     def test_registry_matches_master_internal_contracts(self):
         master=(ROOT/'BACKEND_IMPLEMENTATION_MASTER.md').read_text()
         rows=json.loads((ROOT/'contracts/security/workload-scopes.json').read_text())

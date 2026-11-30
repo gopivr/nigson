@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 BINDINGS = json.loads((ROOT / "contracts/security/workload-scopes.json").read_text())
 
 
+BFF_SCOPES = ("profile", "email")
+
+
 def realm_policy(name: str, callback: str, phase: int, revision: str, environment: str, audit_retention_seconds: int) -> dict:
     if type(audit_retention_seconds) is not int or not 1 <= audit_retention_seconds <= 2147483647:
         raise ValueError("APPROVED_IDENTITY_AUDIT_RETENTION_REQUIRED")
@@ -22,11 +25,13 @@ def realm_policy(name: str, callback: str, phase: int, revision: str, environmen
     clients = [{"clientId": "nigson-bff", "enabled": True, "protocol": "openid-connect", "publicClient": False,
                 "clientAuthenticatorType": "client-secret", "standardFlowEnabled": True, "implicitFlowEnabled": False,
                 "directAccessGrantsEnabled": False, "serviceAccountsEnabled": False, "fullScopeAllowed": False,
-                "redirectUris": [callback], "webOrigins": [],
+                "redirectUris": [callback], "webOrigins": [], "defaultClientScopes": list(BFF_SCOPES),
                 "attributes": {"pkce.code.challenge.method": "S256", "exclude.issuer.from.auth.response": "true", "exclude.session.state.from.auth.response": "true", "post.logout.redirect.uris": callback.rsplit("/bff/", 1)[0] + "/"},
                 "protocolMappers": [subject_mapper(), audience_mapper("nigson-commerce"), *profile_mappers(), {"name": "auth_time", "protocol": "openid-connect", "protocolMapper": "oidc-usersessionmodel-note-mapper", "config": {"user.session.note": "AUTH_TIME", "claim.name": "auth_time", "jsonType.label": "long", "id.token.claim": "true", "access.token.claim": "true"}}, {"name": "amr", "protocol": "openid-connect", "protocolMapper": "oidc-amr-mapper", "config": {"access.token.claim": "true", "id.token.claim": "true"}}]}]
     active = [row for row in BINDINGS if row["phase"] <= phase and ((row["client"] != "nigson-ai" and row["owner"] != "ai") or phase == 5)]
-    scopes = []
+    # The BFF requests "openid profile email"; Keycloak rejects scopes the client is not
+    # assigned. Claims come from the client's own mappers, so these scopes carry none.
+    scopes = [{"name": name, "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"}, "protocolMappers": []} for name in BFF_SCOPES]
     for scope in sorted({row["scope"] for row in active}):
         owners = sorted({row["owner"] for row in active if row["scope"] == scope})
         scopes.append({"name": scope, "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"},
