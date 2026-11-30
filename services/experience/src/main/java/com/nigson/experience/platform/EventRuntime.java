@@ -34,7 +34,7 @@ public class EventRuntime implements AutoCloseable {
     if(!endpoint.equals("http://localstack:4566")) throw new IllegalArgumentException("LOCAL_AWS_TARGET_INVALID");
     var credentials=StaticCredentialsProvider.create(AwsBasicCredentials.create("test","test"));sns.credentialsProvider(credentials).endpointOverride(URI.create(endpoint));sqs.credentialsProvider(credentials).endpointOverride(URI.create(endpoint));
    } else {
-    if(!endpoint.isEmpty() || !environment.equals("prod") || topic.contains(":000000000000:")) throw new IllegalArgumentException("PRODUCTION_AWS_CONFIG_INVALID");
+    if(!endpoint.isEmpty() || !Set.of("stage","prod").contains(environment) || topic.contains(":000000000000:")) throw new IllegalArgumentException("PRODUCTION_AWS_CONFIG_INVALID");
     sns.credentialsProvider(DefaultCredentialsProvider.builder().build());sqs.credentialsProvider(DefaultCredentialsProvider.builder().build());
    }
    // Domain tasks register concrete handlers; no placeholder acknowledgement is installed.

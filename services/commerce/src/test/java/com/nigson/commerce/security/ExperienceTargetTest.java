@@ -7,5 +7,9 @@ class ExperienceTargetTest {
   for(String target:java.util.List.of("http://integration:8083","http://example.com","http://experience:8082/path","http://user:pass@experience:8082","http://experience:8082?x=1"))assertThatThrownBy(()->ExperienceTarget.of("local",target)).isInstanceOf(IllegalArgumentException.class);
   assertThatThrownBy(()->ExperienceTarget.of("prod","http://experience:8082")).isInstanceOf(IllegalArgumentException.class);
   assertThat(ExperienceTarget.of("prod","https://experience.nigson.internal").getScheme()).isEqualTo("https");
+  // Staging alone may use plain HTTP on a private *.internal host; production may not.
+  assertThat(ExperienceTarget.of("stage","http://experience.svc.stage.nigson.internal:8082").getPort()).isEqualTo(8082);
+  assertThatThrownBy(()->ExperienceTarget.of("prod","http://experience.svc.prod.nigson.internal:8082")).isInstanceOf(IllegalArgumentException.class);
+  assertThatThrownBy(()->ExperienceTarget.of("stage","http://experience.example.com:8082")).isInstanceOf(IllegalArgumentException.class);
  }
 }

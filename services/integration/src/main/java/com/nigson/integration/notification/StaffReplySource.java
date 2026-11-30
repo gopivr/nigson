@@ -1,4 +1,5 @@
 package com.nigson.integration.notification;
+import com.nigson.shared.security.PrivateTarget;
 
 import java.net.*;
 import java.net.http.*;
@@ -30,7 +31,7 @@ public final class StaffReplySource {
         if(!Set.of("local","test","dev","qa","stage","prod").contains(environment)||endpoint==null||endpoint.length()>2048)throw new IllegalArgumentException("MESSAGE_SOURCE_CONFIGURATION_REQUIRED");
         var uri=URI.create(endpoint);if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||!Set.of("","/").contains(uri.getPath()))throw new IllegalArgumentException("PRIVATE_TARGET_REQUIRED");
         if(Set.of("local","test").contains(environment)){if(!"http".equals(uri.getScheme())||!Set.of("experience","127.0.0.1","localhost").contains(uri.getHost()))throw new IllegalArgumentException("LOCAL_PRIVATE_TARGET_REQUIRED");}
-        else if(!"https".equals(uri.getScheme())||!uri.getHost().endsWith(".internal")||uri.getPort()!=-1)throw new IllegalArgumentException("APPROVED_PRIVATE_HTTPS_REQUIRED");
+        else if(!PrivateTarget.transport(environment,uri)||!uri.getHost().endsWith(".internal")||!PrivateTarget.port(environment,uri))throw new IllegalArgumentException("APPROVED_PRIVATE_HTTPS_REQUIRED");
         base=uri;this.credentials=Objects.requireNonNull(credentials);this.clock=Objects.requireNonNull(clock);http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
     }
 

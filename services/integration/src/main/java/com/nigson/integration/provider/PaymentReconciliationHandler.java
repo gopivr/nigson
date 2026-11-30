@@ -1,4 +1,5 @@
 package com.nigson.integration.provider;
+import com.nigson.shared.security.PrivateTarget;
 
 import java.net.*;
 import java.net.http.*;
@@ -16,7 +17,7 @@ public final class PaymentReconciliationHandler implements JobHandler {
  public PaymentReconciliationHandler(String env,String endpoint,int limit,Function<PrivateWorkload.Route,String> credentials){
   if(!Set.of("local","test","dev","qa","stage","prod").contains(env)||limit<1||limit>100||endpoint==null||endpoint.length()>2048)throw new IllegalArgumentException("PAYMENT_RECONCILIATION_CONFIG_REQUIRED");URI uri=URI.create(endpoint);if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||!Set.of("","/").contains(uri.getPath()))throw new IllegalArgumentException("PRIVATE_TARGET_REQUIRED");
   if(Set.of("local","test").contains(env)){if(!uri.getScheme().equals("http")||!Set.of("commerce","127.0.0.1","localhost").contains(uri.getHost()))throw new IllegalArgumentException("LOCAL_PRIVATE_TARGET_REQUIRED");}
-  else if(!uri.getScheme().equals("https")||!uri.getHost().endsWith(".internal")||uri.getPort()!=-1)throw new IllegalArgumentException("APPROVED_PRIVATE_HTTPS_REQUIRED");
+  else if(!PrivateTarget.transport(env,uri)||!uri.getHost().endsWith(".internal")||!PrivateTarget.port(env,uri))throw new IllegalArgumentException("APPROVED_PRIVATE_HTTPS_REQUIRED");
   target=uri.resolve(ROUTE.path());this.limit=limit;this.credentials=Objects.requireNonNull(credentials);http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
  }
  public JobValues.Kind kind(){return JobValues.Kind.PAYMENT_RECONCILE;}public Provider provider(){return Provider.COMMERCE_PAYMENT;}
