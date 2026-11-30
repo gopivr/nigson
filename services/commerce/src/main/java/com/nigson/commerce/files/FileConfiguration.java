@@ -47,5 +47,5 @@ public class FileConfiguration {
         }
         return new S3FileStorage(client.httpClientBuilder(http).build(),signer.build(),quarantine,publicBucket,privateBucket,kms,Clock.systemUTC());
     }
-    @Bean FileService fileService(FileRepository repository,FileStorage storage,PlatformStore commands,AuditWriter audit,PlatformTransactionManager manager,Environment env,MeterRegistry metrics){return new FileService(repository,storage,commands,audit,manager,Clock.systemUTC(),env.getRequiredProperty("APP_ENV"),metrics);}
+    @Bean FileService fileService(FileRepository repository,FileStorage storage,PlatformStore commands,AuditWriter audit,PlatformTransactionManager manager,Environment env,MeterRegistry metrics){String mode=env.getProperty("NIGSON_FILES_SCAN_MODE","scan");if(!Set.of("scan","none").contains(mode))throw new IllegalArgumentException("FILE_STORAGE_CONFIGURATION_INVALID");return new FileService(repository,storage,commands,audit,manager,Clock.systemUTC(),env.getRequiredProperty("APP_ENV"),metrics,mode.equals("none"));}
 }

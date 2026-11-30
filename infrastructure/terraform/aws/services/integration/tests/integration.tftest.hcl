@@ -69,16 +69,14 @@ run "integration_stays_private" {
   }
 }
 
-run "asset_scanning_reads_only_the_quarantine_bucket" {
+run "stage_without_a_scanner_leaves_uploads_to_commerce" {
   command = plan
   assert {
     condition = alltrue([for c in jsondecode(module.integration.task_definition_json) : alltrue([
-      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ASSET_SCAN_ENABLED=true"),
-      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PROVIDER_JOBS_ENABLED=true"),
-      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_QUARANTINE_BUCKET=nigson-stage-123456789012-quarantine"),
-      # Stage with GuardDuty denied by SCP: the stage-only unscanned mode.
-      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ASSET_SCAN_MODE=stage-unscanned"),
+      # The synthetic foundation reports malware_scanning = false (GuardDuty SCP-denied).
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ASSET_SCAN_ENABLED=false"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PROVIDER_JOBS_ENABLED=false"),
     ]) if c.name == "integration"])
-    error_message = "Integration scans uploads in the foundation quarantine bucket."
+    error_message = "Without a scanner, Integration does not run asset scan jobs in stage."
   }
 }

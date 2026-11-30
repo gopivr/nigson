@@ -90,7 +90,7 @@ public final class AssetScanHandler implements JobHandler {
                     .put("commandId", request.command().toString())
                     .put("checksumSha256", request.checksum())
                     .put("result", verdict.result().name())
-                    .put("scannerVersion", verdicts.scannerVersion());
+                    .put("scannerVersion", SCANNER_VERSION);
             if (verdict.reasonCode() != null) body.put("reasonCode", verdict.reasonCode());
             var target = base.resolve(ROUTE.path().replace("{id}", claim.job().resource().toString()));
             var http_request = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(5))

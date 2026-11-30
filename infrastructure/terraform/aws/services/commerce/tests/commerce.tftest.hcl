@@ -41,7 +41,8 @@ override_data {
           name                 = "nigson-stage-123456789012-${purpose}", arn = "arn:aws:s3:::nigson-stage-123456789012-${purpose}"
           regional_domain_name = "nigson-stage-123456789012-${purpose}.s3.eu-west-1.amazonaws.com"
         } }
-        files_kms_key = "arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"
+        files_kms_key    = "arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"
+        malware_scanning = false
         secrets = { for name in ["commerce/migration_password", "commerce/app_password", "experience/migration_password", "experience/app_password",
           "integration/migration_password", "integration/app_password", "identity/database_password", "identity/bootstrap_password",
           "identity/bootstrap_username", "clients/bff", "clients/commerce", "clients/experience", "clients/integration", "experience/leads_rate_limit_hmac_key",
@@ -123,5 +124,15 @@ run "files_use_the_foundation_buckets_and_key" {
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PUBLIC_ASSET_BASE_URL=https://stage.synthetic.test/media/"),
     ]) if c.name == "commerce"])
     error_message = "Commerce file storage is wired to the foundation buckets, key and CDN path."
+  }
+}
+
+run "stage_without_a_scanner_promotes_uploads_in_commerce" {
+  command = plan
+  assert {
+    condition = alltrue([for c in jsondecode(module.commerce.task_definition_json) :
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_FILES_SCAN_MODE=none")
+    if c.name == "commerce"])
+    error_message = "Stage without GuardDuty promotes verified uploads directly."
   }
 }

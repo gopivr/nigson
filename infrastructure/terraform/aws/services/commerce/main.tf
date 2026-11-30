@@ -46,6 +46,9 @@ module "commerce" {
     NIGSON_S3_PRIVATE_BUCKET     = local.p.buckets["private-assets"].name
     NIGSON_S3_KMS_KEY            = local.p.files_kms_key
     NIGSON_PUBLIC_ASSET_BASE_URL = "https://${local.p.zone_name}/media/"
+    # Stage without a malware scanner (GuardDuty SCP-denied): Commerce promotes each
+    # verified upload itself ("stage-unscanned"). Commerce refuses "none" outside stage.
+    NIGSON_FILES_SCAN_MODE = lookup(local.p, "malware_scanning", true) || local.p.environment != "stage" ? "scan" : "none"
   }
   settings = var.settings
   secrets = merge(

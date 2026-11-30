@@ -157,13 +157,12 @@ Product image and brochure uploads (Commerce files) are enabled in stage:
 
 **Stage without GuardDuty:** this account's organization SCP denies
 `guardduty:CreateMalwareProtectionPlan`, so `foundation/stage.tfvars` sets
-`guardduty_malware_protection = false`. Integration then runs
-`NIGSON_ASSET_SCAN_MODE=stage-unscanned`: uploads are still pinned to their single
-version and checksum-verified, then reported CLEAN with scanner version
-`stage-unscanned` (visible in Commerce's audit). The mode is refused outside stage;
-production needs the GuardDuty plan (or another approved scanner) before uploads can
-become CLEAN. To scan in stage, get an SCP exception, set the variable to `true` and
-re-apply the foundation and Integration.
+`guardduty_malware_protection = false`. Stage then has **no upload scanning**:
+Commerce runs `NIGSON_FILES_SCAN_MODE=none` and, as soon as an upload's size, type,
+checksum, owner and encryption are verified, copies it to its final bucket itself
+(recorded as scanner `stage-unscanned`); Integration's scan jobs are off. Commerce
+refuses `none` outside stage. To scan in stage, get an SCP exception, set the
+variable to `true` and re-apply the foundation, Commerce and Integration.
 
 Costs are usage-based: about $1/month for the KMS key plus GuardDuty's per-GB
 scan charge. A job that Commerce refuses stops as FAILED for an operator (API-164);

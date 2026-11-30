@@ -40,18 +40,8 @@ public final class GuardDutyVerdicts {
     private final ScanObjects objects;
     private final Clock clock;
     private final Duration scanDeadline;
-    private final boolean stageUnscanned;
 
     public GuardDutyVerdicts(String environment, ScanObjects objects, Clock clock, Duration scanDeadline) {
-        this(environment, objects, clock, scanDeadline, false);
-    }
-
-    /**
-     * stageUnscanned: staging only, where no malware scanner is available (the account's SCP
-     * denies GuardDuty Malware Protection). The upload is still pinned and checksum-verified,
-     * then reported CLEAN under scanner version "stage-unscanned" without a malware verdict.
-     */
-    public GuardDutyVerdicts(String environment, ScanObjects objects, Clock clock, Duration scanDeadline, boolean stageUnscanned) {
         if (!Set.of("local", "test", "dev", "qa", "stage", "prod").contains(environment) || objects == null || clock == null
                 || scanDeadline == null || scanDeadline.isNegative() || scanDeadline.isZero())
             throw new IllegalArgumentException("ASSET_SCAN_CONFIGURATION_INVALID");
@@ -59,12 +49,7 @@ public final class GuardDutyVerdicts {
         this.objects = objects;
         this.clock = clock;
         this.scanDeadline = scanDeadline;
-        if (stageUnscanned && !"stage".equals(environment)) throw new IllegalArgumentException("UNSCANNED_UPLOADS_STAGE_ONLY");
-        this.stageUnscanned = stageUnscanned;
     }
-
-    /** Reported to the owner so the audit shows whether a real scanner produced the verdict. */
-    public String scannerVersion() { return stageUnscanned ? "stage-unscanned" : "aws-guardduty-malware-protection-s3"; }
 
     public Verdict verdict(String owner, UUID asset, String checksum) {
         var purposes = PURPOSES.get(owner);
@@ -83,7 +68,6 @@ public final class GuardDutyVerdicts {
         var version = found.getFirst();
         if (!objects.checksum(version.key(), version.versionId()).map(checksum::equals).orElse(false))
             return Verdict.rejected("CHECKSUM_MISMATCH");
-        if (stageUnscanned) return Verdict.clean();
         var status = objects.scanStatus(version.key(), version.versionId());
         if (status.isEmpty()) {
             boolean overdue = version.lastModified() != null && version.lastModified().plus(scanDeadline).isBefore(clock.instant());
