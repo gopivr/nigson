@@ -32,9 +32,9 @@ module "commerce" {
     NIGSON_BFF_ALLOWED_ORIGINS  = "https://${local.p.zone_name}"
     NIGSON_BFF_RETURN_PATHS     = "/,/account,/shop,/checkout,/admin,/distributor"
     NIGSON_REGISTRATION_ENABLED = "false"
-    # BP3 quotes; referral links point at the public web origin.
+    # BP3 quotes; referral links need a path (RewardService rejects a bare origin).
     NIGSON_QUOTES_ENABLED           = "true"
-    NIGSON_REWARD_REFERRAL_BASE_URL = "https://${local.p.zone_name}"
+    NIGSON_REWARD_REFERRAL_BASE_URL = "https://${local.p.zone_name}/referrals/"
   }
   settings = var.settings
   secrets = merge(
