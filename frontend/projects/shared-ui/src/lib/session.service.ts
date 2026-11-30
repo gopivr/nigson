@@ -14,15 +14,20 @@ export const PASSWORD_CHANGE_RETURN_PATH = '/account/settings';
  * The local Compose callback defaults to localhost:4200. Host-only session cookies
  * created on 127.0.0.1 are not sent to that callback host.
  */
-function identityLoginUrl(target: string, action?: 'password'): string {
+function identityLoginUrl(target: string, action?: 'password' | 'register'): string {
   const loginUrl = new URL(`${BFF_BASE}/bff/login`, window.location.origin);
   if (!BFF_BASE && window.location.protocol === 'http:' &&
     window.location.hostname === '127.0.0.1' && window.location.port === '4200') {
     loginUrl.hostname = 'localhost';
   }
   loginUrl.searchParams.set('returnTo', target);
-  if (action === 'password') loginUrl.searchParams.set('action', 'password');
+  if (action) loginUrl.searchParams.set('action', action);
   return loginUrl.toString();
+}
+
+/** Where sign-up goes when the app's own registration API is not enabled; identity renders the form. */
+export function registerUrl(returnTo: string = '/account'): string {
+  return identityLoginUrl(safeReturnPath(returnTo) ?? '/account', 'register');
 }
 
 /** Where the Change password action sends the browser; identity renders the form. */

@@ -4,7 +4,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LucideEye, LucideEyeOff } from '@lucide/angular';
-import { BFF_BASE } from 'shared-ui';
+import { BFF_BASE, registerUrl } from 'shared-ui';
 import { AuthShellComponent } from '../auth-shell/auth-shell.component';
 
 interface RegistrationRequest {
@@ -124,6 +124,13 @@ export class SignupComponent {
       },
       error: (failure: HttpErrorResponse) => {
         this.submitting.set(false);
+        if (failure.status === 404) {
+          // The app's registration API is off in this environment; use the identity sign-up form.
+          this.password = '';
+          this.confirmPassword = '';
+          window.location.assign(registerUrl());
+          return;
+        }
         this.error.set(failure.status === 429
           ? 'Too many attempts. Wait a minute before trying again.'
           : failure.status === 400 || failure.status === 422
