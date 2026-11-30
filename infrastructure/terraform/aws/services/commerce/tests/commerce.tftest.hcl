@@ -87,3 +87,14 @@ run "secrets_are_rejected_in_settings" {
   }
   expect_failures = [var.settings]
 }
+
+run "referral_base_has_the_path_commerce_requires" {
+  command = plan
+  assert {
+    # RewardService accepts https URLs whose path matches /[A-Za-z0-9/_-]{0,120}.
+    condition = alltrue([for c in jsondecode(module.commerce.task_definition_json) :
+      alltrue([for e in c.environment : can(regex("^https://[a-z0-9.-]+/[A-Za-z0-9/_-]{0,120}$", e.value)) if e.name == "NIGSON_REWARD_REFERRAL_BASE_URL"])
+    if c.name == "commerce"])
+    error_message = "The referral base URL must be https with a path, or Commerce fails to start."
+  }
+}
