@@ -42,6 +42,11 @@ class IdentityOperationsTest(unittest.TestCase):
             wanted={r['scope'] for r in rows if r['client']==client['clientId'] and r['owner']!='ai' and r['phase']<=1}
             self.assertEqual(set(client['defaultClientScopes']),wanted)
             self.assertFalse(client['fullScopeAllowed']);self.assertEqual(client['optionalClientScopes'],[])
+    def test_realm_uses_the_nigson_login_theme_baked_into_the_image(self):
+        self.assertEqual(self.policy()['loginTheme'],'nigson')
+        dockerfile=(ROOT/'infrastructure/docker/keycloak/Dockerfile').read_text()
+        self.assertIn('infrastructure/docker/keycloak/themes/nigson /opt/keycloak/themes/nigson',dockerfile)
+        self.assertTrue((ROOT/'infrastructure/docker/keycloak/themes/nigson/login/theme.properties').is_file())
     def test_bff_requested_scopes_exist_and_are_assigned(self):
         # The BFF sends scope=openid profile email; Keycloak rejects scopes the client lacks.
         policy = self.policy()
