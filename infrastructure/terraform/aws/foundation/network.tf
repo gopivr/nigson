@@ -126,8 +126,11 @@ resource "aws_eip" "nat_egress" {
 }
 
 resource "aws_instance" "nat" {
-  ami                         = data.aws_ssm_parameter.nat_ami.value
-  instance_type               = var.nat_instance_type
+  ami           = data.aws_ssm_parameter.nat_ami.value
+  instance_type = var.nat_instance_type
+  # Must also be off on the instance: for its primary interface the instance's
+  # setting wins, and with it on AWS drops every forwarded packet.
+  source_dest_check           = false
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/nat-instance.sh.tftpl", {
     source_cidrs = join(" ", values(local.private_subnets))
