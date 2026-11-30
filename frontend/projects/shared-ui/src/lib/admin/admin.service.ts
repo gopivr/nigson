@@ -613,7 +613,8 @@ export class AdminService {
       return this.rows(`/api/v1/staff/inventory?skuId=${skuId}`).pipe(switchMap(balances => {
         let balance = meta?.locationId ? balances.find(row => row.locationId === meta.locationId) : balances.length === 1 ? balances[0] : null;
         if (!balance && meta?.locationId && this.stockLocations().some(row => row.id === meta.locationId)) balance = { locationId: meta.locationId, version: 0 };
-        if (!balance) throw new Error('Choose an existing warehouse before adjusting stock.');
+        if (!balance && !meta?.locationId) throw new Error(this.stockLocations().length ? 'Choose a warehouse in the Warehouse list at the top of the form; this SKU has no stock anywhere yet.' : 'No warehouse exists yet. Add one with "Add warehouse" at the top of the form, then choose it.');
+        if (!balance) throw new Error('The chosen warehouse no longer exists. Reload the page and choose a warehouse.');
         return this.http.post<any>('/api/v1/staff/stock-adjustments', { skuId, locationId: balance.locationId, delta: String(change), reason: explanation }, { headers: this.headers(balance.version) });
       }), switchMap(result => this.loadStaffProducts().pipe(map(() => result))), tap(() => { this.log('Stock adjustment recorded'); this.loadStockMovements().subscribe(); }));
     }).pipe(catchError(error => this.fail('Stock adjustment', error)));
