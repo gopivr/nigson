@@ -29,6 +29,9 @@ module "integration" {
     NIGSON_PROVIDER_JOBS_ENABLED = "true"
     NIGSON_ASSET_SCAN_ENABLED    = "true"
     NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
+    # Stage without GuardDuty (SCP-denied): uploads are pinned and checksum-verified, then
+    # reported clean as "stage-unscanned". Integration refuses this mode outside stage.
+    NIGSON_ASSET_SCAN_MODE = lookup(local.p, "malware_scanning", true) || local.p.environment != "stage" ? "guardduty" : "stage-unscanned"
   }
   settings = var.settings
   secrets = merge(

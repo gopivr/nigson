@@ -6,3 +6,5 @@ product_phase = 3
 nightly_shutdown = false
 # Operator IPs allowed to reach identity-admin.<zone> (Keycloak admin console).
 identity_admin_cidrs = ["71.199.160.104/32"]
+# The organization SCP denies guardduty:CreateMalwareProtectionPlan in this account.
+guardduty_malware_protection = false
