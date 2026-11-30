@@ -89,15 +89,17 @@ resource "aws_cloudfront_function" "routes" {
   publish = true
   code    = file("${path.module}/routes.js")
 }
-resource "aws_cloudfront_function" "media" {
-  name    = "nigson-${var.environment}-frontend-media"
+# Serves /media/* (product images). The resource and its AWS name keep "assets" so the
+# in-use function and cache policy are updated in place, never deleted while attached.
+resource "aws_cloudfront_function" "assets" {
+  name    = "nigson-${var.environment}-frontend-assets"
   runtime = "cloudfront-js-2.0"
   publish = true
   code    = file("${path.module}/media.js")
 }
 # Public image keys are immutable (each revision is a new key), so they cache for a day.
-resource "aws_cloudfront_cache_policy" "media" {
-  name        = "nigson-${var.environment}-frontend-media"
+resource "aws_cloudfront_cache_policy" "assets" {
+  name        = "nigson-${var.environment}-frontend-assets"
   min_ttl     = 0
   default_ttl = 86400
   max_ttl     = 31536000
@@ -169,11 +171,11 @@ resource "aws_cloudfront_distribution" "frontend" {
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
-    cache_policy_id            = aws_cloudfront_cache_policy.media.id
+    cache_policy_id            = aws_cloudfront_cache_policy.assets.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.static.id
     function_association {
       event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.media.arn
+      function_arn = aws_cloudfront_function.assets.arn
     }
   }
   restrictions {
