@@ -478,7 +478,8 @@ export class AdminService {
       return 'The Nigeria market is not activated, so catalogue and pricing data are unavailable. Activate the market with approved tax, returns, price-book, delivery and provider configuration before editing products.';
     }
     if (error?.error?.code === 'CATALOGUE_RULE_VIOLATION') {
-      return 'Cannot publish product: the product must have at least one uploaded product image before it can be published in Nigeria. Please upload a primary image in Slot 1, or change Catalog Status to "Draft" to save without publishing.';
+      const reasons = Array.isArray(error?.error?.violations) ? error.error.violations.map((v: any) => v?.message).filter((m: any) => typeof m === 'string' && m).join(' ') : '';
+      return 'Commerce refused to publish this product (CATALOGUE_RULE_VIOLATION). ' + (reasons || 'Publishing needs at least one product image that has finished security checks. A just-uploaded image stays "quarantined" for about a minute; reload the product and publish again once it shows as clean. Save as "Draft" meanwhile.');
     }
     return error?.error?.detail || error?.message || 'The operation failed. Reload the current record and try again.';
   }

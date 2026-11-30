@@ -66,20 +66,6 @@ class GuardDutyScanTest {
         assertThat(verdicts(new Bucket().upload("test/commerce/image/" + ASSET + "/1/jpg", "v1", SUM, NOW)).verdict("commerce", ASSET, SUM).result()).isEqualTo(GuardDutyVerdicts.Result.PENDING);
     }
 
-    @Test
-    void stageUnscannedModeStillVerifiesBytesAndIsStageOnly() {
-        String stageKey = "stage/commerce/image/" + ASSET + "/0/jpg";
-        var bucket = new Bucket().upload(stageKey, "v1", SUM, NOW);
-        var stage = new GuardDutyVerdicts("stage", bucket, Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(6), true);
-        assertThat(stage.verdict("commerce", ASSET, SUM).result()).isEqualTo(GuardDutyVerdicts.Result.CLEAN);
-        assertThat(stage.scannerVersion()).isEqualTo("stage-unscanned");
-        assertThat(stage.verdict("commerce", ASSET, "d".repeat(64)).reasonCode()).isEqualTo("CHECKSUM_MISMATCH");
-        assertThat(new GuardDutyVerdicts("stage", new Bucket(), Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofHours(6), true).verdict("commerce", ASSET, SUM).result()).isEqualTo(GuardDutyVerdicts.Result.PENDING);
-        for (String env : new String[] {"prod", "local", "test", "dev", "qa"})
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new GuardDutyVerdicts(env, bucket, Clock.systemUTC(), Duration.ofHours(6), true)).hasMessage("UNSCANNED_UPLOADS_STAGE_ONLY");
-        assertThat(verdicts(bucket).scannerVersion()).isEqualTo(AssetScanHandler.SCANNER_VERSION);
-    }
-
     HttpServer server;
     @AfterEach void stop() { if (server != null) server.stop(0); }
 

@@ -13,8 +13,11 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 /** Durable local intent -> unlocked provider -> owned atomic outcome. */
 public final class FileService {
-    private final FileRepository files;private final FileStorage storage;private final PlatformStore commands;private final AuditWriter audit;private final TransactionTemplate tx;private final Clock clock;private final String env;private final MeterRegistry metrics;
-    public FileService(FileRepository files,FileStorage storage,PlatformStore commands,AuditWriter audit,PlatformTransactionManager manager,Clock clock,String env,MeterRegistry metrics){this.files=files;this.storage=storage;this.commands=commands;this.audit=audit;this.tx=new TransactionTemplate(manager);this.tx.setTimeout(3);this.clock=clock;this.env=env;this.metrics=metrics;}
+    private final FileRepository files;private final FileStorage storage;private final PlatformStore commands;private final AuditWriter audit;private final TransactionTemplate tx;private final Clock clock;private final String env;private final MeterRegistry metrics;private final boolean unscanned;
+    public static final String UNSCANNED_SCANNER="stage-unscanned";
+    public FileService(FileRepository files,FileStorage storage,PlatformStore commands,AuditWriter audit,PlatformTransactionManager manager,Clock clock,String env,MeterRegistry metrics){this(files,storage,commands,audit,manager,clock,env,metrics,false);}
+    /** unscanned: staging only. A verified upload is promoted by Commerce itself (scanner "stage-unscanned") instead of waiting for an external scan result. */
+    public FileService(FileRepository files,FileStorage storage,PlatformStore commands,AuditWriter audit,PlatformTransactionManager manager,Clock clock,String env,MeterRegistry metrics,boolean unscanned){if(unscanned&&!"stage".equals(env))throw new IllegalArgumentException("UNSCANNED_FILES_STAGE_ONLY");this.files=files;this.storage=storage;this.commands=commands;this.audit=audit;this.tx=new TransactionTemplate(manager);this.tx.setTimeout(3);this.clock=clock;this.env=env;this.metrics=metrics;this.unscanned=unscanned;}
     private void enabled(){if(!storage.configured())throw new Problem.Failure(ProblemCode.FEATURE_DISABLED);}
     private void request(String key,UUID correlation){ApiValues.idempotencyKey(key);if(correlation==null||correlation.equals(new UUID(0,0)))throw ApiValues.invalid();}
     private JsonNode canonical(UUID id,long expected,JsonNode body){if(expected<0||expected==Long.MAX_VALUE)throw ApiValues.invalid();return EventCodec.JSON.valueToTree(Map.of("id",id,"version",expected,"body",body));}
@@ -37,7 +40,7 @@ public final class FileService {
     public FileValues.Asset complete(ActorAssertion.Actor actor,UUID id,long expected,JsonNode body,String key,UUID correlation){
         files.authorize(actor,"CONTENT_EDITOR",false);request(key,correlation);String checksum=FileValues.completion(body);enabled();var request=canonical(id,expected,body);var principal=actor.party().toString();
         var before=files.find(id,false);files.access(actor,before,false);if(!before.checksum().equals(checksum))throw FileValues.rule();
-        if(commands.completed(principal,"API-112",key))return EventCodec.JSON.treeToValue(commands.executeLocal(principal,"API-112",key,request,db->{throw new IllegalStateException("COMPLETED_COMMAND_REQUIRED");}).body(),FileValues.Asset.class);
+        if(commands.completed(principal,"API-112",key))return settleUnscanned(id,correlation,EventCodec.JSON.treeToValue(commands.executeLocal(principal,"API-112",key,request,db->{throw new IllegalStateException("COMPLETED_COMMAND_REQUIRED");}).body(),FileValues.Asset.class));
         if(before.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);if(!before.state().equals("UPLOADING")||before.sourceKey()==null)throw new Problem.Failure(ProblemCode.INVALID_TRANSITION);
         // Persisted UPLOADING transfer is the durable HEAD intent. HEAD has no side effect.
         var info=storage.quarantine(before.sourceKey());matches(before,info);
@@ -45,9 +48,23 @@ public final class FileService {
             files.authorize(actor,"CONTENT_EDITOR",true);var current=files.find(id,true);files.access(actor,current,false);
             if(current.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);if(!current.state().equals("UPLOADING"))throw new Problem.Failure(ProblemCode.INVALID_TRANSITION);
             matches(current,info);UUID command=EventCodec.uuid7(clock.instant());var after=files.quarantined(current,info,command,principal);
-            var event=new LinkedHashMap<String,Object>();event.put("event_id",command);event.put("event_type","file.scan.requested.v1");event.put("schema_version",1);event.put("producer","commerce");event.put("occurred_at",clock.instant());event.put("aggregate_id",id);event.put("aggregate_version",after.version());event.put("organization_id",null);event.put("correlation_id",correlation);var span=io.opentelemetry.api.trace.Span.current().getSpanContext();event.put("traceparent",span.isValid()?"00-"+span.getTraceId()+"-"+span.getSpanId()+"-"+span.getTraceFlags().asHex():null);event.put("payload",Map.of("owner_service","commerce","asset_id",id,"checksum_sha256",checksum));commands.append(EventCodec.JSON.writeValueAsString(event),principal);
+            var event=new LinkedHashMap<String,Object>();event.put("event_id",command);event.put("event_type","file.scan.requested.v1");event.put("schema_version",1);event.put("producer","commerce");event.put("occurred_at",clock.instant());event.put("aggregate_id",id);event.put("aggregate_version",after.version());event.put("organization_id",null);event.put("correlation_id",correlation);var span=io.opentelemetry.api.trace.Span.current().getSpanContext();event.put("traceparent",span.isValid()?"00-"+span.getTraceId()+"-"+span.getSpanId()+"-"+span.getTraceFlags().asHex():null);event.put("payload",Map.of("owner_service","commerce","asset_id",id,"checksum_sha256",checksum));if(!unscanned)commands.append(EventCodec.JSON.writeValueAsString(event),principal);
             evidence(principal,AuditValues.ActorKind.USER,AuditValues.Action.FILE_COMPLETION,current,after,correlation);return new PlatformStore.Response(202,EventCodec.JSON.valueToTree(dto(after)),id);
-        });return EventCodec.JSON.treeToValue(result.body(),FileValues.Asset.class);
+        });return settleUnscanned(id,correlation,EventCodec.JSON.treeToValue(result.body(),FileValues.Asset.class));
+    }
+    /**
+     * Staging without a scanner: run the API-132 promotion path for the persisted scan command
+     * with a CLEAN result from scanner "stage-unscanned". Deterministic body and key, so a
+     * replayed completion reconciles an uncertain copy instead of copying again. A failure
+     * leaves the asset QUARANTINED/UNKNOWN and the next completion replay retries it.
+     */
+    private FileValues.Asset settleUnscanned(UUID id,UUID correlation,FileValues.Asset completed){
+        if(!unscanned)return completed;
+        var current=files.find(id,false);
+        if(!"QUARANTINED".equals(current.state())||current.scanCommand()==null)return dto(current).equals(completed)?completed:dto(current);
+        var body=EventCodec.JSON.createObjectNode().put("commandId",current.scanCommand().toString()).put("checksumSha256",current.checksum()).put("result","CLEAN").put("scannerVersion",UNSCANNED_SCANNER);
+        try{return settle("system:"+UNSCANNED_SCANNER,id,1,body,"stage-unscanned-"+current.scanCommand(),correlation);}
+        catch(RuntimeException uncertain){return dto(files.find(id,false));}
     }
     private String scanner(PrivateWorkload.Proof proof){
         if(proof==null||!proof.client().equals("nigson-integration")||!proof.route().owner().equals("commerce")||!proof.route().api().equals("API-132")||!proof.route().scope().equals("files.scan.write")||proof.actor()!=null||proof.subject()==null||proof.subject().isBlank())throw new Problem.Failure(ProblemCode.ACCESS_DENIED);return "scanner:"+proof.client();
@@ -58,7 +75,10 @@ public final class FileService {
         if(expected!=1)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
     }
     public FileValues.Asset scan(PrivateWorkload.Proof proof,UUID id,long expected,JsonNode body,String key,UUID correlation){
-        String actor=scanner(proof);enabled();request(key,correlation);var input=FileValues.scan(body);String hash=EventCodec.hash(body);var request=canonical(id,expected,body);
+        return settle(scanner(proof),id,expected,body,key,correlation);
+    }
+    private FileValues.Asset settle(String actor,UUID id,long expected,JsonNode body,String key,UUID correlation){
+        enabled();request(key,correlation);var input=FileValues.scan(body);String hash=EventCodec.hash(body);var request=canonical(id,expected,body);
         var initial=files.find(id,false);binding(initial,input,hash,expected);
         if(commands.completed(actor,"API-132",key))return EventCodec.JSON.treeToValue(commands.executeLocal(actor,"API-132",key,request,db->{throw new IllegalStateException("COMPLETED_COMMAND_REQUIRED");}).body(),FileValues.Asset.class);
         var prepared=tx.execute(status->{

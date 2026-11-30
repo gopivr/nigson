@@ -1,8 +1,9 @@
 # Integration is private: no ALB route, reachable only from Commerce on 8083.
 locals {
-  p     = data.terraform_remote_state.foundation.outputs.platform
-  queue = local.p.queues["integration-work"]
-  ssm   = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/integration"
+  scanning = lookup(local.p, "malware_scanning", true)
+  p        = data.terraform_remote_state.foundation.outputs.platform
+  queue    = local.p.queues["integration-work"]
+  ssm      = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/integration"
 }
 
 module "integration" {
@@ -24,14 +25,11 @@ module "integration" {
     NIGSON_EXPERIENCE_BASE_URL = "http://experience.${local.p.namespace_name}:8082"
     NIGSON_PANDAGO_ENABLED     = "false"
     NIGSON_TERMII_ENABLED      = "false"
-    # Upload malware scanning: an ASSET_SCAN provider job reads GuardDuty's verdict tag on
-    # the quarantine object version and reports it to Commerce (API-132).
-    NIGSON_PROVIDER_JOBS_ENABLED = "true"
-    NIGSON_ASSET_SCAN_ENABLED    = "true"
+    # Upload malware scanning (GuardDuty verdicts -> Commerce API-132). Off where no scanner
+    # exists (stage with GuardDuty SCP-denied): Commerce then promotes uploads itself.
+    NIGSON_PROVIDER_JOBS_ENABLED = local.scanning ? "true" : "false"
+    NIGSON_ASSET_SCAN_ENABLED    = local.scanning ? "true" : "false"
     NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
-    # Stage without GuardDuty (SCP-denied): uploads are pinned and checksum-verified, then
-    # reported clean as "stage-unscanned". Integration refuses this mode outside stage.
-    NIGSON_ASSET_SCAN_MODE = lookup(local.p, "malware_scanning", true) || local.p.environment != "stage" ? "guardduty" : "stage-unscanned"
   }
   settings = var.settings
   secrets = merge(
