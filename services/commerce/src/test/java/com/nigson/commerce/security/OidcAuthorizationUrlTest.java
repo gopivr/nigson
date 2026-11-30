@@ -31,6 +31,13 @@ class OidcAuthorizationUrlTest {
     }
 
     @Test
+    void registerActionOpensTheSignUpFormWithoutARequiredAction() {
+        String query = OidcTrust.authorizationUrl("https://identity.example/realms/nigson", "nigson-bff",
+                "https://shop.example/bff/callback", flow(), false, "REGISTER").getQuery();
+        assertThat(query).contains("prompt=create").contains("code_challenge_method=S256").doesNotContain("kc_action");
+    }
+
+    @Test
     void unknownActionsAreRejectedBeforeBuildingAUrl() {
         assertThatThrownBy(() -> OidcTrust.authorizationUrl("https://identity.example/realms/nigson", "nigson-bff",
                 "https://shop.example/bff/callback", flow(), false, "DELETE_ACCOUNT"))

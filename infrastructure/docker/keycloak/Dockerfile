@@ -7,6 +7,8 @@ COPY --from=builder /opt/keycloak/ /opt/keycloak/
 # Fail the build if the pinned runtime cannot provision its private target TLS.
 RUN command -v keytool && command -v od && command -v tr
 COPY --chown=1000:0 --chmod=0550 infrastructure/docker/keycloak/production-entrypoint.sh /opt/keycloak/bin/nigson-start
+# Nigson-branded login pages (the same theme local Compose mounts); selected by the realm policy.
+COPY --chown=1000:0 infrastructure/docker/keycloak/themes/nigson /opt/keycloak/themes/nigson
 # ECS bind mounts default to root-owned 0755 unless declared image metadata
 # supplies ownership. Vert.x/Quarkus need /tmp for bootstrap and normal startup.
 USER 0
