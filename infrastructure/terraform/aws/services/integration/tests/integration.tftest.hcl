@@ -67,3 +67,15 @@ run "integration_stays_private" {
     error_message = "Integration has no ALB route."
   }
 }
+
+run "asset_scanning_reads_only_the_quarantine_bucket" {
+  command = plan
+  assert {
+    condition = alltrue([for c in jsondecode(module.integration.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ASSET_SCAN_ENABLED=true"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PROVIDER_JOBS_ENABLED=true"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_QUARANTINE_BUCKET=nigson-stage-123456789012-quarantine"),
+    ]) if c.name == "integration"])
+    error_message = "Integration scans uploads in the foundation quarantine bucket."
+  }
+}

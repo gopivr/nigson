@@ -137,6 +137,28 @@ Enabling makes the catalogue and prices available. Checkout additionally needs t
 payment and carrier qualification settings (`NIGSON_PRICING_*`, Paystack TEST and
 PandaGo stage) and stays unavailable until they are configured.
 
+## Product images and files
+
+Product image and brochure uploads (Commerce files) are enabled in stage:
+
+1. The browser uploads with a presigned PUT straight to the **quarantine** bucket
+   (SSE-KMS with the foundation files key; CORS allows only `https://<zone>`).
+2. **GuardDuty Malware Protection for S3** scans each new object version and tags
+   it `GuardDutyMalwareScanStatus` (no GuardDuty detector required).
+3. Commerce emits `file.scan.requested.v1`; Integration stores an `ASSET_SCAN` job,
+   reads the tag on the pinned version (checksum verified) and reports to Commerce
+   API-132: `NO_THREATS_FOUND` → CLEAN; `THREATS_FOUND`, `UNSUPPORTED`,
+   `ACCESS_DENIED`, `FAILED`, a checksum mismatch or no verdict within 6 hours
+   (`NIGSON_ASSET_SCAN_DEADLINE_HOURS`) → REJECTED. Unscanned uploads are polled
+   every 30 seconds.
+4. Commerce copies clean bytes to **public-media**, served by CloudFront at
+   `https://<zone>/assets/<key>` (origin access control; only Commerce public
+   image/brochure keys are mapped), or to **private-assets**.
+
+Costs are usage-based: about $1/month for the KMS key plus GuardDuty's per-GB
+scan charge. A job that Commerce refuses stops as FAILED for an operator (API-164);
+check the `nigson.integration.jobs` metric and the Integration logs.
+
 ## Product phase
 
 `product_phase` in `foundation/<env>.tfvars` (stage: 3) selects the queue
