@@ -81,9 +81,12 @@ class Admin:
             cid = self.request(prefix + "/clients?" + urllib.parse.urlencode({"clientId": desired["clientId"]}))[0]["id"]
             self.mappers(prefix + "/clients/" + cid, desired.get("protocolMappers", []))
             wanted = set(desired.get("defaultClientScopes", []))
-            if desired["clientId"] == "nigson-bff":
-                continue
             assigned = self.request(prefix + "/clients/" + cid + "/default-client-scopes")
+            if desired["clientId"] == "nigson-bff":
+                # Additive only for the browser client: add missing scopes, remove nothing.
+                for scope in wanted - {s["name"] for s in assigned}:
+                    self.request(prefix + "/clients/" + cid + "/default-client-scopes/" + scope_ids[scope], "PUT")
+                continue
             for scope in assigned:
                 if scope["name"] not in wanted:
                     self.request(prefix + "/clients/" + cid + "/default-client-scopes/" + scope["id"], "DELETE")
