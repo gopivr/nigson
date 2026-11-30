@@ -32,11 +32,29 @@ module "experience" {
     NIGSON_EVENT_DLQ            = local.queue.dlq_url
     NIGSON_COMMERCE_PRIVATE_URL = "http://commerce.${local.p.namespace_name}:8081"
     NIGSON_PUBLIC_WEB_BASE_URL  = "https://${local.p.zone_name}"
+    # BP3 private Commerce calls (quote SKU eligibility, distributor entitlement, review
+    # purchase proof) all use the Experience workload client.
+    NIGSON_QUOTE_CATALOGUE_MODE               = "http"
+    NIGSON_QUOTE_CATALOGUE_WORKLOAD_CLIENT_ID = "nigson-experience"
+    NIGSON_DISTRIBUTOR_COMMERCE_MODE          = "http"
+    NIGSON_DISTRIBUTOR_WORKLOAD_CLIENT_ID     = "nigson-experience"
+    NIGSON_PURCHASE_PROOF_ENABLED             = "true"
+    NIGSON_PURCHASE_PROOF_CLIENT_ID           = "nigson-experience"
+    # Lead/quote submission rate limit in the Experience database; client addresses
+    # are taken from X-Forwarded-For only when sent by the ALB subnets.
+    NIGSON_LEADS_RATE_LIMIT_MODE     = "database"
+    NIGSON_LEADS_TRUSTED_PROXY_CIDRS = join(",", local.p.public_cidrs)
   }
   settings = var.settings
   secrets = merge(
     { for name in var.secret_names : name => "${local.ssm}/${name}" },
-    { NIGSON_EXPERIENCE_WORKLOAD_SECRET = local.p.secrets["clients/experience"] }
+    {
+      NIGSON_EXPERIENCE_WORKLOAD_SECRET             = local.p.secrets["clients/experience"]
+      NIGSON_QUOTE_CATALOGUE_WORKLOAD_CLIENT_SECRET = local.p.secrets["clients/experience"]
+      NIGSON_DISTRIBUTOR_WORKLOAD_CLIENT_SECRET     = local.p.secrets["clients/experience"]
+      NIGSON_PURCHASE_PROOF_CLIENT_SECRET           = local.p.secrets["clients/experience"]
+      NIGSON_LEADS_RATE_LIMIT_HMAC_KEY              = local.p.secrets["experience/leads_rate_limit_hmac_key"]
+    }
   )
 
   task_policy_statements = [

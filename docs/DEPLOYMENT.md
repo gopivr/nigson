@@ -83,6 +83,24 @@ is provisioned and the Keycloak bootstrap admin has been retired.
   PandaGo stage endpoints only.
 - Give providers that allowlist IPs the NAT egress IP from the foundation summary.
 
+## Product phase
+
+`product_phase` in `foundation/<env>.tfvars` (stage: 3) selects the queue
+subscriptions, realm scopes and the phase every service enforces. After changing
+it, apply the foundation, then Deploy Services (all) so identity reapplies the
+realm and every task picks up the new phase. Migrations are forward-only.
+
+BP3 wiring is in Terraform (quote SKU eligibility, distributor entitlement and
+review purchase proof through the `nigson-experience` client; database-backed lead
+rate limiting with a generated HMAC key). Business decisions stay operator settings
+and fail closed until set:
+
+| Setting (service) | Effect while unset |
+|---|---|
+| `NIGSON_PRICING_DISTRIBUTOR_ENTITLEMENT` (commerce) | Distributor approval returns `FEATURE_DISABLED` |
+| `NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES`, `NIGSON_DISTRIBUTOR_RECIPIENT_GROUP`, `NIGSON_LEAD_RECIPIENT_GROUP` (experience) | No required documents; no staff routing |
+| `NIGSON_LEADS_ANTISPAM_MODE=google-recaptcha-v3` + `NIGSON_LEADS_RECAPTCHA_HOSTNAMES` (experience settings) and `NIGSON_LEADS_RECAPTCHA_SECRET` (experience `secret_names`) | Public lead and quote submissions are refused |
+
 ## Monthly cost (stage, eu-west-1, always on)
 
 | Item | Approx. USD |

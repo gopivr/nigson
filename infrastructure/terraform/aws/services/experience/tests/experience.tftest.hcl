@@ -40,7 +40,7 @@ override_data {
         buckets         = {}
         secrets = { for name in ["commerce/migration_password", "commerce/app_password", "experience/migration_password", "experience/app_password",
           "integration/migration_password", "integration/app_password", "identity/database_password", "identity/bootstrap_password",
-          "identity/bootstrap_username", "clients/bff", "clients/commerce", "clients/experience", "clients/integration",
+          "identity/bootstrap_username", "clients/bff", "clients/commerce", "clients/experience", "clients/integration", "experience/leads_rate_limit_hmac_key",
         "commerce/session_wrapped_key"] : name => "arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/${name}" }
         identity_admin_cidrs = [], nightly_shutdown = false, shutdown_cron = "cron(0 21 * * ? *)", startup_cron = "cron(0 6 * * ? *)"
       }
@@ -61,5 +61,19 @@ run "experience_public_paths_fit_alb_limits" {
   assert {
     condition     = length(module.experience.routes) == 5 && alltrue([for r in values(module.experience.routes) : length(r.hosts) + length(r.paths) + length(r.methods) <= 5])
     error_message = "Experience paths are split into rules within ALB condition limits."
+  }
+}
+
+run "experience_bp3_commerce_calls_use_the_workload_client" {
+  command = plan
+  assert {
+    condition = alltrue([for c in jsondecode(module.experience.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_QUOTE_CATALOGUE_MODE=http"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_DISTRIBUTOR_COMMERCE_MODE=http"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_LEADS_TRUSTED_PROXY_CIDRS=10.40.0.0/24,10.40.1.0/24"),
+      contains([for s in c.secrets : "${s.name}=${s.valueFrom}"], "NIGSON_LEADS_RATE_LIMIT_HMAC_KEY=arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/experience/leads_rate_limit_hmac_key"),
+      contains([for s in c.secrets : "${s.name}=${s.valueFrom}"], "NIGSON_DISTRIBUTOR_WORKLOAD_CLIENT_SECRET=arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/clients/experience"),
+    ]) if c.name == "experience"])
+    error_message = "BP3 quote, distributor and lead settings are wired, with secrets from SSM."
   }
 }

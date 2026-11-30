@@ -16,13 +16,16 @@ locals {
       "clients/commerce"            = "identity"
       "clients/experience"          = "identity"
       "clients/integration"         = "identity"
+      # Experience lead rate-limit HMAC key: base64 text of 48 bytes (64 alphanumerics).
+      "experience/leads_rate_limit_hmac_key" = "experience"
     }
   )
+  generated_lengths = { "experience/leads_rate_limit_hmac_key" = 64 }
 }
 
 ephemeral "random_password" "generated" {
   for_each = local.generated_secrets
-  length   = 40
+  length   = lookup(local.generated_lengths, each.key, 40)
   special  = false
 }
 
