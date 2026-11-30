@@ -177,7 +177,7 @@ export class AdminMarketSettingsComponent implements OnInit {
   this.form.requiredFields=this.form.requiredFields.includes(field)?this.form.requiredFields.filter(f=>f!==field):[...this.form.requiredFields,field];
  }
 
- async save(){await this.run(async m=>{await this.service.save(m,this.form);return this.form.enabled&&!m.enabled?'Market enabled.':'Market saved.';});}
+ async save(){await this.run(async m=>{if(this.form.enabled&&!m.enabled){const missing=this.blockers();if(missing.length)throw new Error('The market cannot be enabled yet: '+missing.join(' '));}await this.service.save(m,this.form);return this.form.enabled&&!m.enabled?'Market enabled.':'Market saved.';});}
  async link(){await this.run(async m=>{await this.service.linkBook(m,this.selectedBook,this.bookReason||'Retail price book linked by an administrator');this.selectedBook='';return 'Price book linked.';});}
  async createBook(){
   await this.run(async m=>{
@@ -199,7 +199,8 @@ export class AdminMarketSettingsComponent implements OnInit {
 
  private message(e:any):string{
   const code=e?.error?.code;
-  if(code==='MARKET_RULE_VIOLATION')return 'Commerce refused this change (MARKET_RULE_VIOLATION). To enable, the market needs a valid tax policy, a returns policy revision, an active NGN retail book that is currently effective, and NG delivery with valid address rules.';
+  const reasons=Array.isArray(e?.error?.violations)?e.error.violations.map((v:any)=>v?.message).filter((m:any)=>typeof m==='string'&&m).join(' '):'';
+  if(code==='MARKET_RULE_VIOLATION')return 'Commerce refused this change. '+(reasons||'To enable, the market needs a valid tax policy, a returns policy revision, an active NGN retail book that is currently effective, and NG delivery with valid address rules.');
   if(code==='VERSION_MISMATCH'||e?.status===412)return 'The market changed since it was loaded. It has been reloaded; review and save again.';
   if(e?.status===403)return 'Your account is not allowed to make this change (Admin role required).';
   return e?.error?.detail||e?.message||'The request failed.';

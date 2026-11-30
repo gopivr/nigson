@@ -53,6 +53,7 @@ export function marketUpdateBody(form:MarketForm,market:StaffMarket){
  if(postal.length>120)throw new Error('The postal code pattern can be at most 120 characters.');
  const regions=form.regionCodes.split(',').map(r=>r.trim()).filter(Boolean);
  if(new Set(regions).size!==regions.length||regions.length>100||regions.some(r=>r.length>100))throw new Error('Region codes must be distinct, at most 100 of up to 100 characters each.');
+ if(!form.enabled&&!market.enabled&&form.deliveryEnabled)throw new Error('Delivery to Nigeria can only be switched on together with enabling the market. Tick "Market enabled" as well, or untick delivery to save a draft.');
  const fields=ADDRESS_FIELDS.filter(f=>form.requiredFields.includes(f));
  // Other destinations are preserved unchanged; only NG is edited here.
  const others=market.destinations.filter(d=>d.countryCode!=='NG');
