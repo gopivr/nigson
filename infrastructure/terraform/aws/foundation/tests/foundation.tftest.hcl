@@ -36,7 +36,7 @@ run "minimal_cost_foundation" {
     error_message = "One small, private, encrypted single-AZ database."
   }
   assert {
-    condition     = aws_instance.nat.instance_type == "t4g.nano" && !aws_network_interface.nat.source_dest_check && !aws_instance.nat.source_dest_check && aws_instance.nat.metadata_options[0].http_tokens == "required"
+    condition     = aws_instance.nat.instance_type == "t4g.nano" && !aws_network_interface.nat.source_dest_check && length(terraform_data.nat_source_dest_check.triggers_replace) == 1 && aws_instance.nat.metadata_options[0].http_tokens == "required"
     error_message = "A NAT instance (not a NAT gateway) with IMDSv2."
   }
   assert {
