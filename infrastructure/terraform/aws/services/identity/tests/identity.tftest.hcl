@@ -88,6 +88,14 @@ run "keycloak_with_setup_containers" {
   }
 }
 
+run "identity_replaces_instead_of_overlapping" {
+  command = plan
+  assert {
+    condition     = module.identity.deployment == { minimum_healthy_percent = 0, maximum_percent = 100 }
+    error_message = "Keycloak deploys stop-then-start so two nodes never overlap."
+  }
+}
+
 run "realm_sidecar_can_be_disabled" {
   command = plan
   variables {

@@ -188,8 +188,8 @@ resource "aws_ecs_service" "service" {
   desired_count                      = var.desired_count
   platform_version                   = "LATEST"
   enable_execute_command             = false
-  deployment_minimum_healthy_percent = 100
-  deployment_maximum_percent         = 200
+  deployment_minimum_healthy_percent = var.replace_before_start ? 0 : 100
+  deployment_maximum_percent         = var.replace_before_start ? 100 : 200
   health_check_grace_period_seconds  = length(var.routes) == 0 ? null : var.health_grace_seconds
   wait_for_steady_state              = true
   propagate_tags                     = "SERVICE"
@@ -221,6 +221,11 @@ resource "aws_ecs_service" "service" {
 
   service_registries {
     registry_arn = aws_service_discovery_service.service.arn
+  }
+
+  timeouts {
+    create = "30m"
+    update = "30m"
   }
 
   # Desired count is owned by the scaling target below (it also drives nightly shutdown).

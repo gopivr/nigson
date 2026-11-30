@@ -112,11 +112,14 @@ data "aws_ecr_image" "operations" {
 }
 
 module "identity" {
-  source               = "../../modules/fargate-service"
-  name                 = "identity"
-  platform             = local.p
-  port                 = 8443
-  extra_ports          = [9000, 7800, 57800]
+  source      = "../../modules/fargate-service"
+  name        = "identity"
+  platform    = local.p
+  port        = 8443
+  extra_ports = [9000, 7800, 57800]
+  # One Keycloak replica: stop the old task first so two versions never have to form
+  # a cluster mid-deploy. Sign-in is unavailable for a few minutes per identity deploy.
+  replace_before_start = true
   cpu                  = var.cpu
   memory               = var.memory
   desired_count        = var.desired_count

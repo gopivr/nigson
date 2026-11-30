@@ -108,6 +108,12 @@ variable "desired_count" {
   default = 1
 }
 
+variable "replace_before_start" {
+  description = "Stop the running task before starting its replacement (brief downtime, no two versions side by side). For single-replica clustered services such as Keycloak."
+  type        = bool
+  default     = false
+}
+
 variable "use_spot" {
   description = "Run on Fargate Spot (~70% cheaper; tasks can be interrupted and are replaced automatically)."
   type        = bool
