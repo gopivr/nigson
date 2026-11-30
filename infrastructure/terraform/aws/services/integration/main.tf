@@ -24,6 +24,11 @@ module "integration" {
     NIGSON_EXPERIENCE_BASE_URL = "http://experience.${local.p.namespace_name}:8082"
     NIGSON_PANDAGO_ENABLED     = "false"
     NIGSON_TERMII_ENABLED      = "false"
+    # Upload malware scanning: an ASSET_SCAN provider job reads GuardDuty's verdict tag on
+    # the quarantine object version and reports it to Commerce (API-132).
+    NIGSON_PROVIDER_JOBS_ENABLED = "true"
+    NIGSON_ASSET_SCAN_ENABLED    = "true"
+    NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
   }
   settings = var.settings
   secrets = merge(
@@ -34,6 +39,9 @@ module "integration" {
   task_policy_statements = [
     { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = local.queue.arn },
     { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = local.queue.dlq_arn },
+    # Read-only: list the asset's versions, HEAD the pinned version, read its scan tag.
+    { Effect = "Allow", Action = ["s3:ListBucket", "s3:ListBucketVersions"], Resource = local.p.buckets["quarantine"].arn },
+    { Effect = "Allow", Action = ["s3:GetObjectVersion", "s3:GetObjectVersionTagging"], Resource = "${local.p.buckets["quarantine"].arn}/*" },
   ]
 }
 

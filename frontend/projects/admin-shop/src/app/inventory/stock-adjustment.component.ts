@@ -37,6 +37,14 @@ import { LucideSearch, LucideX, LucideChevronDown, LucideCheck } from '@lucide/a
             <option *ngFor="let location of admin.stockLocations()" [value]="location.id">{{location.name}} ({{location.code}})</option>
           </select>
         </label>
+        <details class="mb-6 rounded-lg border border-dashed p-3" [open]="!admin.stockLocations().length">
+          <summary class="cursor-pointer text-sm font-semibold">{{ admin.stockLocations().length ? 'Add another warehouse' : 'No warehouse yet — add one' }}</summary>
+          <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+            <label class="text-sm">Code<input [(ngModel)]="newLocationCode" name="newLocationCode" placeholder="LAGOS-MAIN" class="mt-1 w-full rounded-lg border p-2 uppercase"></label>
+            <label class="text-sm">Name<input [(ngModel)]="newLocationName" name="newLocationName" placeholder="Lagos main warehouse" class="mt-1 w-full rounded-lg border p-2"></label>
+            <button type="button" (click)="addLocation()" [disabled]="addingLocation()" class="h-10 rounded-lg bg-brand px-4 text-sm font-bold text-white disabled:opacity-50">Add warehouse</button>
+          </div>
+        </details>
         
         <form (ngSubmit)="saveStockIn()" class="grid gap-6 sm:grid-cols-2">
           <!-- Searchable Product Selection Field -->
@@ -242,6 +250,14 @@ import { LucideSearch, LucideX, LucideChevronDown, LucideCheck } from '@lucide/a
             <option *ngFor="let location of admin.stockLocations()" [value]="location.id">{{location.name}} ({{location.code}})</option>
           </select>
         </label>
+        <details class="mb-6 rounded-lg border border-dashed p-3" [open]="!admin.stockLocations().length">
+          <summary class="cursor-pointer text-sm font-semibold">{{ admin.stockLocations().length ? 'Add another warehouse' : 'No warehouse yet — add one' }}</summary>
+          <div class="mt-3 grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+            <label class="text-sm">Code<input [(ngModel)]="newLocationCode" name="newLocationCode" placeholder="LAGOS-MAIN" class="mt-1 w-full rounded-lg border p-2 uppercase"></label>
+            <label class="text-sm">Name<input [(ngModel)]="newLocationName" name="newLocationName" placeholder="Lagos main warehouse" class="mt-1 w-full rounded-lg border p-2"></label>
+            <button type="button" (click)="addLocation()" [disabled]="addingLocation()" class="h-10 rounded-lg bg-brand px-4 text-sm font-bold text-white disabled:opacity-50">Add warehouse</button>
+          </div>
+        </details>
         
         <form (ngSubmit)="saveAdjustment()" class="grid gap-6 sm:grid-cols-2">
           <!-- Searchable Product Selection Field -->
@@ -419,6 +435,22 @@ export class StockAdjustmentComponent implements OnInit {
   // Form Fields
   sku = '';
   locationId = '';
+  newLocationCode = '';
+  newLocationName = '';
+  addingLocation = signal(false);
+  addLocation() {
+    if (this.addingLocation()) return;
+    this.addingLocation.set(true);
+    this.admin.createStockLocation(this.newLocationCode, this.newLocationName).subscribe({
+      next: rows => {
+        const created = rows.find((row: any) => row.code === this.newLocationCode.trim().toUpperCase());
+        if (created) this.locationId = created.id;
+        this.newLocationCode = ''; this.newLocationName = '';
+        this.addingLocation.set(false);
+      },
+      error: (error: any) => { this.errorMessage.set(error?.error?.detail || error?.message || 'The warehouse could not be created.'); this.addingLocation.set(false); }
+    });
+  }
   qty = 1;
   notes = '';
 

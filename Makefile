@@ -131,6 +131,7 @@ infra-check:
 	  { [ ! -d $$dir/tests ] || ! ls $$dir/tests/*.tftest.hcl >/dev/null 2>&1 || terraform -chdir=$$dir test; } || exit 1; \
 	done
 	node infrastructure/terraform/aws/services/frontend/tests/routes.test.cjs
+	node infrastructure/terraform/aws/services/frontend/tests/assets.test.cjs
 
 .PHONY: authorization-check
 authorization-check:
@@ -244,6 +245,7 @@ ui-install:
 	cd frontend && npm ci
 ui-test:
 	node infrastructure/terraform/aws/services/frontend/tests/routes.test.cjs
+	node infrastructure/terraform/aws/services/frontend/tests/assets.test.cjs
 	cd frontend && npx vitest run --config vitest.checkout.config.mjs
 	cd frontend && npx vitest run --config vitest.cancellation.config.mjs
 ui-build:

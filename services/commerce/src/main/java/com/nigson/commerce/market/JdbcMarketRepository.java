@@ -15,9 +15,10 @@ public final class JdbcMarketRepository implements MarketRepository {
  public MarketValues.Market book(UUID id,long expected,MarketValues.Book input,String actor){var before=find(id,true);if(before.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);currency(before.currency());var valid=jdbc.query("SELECT id FROM commerce.price_book WHERE id=? AND active AND segment='RETAIL' AND currency_code=? AND effective_from<=? AND (effective_until IS NULL OR effective_until>?) FOR SHARE",(r,n)->r.getObject(1,UUID.class),input.priceBookId(),before.currency(),java.sql.Timestamp.from(clock.instant()),java.sql.Timestamp.from(clock.instant()));if(valid.isEmpty()||before.policyRevision()==Long.MAX_VALUE)throw MarketValues.rule();jdbc.update("UPDATE commerce.market SET retail_price_book_id=?,policy_revision=policy_revision+1,version=version+1,updated_by=?,updated_at=? WHERE id=?",input.priceBookId(),actor,java.sql.Timestamp.from(clock.instant()),id);return find(id,false);}
  public MarketValues.Market update(UUID id,long expected,MarketValues.Update input,String actor){
   var before=find(id,true);if(before.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
-  if(input.enabled()&&!(localSynthetic&&enableable(input,before)))throw MarketValues.rule(); // Only local synthetic selling or explicit stage enablement (MarketConfiguration) may enable; production requires approved evidence.
+  if(input.enabled()&&!localSynthetic)throw new Problem.Failure(ProblemCode.MARKET_RULE_VIOLATION,List.of(new Problem.Violation("enabled","MARKET_ENABLEMENT_UNAVAILABLE","Market enablement is not available in this environment.")));
+  if(input.enabled()){var gaps=enablementGaps(input,before);if(!gaps.isEmpty())throw new Problem.Failure(ProblemCode.MARKET_RULE_VIOLATION,gaps);} // Only local synthetic selling or explicit stage enablement (MarketConfiguration) may enable; production requires approved evidence.
   boolean safeDisable=before.enabled()&&!input.enabled()&&before.destinations().equals(input.destinations());
-  if(input.destinations().stream().anyMatch(MarketValues.Destination::deliveryEnabled)&&!safeDisable&&!input.enabled())throw MarketValues.rule();
+  if(input.destinations().stream().anyMatch(MarketValues.Destination::deliveryEnabled)&&!safeDisable&&!input.enabled())throw new Problem.Failure(ProblemCode.MARKET_RULE_VIOLATION,List.of(new Problem.Violation("destinations","DELIVERY_REQUIRES_ENABLED_MARKET","Delivery can only be switched on together with enabling the market.")));
   if(before.code().equals("NG")&&!input.currency().equals("NGN"))throw MarketValues.rule();
   currency(input.currency());
   if(!before.currency().equals(input.currency())&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM commerce.sales_order WHERE market_id=?)",Boolean.class,id)))throw new Problem.Failure(ProblemCode.INVALID_TRANSITION);
@@ -30,11 +31,15 @@ public final class JdbcMarketRepository implements MarketRepository {
   return find(id,false);
  }
  /** Local synthetic seeding only: every policy field must already be present and valid. */
- private boolean enableable(MarketValues.Update input,MarketValues.Market before){
-  try{MarketValues.tax(input.taxPolicy());}catch(RuntimeException invalid){return false;}
-  if(input.returnsPolicyRevision()==null||input.returnsPolicyRevision().isBlank()||before.retailPriceBookId()==null)return false;
-  if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM commerce.price_book WHERE id=? AND active AND segment='RETAIL' AND currency_code=? AND effective_from<=? AND (effective_until IS NULL OR effective_until>?))",Boolean.class,before.retailPriceBookId(),input.currency(),java.sql.Timestamp.from(clock.instant()),java.sql.Timestamp.from(clock.instant()))))return false;
-  return input.destinations().stream().anyMatch(d->d.countryCode().equals("NG")&&d.deliveryEnabled()&&address(d.addressRules()));
+ /** Every missing enablement requirement, in a stable order; empty when the market may be enabled. */
+ private List<Problem.Violation> enablementGaps(MarketValues.Update input,MarketValues.Market before){
+  var gaps=new ArrayList<Problem.Violation>();
+  try{MarketValues.tax(input.taxPolicy());}catch(RuntimeException invalid){gaps.add(new Problem.Violation("taxPolicy","TAX_POLICY_REQUIRED","A complete tax policy (mode, rate, approval reference) is required."));}
+  if(input.returnsPolicyRevision()==null||input.returnsPolicyRevision().isBlank())gaps.add(new Problem.Violation("returnsPolicyRevision","RETURNS_POLICY_REQUIRED","A returns policy revision is required."));
+  if(before.retailPriceBookId()==null)gaps.add(new Problem.Violation("retailPriceBookId","RETAIL_BOOK_REQUIRED","Link an active retail price book first."));
+  else if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM commerce.price_book WHERE id=? AND active AND segment='RETAIL' AND currency_code=? AND effective_from<=? AND (effective_until IS NULL OR effective_until>?))",Boolean.class,before.retailPriceBookId(),input.currency(),java.sql.Timestamp.from(clock.instant()),java.sql.Timestamp.from(clock.instant()))))gaps.add(new Problem.Violation("retailPriceBookId","RETAIL_BOOK_NOT_EFFECTIVE","The linked retail price book must be active, in the market currency and currently effective."));
+  if(input.destinations().stream().noneMatch(d->d.countryCode().equals("NG")&&d.deliveryEnabled()&&address(d.addressRules())))gaps.add(new Problem.Violation("destinations","NG_DELIVERY_REQUIRED","Delivery to Nigeria (NG) with valid address rules is required."));
+  return List.copyOf(gaps);
  }
  private boolean address(tools.jackson.databind.JsonNode rules){try{MarketValues.address(rules);return true;}catch(RuntimeException invalid){return false;}}
  public void restriction(UUID product,UUID market,MarketValues.Eligibility input,String actor){var target=jdbc.query("SELECT id FROM commerce.market WHERE id=? FOR SHARE",(r,n)->r.getObject(1,UUID.class),market);if(target.isEmpty())throw new Problem.Failure(ProblemCode.NOT_FOUND);jdbc.update("INSERT INTO commerce.product_market_eligibility(id,created_by,updated_by,product_id,market_id,eligible,reason) VALUES (?,?,?,?,?,?,?) ON CONFLICT(product_id,market_id) DO UPDATE SET eligible=EXCLUDED.eligible,reason=EXCLUDED.reason,version=commerce.product_market_eligibility.version+1,updated_by=EXCLUDED.updated_by,updated_at=now()",EventCodec.uuid7(clock.instant()),actor,actor,product,market,input.eligible(),input.reason());}

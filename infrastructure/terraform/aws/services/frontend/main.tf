@@ -89,6 +89,24 @@ resource "aws_cloudfront_function" "routes" {
   publish = true
   code    = file("${path.module}/routes.js")
 }
+resource "aws_cloudfront_function" "assets" {
+  name    = "nigson-${var.environment}-frontend-assets"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = file("${path.module}/assets.js")
+}
+# Public image keys are immutable (each revision is a new key), so they cache for a day.
+resource "aws_cloudfront_cache_policy" "assets" {
+  name        = "nigson-${var.environment}-frontend-assets"
+  min_ttl     = 0
+  default_ttl = 86400
+  max_ttl     = 31536000
+  parameters_in_cache_key_and_forwarded_to_origin {
+    cookies_config { cookie_behavior = "none" }
+    headers_config { header_behavior = "none" }
+    query_strings_config { query_string_behavior = "none" }
+  }
+}
 resource "aws_cloudfront_distribution" "frontend" {
   enabled         = true
   is_ipv6_enabled = true
@@ -100,6 +118,13 @@ resource "aws_cloudfront_distribution" "frontend" {
     origin_id                = "static"
     domain_name              = local.p.frontend_bucket.regional_domain_name
     origin_path              = "/releases/${var.release_id}"
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
+  }
+  # Product images (public-media bucket, SSE-KMS; the foundation key and bucket
+  # policies allow this account's CloudFront distributions to read).
+  origin {
+    origin_id                = "assets"
+    domain_name              = local.p.buckets["public-media"].regional_domain_name
     origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
   }
   origin {
@@ -135,6 +160,19 @@ resource "aws_cloudfront_distribution" "frontend" {
       cached_methods           = ["GET", "HEAD"]
       cache_policy_id          = aws_cloudfront_cache_policy.private.id
       origin_request_policy_id = aws_cloudfront_origin_request_policy.api.id
+    }
+  }
+  ordered_cache_behavior {
+    path_pattern               = "/assets/*"
+    target_origin_id           = "assets"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    cache_policy_id            = aws_cloudfront_cache_policy.assets.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.static.id
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.assets.arn
     }
   }
   restrictions {

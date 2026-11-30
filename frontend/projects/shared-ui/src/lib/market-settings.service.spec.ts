@@ -22,7 +22,7 @@ describe('Market settings',()=>{
 
  it('builds the closed API-030 body with typed tax, NG address rules and other destinations preserved',()=>{
   const market={...draft,destinations:[...draft.destinations,{countryCode:'GH',addressRules:{schemaVersion:1 as const,requiredFields:[],postalPattern:null,regionCodes:[]},deliveryEnabled:false}]};
-  const form={...marketForm(market),taxMode:'EXCLUSIVE' as const,taxRate:'0.075',taxApprovalReference:'Finance memo 2026-11',returnsPolicyRevision:'returns-v1',deliveryEnabled:true,regionCodes:'LA, FC',postalPattern:'^[0-9]{6}$'};
+  const form={...marketForm(market),taxMode:'EXCLUSIVE' as const,taxRate:'0.075',taxApprovalReference:'Finance memo 2026-11',returnsPolicyRevision:'returns-v1',deliveryEnabled:true,enabled:true,regionCodes:'LA, FC',postalPattern:'^[0-9]{6}$'};
   const body=marketUpdateBody(form,market);
   expect(Object.keys(body).sort()).toEqual(['currency','destinations','enabled','name','returnsPolicyRevision','taxPolicy']);
   expect(body.taxPolicy).toEqual({schemaVersion:1,mode:'EXCLUSIVE',rate:'0.075',rounding:'HALF_UP',approvalReference:'Finance memo 2026-11'});
@@ -95,5 +95,14 @@ describe('Catalogue metadata setup',()=>{
   (http as any).put=vi.fn(()=>throwError(()=>({status:412})));
   expect(await service.activateCatalogueMetadata('Activate catalogue fields for stage')).toBe(false);
   await expect(service.activateCatalogueMetadata('short')).rejects.toThrow(/10 to 500/);
+ });
+});
+
+describe('Draft delivery rule',()=>{
+ it('explains that delivery needs the market enabled before sending a draft save',()=>{
+  const form={...marketForm(draft),taxRate:'0.075',taxApprovalReference:'ref',returnsPolicyRevision:'r1',deliveryEnabled:true,enabled:false};
+  expect(()=>marketUpdateBody(form,draft)).toThrow(/together with enabling/);
+  expect(marketUpdateBody({...form,deliveryEnabled:false},draft).destinations[0].deliveryEnabled).toBe(false);
+  expect(marketUpdateBody({...form,enabled:true},draft).enabled).toBe(true);
  });
 });
