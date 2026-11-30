@@ -152,7 +152,7 @@ Product image and brochure uploads (Commerce files) are enabled in stage:
    (`NIGSON_ASSET_SCAN_DEADLINE_HOURS`) → REJECTED. Unscanned uploads are polled
    every 30 seconds.
 4. Commerce copies clean bytes to **public-media**, served by CloudFront at
-   `https://<zone>/assets/<key>` (origin access control; only Commerce public
+   `https://<zone>/media/<key>` (`/assets/` stays with the site's own images) (origin access control; only Commerce public
    image/brochure keys are mapped), or to **private-assets**.
 
 **Stage without GuardDuty:** this account's organization SCP denies

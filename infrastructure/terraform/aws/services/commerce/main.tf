@@ -39,13 +39,13 @@ module "commerce" {
     # complete. Commerce refuses this flag outside stage; production stays closed.
     NIGSON_STAGE_MARKET_ENABLEMENT = local.p.environment == "stage" ? "true" : "false"
     # Product files: browser uploads to quarantine, GuardDuty scan, Commerce promotes
-    # clean bytes; public images are served by CloudFront under /assets/.
+    # clean bytes; public images are served by CloudFront under /media/.
     NIGSON_FILES_ENABLED         = "true"
     NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
     NIGSON_S3_PUBLIC_BUCKET      = local.p.buckets["public-media"].name
     NIGSON_S3_PRIVATE_BUCKET     = local.p.buckets["private-assets"].name
     NIGSON_S3_KMS_KEY            = local.p.files_kms_key
-    NIGSON_PUBLIC_ASSET_BASE_URL = "https://${local.p.zone_name}/assets/"
+    NIGSON_PUBLIC_ASSET_BASE_URL = "https://${local.p.zone_name}/media/"
   }
   settings = var.settings
   secrets = merge(
