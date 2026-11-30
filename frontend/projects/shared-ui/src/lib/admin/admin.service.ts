@@ -577,6 +577,13 @@ export class AdminService {
   loadStaffInventory(): Observable<any[]> {
     return this.rows('/api/v1/staff/inventory').pipe(tap(rows => this.products.update(products => applyInventory(products, rows))), catchError(error => this.fail('Inventory', error)));
   }
+  /** Creates a warehouse (ADMIN or OPERATIONS) and refreshes the list. */
+  createStockLocation(code: string, name: string): Observable<any[]> {
+    const cleanCode = (code || '').trim().toUpperCase(), cleanName = (name || '').trim();
+    if (!/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(cleanCode)) return throwError(() => new Error('Use a warehouse code of up to 40 letters, digits, hyphens or underscores, e.g. LAGOS-MAIN.'));
+    if (cleanName.length < 1 || cleanName.length > 120) return throwError(() => new Error('Enter a warehouse name of up to 120 characters.'));
+    return this.http.post<any>('/api/v1/staff/stock-locations', { code: cleanCode, name: cleanName }, { headers: this.headers() }).pipe(switchMap(() => this.loadStockLocations()));
+  }
   loadStockLocations(): Observable<any[]> {
     return this.table('Warehouses', this.http.get<any[]>('/api/v1/staff/stock-locations'), this.stockLocations);
   }
