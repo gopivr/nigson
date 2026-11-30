@@ -156,9 +156,14 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
 resource "aws_s3_bucket_policy" "data" {
   for_each = aws_s3_bucket.data
   bucket   = each.value.id
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{
+  policy = jsonencode({ Version = "2012-10-17", Statement = concat([{
     Sid      = "TlsOnly", Effect = "Deny", Principal = "*", Action = "s3:*",
     Resource = [each.value.arn, "${each.value.arn}/*"], Condition = { Bool = { "aws:SecureTransport" = "false" } }
-  }] })
+    }], each.key != "public-media" ? [] : [{
+    # Product images are read only through this account's CloudFront distributions (OAC).
+    Sid       = "CloudFrontRead", Effect = "Allow", Principal = { Service = "cloudfront.amazonaws.com" }, Action = "s3:GetObject",
+    Resource  = "${each.value.arn}/*",
+    Condition = { StringEquals = { "aws:SourceAccount" = var.expected_account_id }, ArnLike = { "aws:SourceArn" = "arn:aws:cloudfront::${var.expected_account_id}:distribution/*" } }
+  }]) })
   depends_on = [aws_s3_bucket_public_access_block.data]
 }

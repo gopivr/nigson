@@ -43,7 +43,8 @@ output "platform" {
       url = queue.url, arn = queue.arn, dlq_url = aws_sqs_queue.dead[name].url, dlq_arn = aws_sqs_queue.dead[name].arn
     } }
     frontend_bucket = { name = aws_s3_bucket.frontend.id, arn = aws_s3_bucket.frontend.arn, regional_domain_name = aws_s3_bucket.frontend.bucket_regional_domain_name }
-    buckets         = { for purpose, bucket in aws_s3_bucket.data : purpose => { name = bucket.id, arn = bucket.arn } }
+    buckets         = { for purpose, bucket in aws_s3_bucket.data : purpose => { name = bucket.id, arn = bucket.arn, regional_domain_name = bucket.bucket_regional_domain_name } }
+    files_kms_key   = aws_kms_key.files.arn
     secrets = merge(
       { for name, parameter in aws_ssm_parameter.generated : name => parameter.arn },
       { "identity/bootstrap_username" = aws_ssm_parameter.bootstrap_username.arn },

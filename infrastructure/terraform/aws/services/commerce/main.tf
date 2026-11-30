@@ -38,6 +38,14 @@ module "commerce" {
     # Staff may enable a market once its tax/returns/retail book/NG delivery drafts are
     # complete. Commerce refuses this flag outside stage; production stays closed.
     NIGSON_STAGE_MARKET_ENABLEMENT = local.p.environment == "stage" ? "true" : "false"
+    # Product files: browser uploads to quarantine, GuardDuty scan, Commerce promotes
+    # clean bytes; public images are served by CloudFront under /assets/.
+    NIGSON_FILES_ENABLED         = "true"
+    NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
+    NIGSON_S3_PUBLIC_BUCKET      = local.p.buckets["public-media"].name
+    NIGSON_S3_PRIVATE_BUCKET     = local.p.buckets["private-assets"].name
+    NIGSON_S3_KMS_KEY            = local.p.files_kms_key
+    NIGSON_PUBLIC_ASSET_BASE_URL = "https://${local.p.zone_name}/assets/"
   }
   settings = var.settings
   secrets = merge(
@@ -54,6 +62,11 @@ module "commerce" {
     { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = local.queue.arn },
     { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = local.queue.dlq_arn },
     { Effect = "Allow", Action = ["kms:Sign"], Resource = local.p.actor_key_arn, Condition = { StringEquals = { "kms:SigningAlgorithm" = "ECDSA_SHA_256", "kms:MessageType" = "DIGEST" } } },
+    # Signs browser uploads to quarantine, verifies them, copies clean versions to final buckets.
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging", "s3:GetObjectVersionTagging"], Resource = "${local.p.buckets["quarantine"].arn}/*" },
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:PutObjectTagging", "s3:GetObject", "s3:GetObjectVersion"], Resource = ["${local.p.buckets["public-media"].arn}/*", "${local.p.buckets["private-assets"].arn}/*"] },
+    { Effect = "Allow", Action = ["s3:ListBucket"], Resource = [local.p.buckets["quarantine"].arn, local.p.buckets["public-media"].arn, local.p.buckets["private-assets"].arn] },
+    { Effect = "Allow", Action = ["kms:GenerateDataKey", "kms:Decrypt"], Resource = local.p.files_kms_key },
     { Effect = "Allow", Action = ["kms:Decrypt"], Resource = local.p.session_key_arn, Condition = { StringEquals = { "kms:EncryptionContext:purpose" = "nigson-commerce-session" } } },
   ]
 }

@@ -35,4 +35,4 @@ jobs:
       # Offline plans with mocked AWS: no credentials and no cloud calls.
       - run: if [ -d tests ] && ls tests/*.tftest.hcl >/dev/null 2>&1; then terraform test; fi
       - if: matrix.root == 'services/frontend'
-        run: node tests/routes.test.cjs
+        run: node tests/routes.test.cjs && node tests/assets.test.cjs
