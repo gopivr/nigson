@@ -1,9 +1,9 @@
-export type SectionKey = 'dashboard'|'pages'|'products'|'reviews'|'distributors'|'quotes'|'inquiries'|'inventory'|'orders'|'customers'|'analytics'|'blog'|'admins'|'roles'|'affiliatePayouts'|'categories';
+export type SectionKey = 'dashboard'|'pages'|'products'|'reviews'|'distributors'|'quotes'|'inquiries'|'inventory'|'orders'|'customers'|'analytics'|'blog'|'admins'|'roles'|'affiliatePayouts'|'categories'|'markets';
 export type BackendRole = 'ADMIN'|'SALES'|'OPERATIONS'|'FINANCE'|'CONTENT_EDITOR'|'CONTENT_PUBLISHER'|'ANALYST';
 
 /** Mirrors current owner API permissions; ADMIN is not an implicit domain grant. */
 export const ROLE_PERMISSIONS:Record<BackendRole,SectionKey[]> = {
- ADMIN:['dashboard','orders','admins','roles','affiliatePayouts'],
+ ADMIN:['dashboard','orders','admins','roles','affiliatePayouts','markets'],
  SALES:['dashboard','orders','quotes','distributors','customers','inquiries'],
  OPERATIONS:['dashboard','orders','inventory'],
  FINANCE:['dashboard','orders','affiliatePayouts'],
@@ -24,7 +24,7 @@ export function staffPathSection(url:string):SectionKey|undefined {
  const path=url.split(/[?#]/)[0].replace(/\/$/,'');
  if(path==='/admin')return 'dashboard';
  if(/^\/admin\/inventory\/products(?:\/(?:new|import)|\/[^/]+\/edit)?$/.test(path))return 'products';
- const routes:Record<string,SectionKey>={categories:'categories','affiliate-payouts':'affiliatePayouts',analytics:'analytics',users:'admins',roles:'roles',pages:'pages',reviews:'reviews',blog:'blog',inventory:'inventory',orders:'orders',customers:'customers',quotes:'quotes',applications:'distributors',inquiries:'inquiries'};
+ const routes:Record<string,SectionKey>={categories:'categories','affiliate-payouts':'affiliatePayouts',analytics:'analytics',users:'admins',roles:'roles',pages:'pages',reviews:'reviews',blog:'blog',inventory:'inventory',orders:'orders',customers:'customers',quotes:'quotes',applications:'distributors',inquiries:'inquiries',markets:'markets'};
  const suffix=path.slice('/admin/'.length);
  if(path.startsWith('/admin/')&&routes[suffix])return routes[suffix];
  if(/^\/admin\/pages\/[^/]+$/.test(path))return 'pages';

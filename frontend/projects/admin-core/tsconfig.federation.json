@@ -7,7 +7,8 @@
     "src/app/dashboard/admin-dashboard.component.ts",
     "src/app/analytics/analytics.component.ts",
     "src/app/users/users.component.ts",
-    "src/app/roles/roles.component.ts"
+    "src/app/roles/roles.component.ts",
+    "src/app/markets/market-settings.component.ts"
   ],
   "include": [
     "src/**/*.d.ts"

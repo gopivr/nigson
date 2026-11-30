@@ -60,6 +60,7 @@ export * from './lib/marketing.service';
 export * from './lib/keycloak.service';
 
 export * from './lib/retail-pricing.service';
+export * from './lib/market-settings.service';
 
 export * from './lib/staff-access';
 

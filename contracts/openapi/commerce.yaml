@@ -8375,6 +8375,125 @@
       }
     },
     "/api/v1/staff/markets": {
+      "get": {
+        "operationId": "API-247",
+        "description": "Current ADMIN (or FINANCE)/no organization. Bounded staff read of every market including disabled drafts, with version/policyRevision for If-Match on API-030/API-162. No query/body, mutation or event.",
+        "security": [
+          {
+            "bffSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffMarkets"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting or in-progress request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Last active administrator protection",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Safe internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "API-169",
         "description": "Current FINANCE/no organization/recent MFA15m and CSRF. Supported active ISO currency must already exist; NGN scale2 immutable. Creates disabled market, policyRevision1/version0, taxPolicy{}, empty destinations/null returns and book. No approval, price or destination guessed. Atomic audit/idempotency; current role/MFA before replay. NGN-001 owns approved currency seed.",
@@ -8534,7 +8653,7 @@
     "/api/v1/staff/markets/{id}": {
       "put": {
         "operationId": "API-030",
-        "description": "Current ADMIN/no organization/recent MFA/CSRF/If-Match. Update the Commerce-owned market draft and replace destination rules atomically. Current ADMIN is checked before idempotent replay. A market enable or delivery-enabled destination is rejected while tax, returns, delivery, price and provider approval evidence is unconfigured; request references alone are not approval. Changed policy increments version/revision and writes redacted audit plus EVT-008 atomically; exact no-op creates no duplicate event.",
+        "description": "Current ADMIN/no organization/recent MFA/CSRF/If-Match. Update the Commerce-owned market draft and replace destination rules atomically. Current ADMIN is checked before idempotent replay. A market enable or delivery-enabled destination is rejected while tax, returns, delivery, price and provider approval evidence is unconfigured; request references alone are not approval. Only local synthetic selling (local) or NIGSON_STAGE_MARKET_ENABLEMENT (stage) may enable a market whose typed tax policy, returns revision, currently effective active RETAIL book and delivery-enabled NG destination with valid address rules are complete; production never enables here. Changed policy increments version/revision and writes redacted audit plus EVT-008 atomically; exact no-op creates no duplicate event.",
         "security": [
           {
             "bffSession": []
@@ -28184,6 +28303,13 @@
             "format": "int64",
             "minimum": 0
           }
+        }
+      },
+      "StaffMarkets": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "$ref": "#/components/schemas/MarketDTO"
         }
       },
       "PriceEntry": {

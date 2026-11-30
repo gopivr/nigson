@@ -35,6 +35,9 @@ module "commerce" {
     # BP3 quotes; referral links need a path (RewardService rejects a bare origin).
     NIGSON_QUOTES_ENABLED           = "true"
     NIGSON_REWARD_REFERRAL_BASE_URL = "https://${local.p.zone_name}/referrals/"
+    # Staff may enable a market once its tax/returns/retail book/NG delivery drafts are
+    # complete. Commerce refuses this flag outside stage; production stays closed.
+    NIGSON_STAGE_MARKET_ENABLEMENT = local.p.environment == "stage" ? "true" : "false"
   }
   settings = var.settings
   secrets = merge(
