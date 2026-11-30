@@ -66,7 +66,7 @@ locals {
     kind         = "main"
     image        = "${local.p.repositories.identity}@${data.aws_ecr_image.keycloak.image_digest}"
     user         = "1000:0"
-    stop_timeout = 120
+    stop_timeout = 30
     mounts       = { "/opt/keycloak/data" = "identity-data", "/tmp" = "identity-tmp" }
     environment = merge(var.settings, {
       APP_ENV                         = local.p.environment

@@ -34,11 +34,26 @@ jobs:
       TF_INPUT: 'false'
       SERVICE: ${{ inputs.service }}
       ENVIRONMENT: ${{ inputs.environment }}
-      IMAGE_TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      # Tag images with a hash of the sources they are built from (not the commit), so
+      # an unchanged service keeps its image digest and Terraform has nothing to roll out.
+      - name: Compute the image tag
+        working-directory: .
+        run: |
+          set -euo pipefail
+          case "$SERVICE" in
+            identity) sources="infrastructure/docker/keycloak scripts/identity contracts/security" ;;
+            commerce|experience|integration)
+              # One Maven build produces all three owner images and the migration image.
+              sources=".mvn pom.xml shared contracts/security services/commerce services/experience services/integration scripts/java database/changelog infrastructure/docker/java" ;;
+            *) echo "Unknown service $SERVICE" >&2; exit 1 ;;
+          esac
+          tag=$(for path in $sources; do printf '%s %s\n' "$path" "$(git rev-parse "HEAD:$path")"; done | sha1sum | cut -c1-40)
+          echo "IMAGE_TAG=$tag" >> "$GITHUB_ENV"
+          echo "Image tag for $SERVICE: $tag" >> "$GITHUB_STEP_SUMMARY"
       - id: tf
         uses: ./.github/actions/terraform-init
         with:
@@ -50,7 +65,7 @@ jobs:
           aws-account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
       - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
-      # Images are tagged with the commit SHA (immutable) and built only if missing.
+      # Images are immutable and built only when their source hash is new.
       # Terraform pins each task definition to the image digest behind that tag.
       - name: Build and push images
         working-directory: .
@@ -67,7 +82,7 @@ jobs:
             if exists "$repository"; then echo "nigson/$ENVIRONMENT/$repository:$IMAGE_TAG already published"; return; fi
             local args=(--platform linux/amd64 --file "$dockerfile" --provenance=false --push
               --tag "$registry/nigson/$ENVIRONMENT/$repository:$IMAGE_TAG"
-              --label "org.opencontainers.image.revision=$IMAGE_TAG")
+              --label "org.opencontainers.image.revision=$GITHUB_SHA")
             [[ -n "$target" ]] && args+=(--target "$target")
             # Parallel service deploys may race on the shared migration image; the tag is immutable.
             docker buildx build "${args[@]}" . || exists "$repository"

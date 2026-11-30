@@ -4,11 +4,11 @@ variable "environment" { type = string }
 variable "state_bucket" { type = string }
 
 variable "image_tag" {
-  description = "Immutable image tag (the Git commit SHA) already pushed to ECR."
+  description = "Immutable image tag (a 40-hex source hash computed by the workflow) already pushed to ECR."
   type        = string
   validation {
     condition     = can(regex("^[a-f0-9]{40}$", var.image_tag))
-    error_message = "Use the full Git commit SHA that the images were built from."
+    error_message = "Use the 40-hex image tag computed by the deploy workflow."
   }
 }
 

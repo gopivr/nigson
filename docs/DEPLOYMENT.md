@@ -48,7 +48,8 @@ Environment `stage` (restrict to the default branch):
 4. **Frontend — Build and Deploy** (dispatch). Uploads the build to
    `s3://<bucket>/releases/<sha>/`, then points CloudFront at that prefix.
 
-Re-deploying any single service is step 3 with that service selected. Rollback:
+Re-deploying any single service is step 3 with that service selected. Images are tagged
+with a hash of their sources, so a service whose code is unchanged is a no-op. Rollback:
 re-run the workflow from the earlier commit (images and UI prefixes are kept).
 Use action `plan` to review changes first.
 
