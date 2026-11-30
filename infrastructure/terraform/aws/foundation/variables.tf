@@ -97,3 +97,9 @@ variable "alert_email" {
   type        = string
   default     = null
 }
+
+variable "guardduty_malware_protection" {
+  description = "Scan quarantine uploads with GuardDuty Malware Protection for S3. Off where an organization SCP denies guardduty:CreateMalwareProtectionPlan; uploads then never become CLEAN (they are rejected after NIGSON_ASSET_SCAN_DEADLINE_HOURS)."
+  type        = bool
+  default     = true
+}
