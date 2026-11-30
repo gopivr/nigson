@@ -125,3 +125,26 @@ resource "aws_vpc_security_group_ingress_rule" "database_from_workload" {
   from_port                    = 5432
   to_port                      = 5432
 }
+
+# Keycloak replicas form one Infinispan cluster (JDBC_PING discovery). During a
+# rolling update the old and new task must reach each other on the JGroups ports,
+# otherwise the new node sees a split brain and never becomes ready.
+resource "aws_vpc_security_group_ingress_rule" "identity_cluster" {
+  for_each                     = toset(["7800", "57800"])
+  security_group_id            = aws_security_group.workload["identity"].id
+  referenced_security_group_id = aws_security_group.workload["identity"].id
+  ip_protocol                  = "tcp"
+  from_port                    = tonumber(each.key)
+  to_port                      = tonumber(each.key)
+  description                  = "Keycloak cluster traffic between identity tasks"
+}
+
+resource "aws_vpc_security_group_egress_rule" "identity_cluster" {
+  for_each                     = toset(["7800", "57800"])
+  security_group_id            = aws_security_group.workload["identity"].id
+  referenced_security_group_id = aws_security_group.workload["identity"].id
+  ip_protocol                  = "tcp"
+  from_port                    = tonumber(each.key)
+  to_port                      = tonumber(each.key)
+  description                  = "Keycloak cluster traffic between identity tasks"
+}

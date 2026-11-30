@@ -56,6 +56,10 @@ run "minimal_cost_foundation" {
     error_message = "Integration must never be reachable from the ALB."
   }
   assert {
+    condition     = toset(keys(aws_vpc_security_group_ingress_rule.identity_cluster)) == toset(["7800", "57800"]) && toset(keys(aws_vpc_security_group_egress_rule.identity_cluster)) == toset(["7800", "57800"])
+    error_message = "Keycloak tasks must reach each other on the JGroups ports for rolling updates."
+  }
+  assert {
     condition     = toset(keys(aws_sqs_queue.consumer)) == toset(["commerce-domain", "experience-projections", "integration-work"])
     error_message = "BP1-BP4 consumer queues."
   }

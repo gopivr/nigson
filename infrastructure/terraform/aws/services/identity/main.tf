@@ -116,7 +116,7 @@ module "identity" {
   name                 = "identity"
   platform             = local.p
   port                 = 8443
-  extra_ports          = [9000]
+  extra_ports          = [9000, 7800, 57800]
   cpu                  = var.cpu
   memory               = var.memory
   desired_count        = var.desired_count
