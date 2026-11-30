@@ -70,3 +70,30 @@ describe('Market settings',()=>{
   for(const role of ['SALES','OPERATIONS','FINANCE','CONTENT_EDITOR','CONTENT_PUBLISHER','ANALYST','CUSTOMER'])expect(canAccessSection([role],'markets')).toBe(false);
  });
 });
+
+describe('Catalogue metadata setup',()=>{
+ it('matches the API-135 bounds and the division the product editor sends',async()=>{
+  const {CATALOGUE_METADATA,CATALOGUE_DIVISION}=await import('./catalogue-metadata');
+  expect(CATALOGUE_DIVISION).toBe('ELECTRONICS');
+  const division=CATALOGUE_METADATA.divisions[0];
+  expect(division.code).toBe(CATALOGUE_DIVISION);
+  expect(division.attributes.length).toBeLessThanOrEqual(50);
+  expect(new Set(division.attributes.map(a=>a.key)).size).toBe(division.attributes.length);
+  for(const a of division.attributes){expect(a.key).toMatch(/^[a-z][a-z0-9_]{0,79}$/);expect(['TEXT','TEXT_ARRAY']).toContain(a.type);}
+  expect(CATALOGUE_METADATA.units.map(u=>u.code)).toContain('unit');
+ });
+
+ it('creates the key with If-Match 0 and treats an existing revision as already set up',async()=>{
+  const {service,http}=setup();
+  (http as any).put=vi.fn(()=>of({key:'catalogue.metadata',revision:1,active:true,version:1}));
+  expect(await service.activateCatalogueMetadata('Activate catalogue fields for stage')).toBe(true);
+  const call=(http as any).put.mock.calls[0];
+  expect(call[0]).toBe('/api/v1/commerce/staff/configuration/catalogue.metadata');
+  expect(call[1]).toMatchObject({active:true,value:{schemaVersion:1}});
+  expect(call[2].headers.get('If-Match')).toBe('"0"');
+  const {throwError}=await import('rxjs');
+  (http as any).put=vi.fn(()=>throwError(()=>({status:412})));
+  expect(await service.activateCatalogueMetadata('Activate catalogue fields for stage')).toBe(false);
+  await expect(service.activateCatalogueMetadata('short')).rejects.toThrow(/10 to 500/);
+ });
+});

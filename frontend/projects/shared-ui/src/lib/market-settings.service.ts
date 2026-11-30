@@ -1,6 +1,7 @@
 import {Injectable,inject} from '@angular/core';
 import {HttpClient,HttpHeaders} from '@angular/common/http';
 import {firstValueFrom} from 'rxjs';
+import {CATALOGUE_METADATA} from './catalogue-metadata';
 
 export type TaxMode='NONE'|'EXCLUSIVE'|'INCLUSIVE';
 export type AddressField='RECIPIENT'|'PHONE'|'LINE1'|'CITY'|'REGION'|'POSTAL_CODE';
@@ -132,5 +133,17 @@ export class MarketSettingsService {
   const why=reason.trim();
   if(why.length<10||why.length>300)throw new Error('Give a reason of 10 to 300 characters.');
   return firstValueFrom(this.http.put<StaffMarket>('/api/v1/staff/markets/'+market.id+'/retail-price-book',{priceBookId,reason:why},{headers:this.headers(market.version)}));
+ }
+ /**
+  * First activation of catalogue.metadata (API-135, If-Match "0"). Returns false when the key
+  * already has a revision (412): it was set up before and is left unchanged.
+  */
+ async activateCatalogueMetadata(reason:string):Promise<boolean> {
+  const why=reason.trim();
+  if(why.length<10||why.length>500)throw new Error('Give a reason of 10 to 500 characters.');
+  try{
+   await firstValueFrom(this.http.put('/api/v1/commerce/staff/configuration/catalogue.metadata',{value:CATALOGUE_METADATA,active:true,reason:why},{headers:this.headers(0)}));
+   return true;
+  }catch(error:any){if(error?.status===412)return false;throw error;}
  }
 }
