@@ -120,7 +120,7 @@ run "files_use_the_foundation_buckets_and_key" {
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_FILES_ENABLED=true"),
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_QUARANTINE_BUCKET=nigson-stage-123456789012-quarantine"),
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_KMS_KEY=arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"),
-      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PUBLIC_ASSET_BASE_URL=https://stage.synthetic.test/assets/"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PUBLIC_ASSET_BASE_URL=https://stage.synthetic.test/media/"),
     ]) if c.name == "commerce"])
     error_message = "Commerce file storage is wired to the foundation buckets, key and CDN path."
   }

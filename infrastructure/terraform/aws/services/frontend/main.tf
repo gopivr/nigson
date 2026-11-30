@@ -89,15 +89,15 @@ resource "aws_cloudfront_function" "routes" {
   publish = true
   code    = file("${path.module}/routes.js")
 }
-resource "aws_cloudfront_function" "assets" {
-  name    = "nigson-${var.environment}-frontend-assets"
+resource "aws_cloudfront_function" "media" {
+  name    = "nigson-${var.environment}-frontend-media"
   runtime = "cloudfront-js-2.0"
   publish = true
-  code    = file("${path.module}/assets.js")
+  code    = file("${path.module}/media.js")
 }
 # Public image keys are immutable (each revision is a new key), so they cache for a day.
-resource "aws_cloudfront_cache_policy" "assets" {
-  name        = "nigson-${var.environment}-frontend-assets"
+resource "aws_cloudfront_cache_policy" "media" {
+  name        = "nigson-${var.environment}-frontend-media"
   min_ttl     = 0
   default_ttl = 86400
   max_ttl     = 31536000
@@ -123,7 +123,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   # Product images (public-media bucket, SSE-KMS; the foundation key and bucket
   # policies allow this account's CloudFront distributions to read).
   origin {
-    origin_id                = "assets"
+    origin_id                = "media"
     domain_name              = local.p.buckets["public-media"].regional_domain_name
     origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
   }
@@ -163,16 +163,17 @@ resource "aws_cloudfront_distribution" "frontend" {
     }
   }
   ordered_cache_behavior {
-    path_pattern               = "/assets/*"
-    target_origin_id           = "assets"
+    # Product media only; /assets/* stays with the static site (logo, page images).
+    path_pattern               = "/media/*"
+    target_origin_id           = "media"
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
-    cache_policy_id            = aws_cloudfront_cache_policy.assets.id
+    cache_policy_id            = aws_cloudfront_cache_policy.media.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.static.id
     function_association {
       event_type   = "viewer-request"
-      function_arn = aws_cloudfront_function.assets.arn
+      function_arn = aws_cloudfront_function.media.arn
     }
   }
   restrictions {
