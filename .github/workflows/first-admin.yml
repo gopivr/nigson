@@ -1,0 +1,96 @@
+name: Ops — Grant First Admin
+
+# One-shot: makes an existing, signed-in account the first Commerce staff
+# administrator. Refuses once any active administrator exists; afterwards,
+# manage staff roles in the admin UI.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [stage]
+        default: stage
+      keycloak_user_id:
+        description: Keycloak user ID (UUID) of the account; it must have signed in once
+        type: string
+        required: true
+      reason:
+        description: Why this person becomes the first administrator (10-500 characters)
+        type: string
+        required: true
+      roles:
+        description: Comma-separated staff roles; must include ADMIN
+        type: string
+        default: ADMIN,FINANCE,CONTENT_PUBLISHER
+
+permissions:
+  contents: read
+
+jobs:
+  grant:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: nigson-${{ inputs.environment }}-first-admin
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infrastructure/terraform/aws/first-admin
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      ENVIRONMENT: ${{ inputs.environment }}
+      # Inputs reach shell and Terraform only through the environment.
+      TF_VAR_keycloak_user_id: ${{ inputs.keycloak_user_id }}
+      TF_VAR_reason: ${{ inputs.reason }}
+      ROLES: ${{ inputs.roles }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check inputs
+        run: |
+          set -euo pipefail
+          [[ "$TF_VAR_keycloak_user_id" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo 'keycloak_user_id must be the lowercase Keycloak user ID (UUID).' >&2; exit 1; }
+          [[ "$ROLES" =~ ^[A-Z_]+(,[A-Z_]+)*$ ]] || { echo 'roles must be comma-separated role names.' >&2; exit 1; }
+          echo "TF_VAR_roles=$(jq -cn --arg roles "$ROLES" '$roles | split(",")')" >> "$GITHUB_ENV"
+      # Same source hash as the identity deploy, so the operations image is shared.
+      - name: Compute the operations image tag
+        working-directory: .
+        run: |
+          set -euo pipefail
+          tag=$(for path in infrastructure/docker/keycloak scripts/identity contracts/security; do printf '%s %s\n' "$path" "$(git rev-parse "HEAD:$path")"; done | sha1sum | cut -c1-40)
+          echo "IMAGE_TAG=$tag" >> "$GITHUB_ENV"
+      - id: tf
+        uses: ./.github/actions/terraform-init
+        with:
+          root: first-admin
+          state-name: first-admin
+          environment: ${{ inputs.environment }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+      - name: Publish the operations image if missing
+        working-directory: .
+        env:
+          ACCOUNT: ${{ secrets.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION || 'eu-west-1' }}
+        run: |
+          set -euo pipefail
+          repository="nigson/$ENVIRONMENT/operations"
+          if aws ecr describe-images --region "$REGION" --repository-name "$repository" --image-ids "imageTag=$IMAGE_TAG" >/dev/null 2>&1; then exit 0; fi
+          registry="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
+          aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$registry" >/dev/null
+          docker buildx build --platform linux/amd64 --file infrastructure/docker/keycloak/Operations.Dockerfile --provenance=false --push \
+            --tag "$registry/$repository:$IMAGE_TAG" --label "org.opencontainers.image.revision=$GITHUB_SHA" . \
+            || aws ecr describe-images --region "$REGION" --repository-name "$repository" --image-ids "imageTag=$IMAGE_TAG" >/dev/null
+      # Apply defines the task, runs it once and fails unless the grant committed.
+      - name: Grant
+        env:
+          STATE_BUCKET: ${{ steps.tf.outputs.state-bucket }}
+        run: |
+          terraform apply -auto-approve ${{ steps.tf.outputs.tf-vars }} -var="state_bucket=$STATE_BUCKET" -var="image_tag=$IMAGE_TAG"

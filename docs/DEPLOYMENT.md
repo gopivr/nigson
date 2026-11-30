@@ -83,6 +83,31 @@ is provisioned and the Keycloak bootstrap admin has been retired.
   PandaGo stage endpoints only.
 - Give providers that allowlist IPs the NAT egress IP from the foundation summary.
 
+## First administrator
+
+Staff authority is Commerce data, not a Keycloak role. To make the first
+administrator in an environment:
+
+1. The person signs up and signs in once at `https://<zone>` (this creates their
+   Commerce party).
+2. Find their Keycloak user ID (a UUID): Keycloak admin console on
+   `identity-admin.<zone>` → realm `nigson-<env>` → Users → the user → ID. The admin
+   host only accepts the NAT IP and `identity_admin_cidrs` (foundation tfvars); sign
+   in with `nigson-bootstrap` and SSM `/nigson/<env>/identity/bootstrap_password`.
+3. Run **Ops — Grant First Admin** with that ID, a reason and the roles (default
+   `ADMIN,FINANCE,CONTENT_PUBLISHER`). Terraform (`first-admin` root) defines a
+   one-shot task with the Commerce runtime database role and runs it once.
+
+In one transaction, serialized with the application's role-change lock, the task
+checks that no ACTIVE party holds an unrevoked ADMIN assignment and that exactly
+one ACTIVE party matches the issuer and user ID. It then inserts the role
+assignments and one `STAFF_ROLE_GRANT` audit record per role (actor
+`first-admin-provisioner`, typed reason `OPERATOR_REQUEST`), and increments the
+party version. The reason text is not stored in the database (audit redaction
+policy); it stays in the workflow run. Failures print only a code such as
+`FIRST_ADMIN_ALREADY_EXISTS` or `FIRST_ADMIN_PARTY_NOT_FOUND`. The person signs out
+and in again, then manages further staff under `/admin` → Users.
+
 ## Product phase
 
 `product_phase` in `foundation/<env>.tfvars` (stage: 3) selects the queue

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        root: [foundation, services/identity, services/commerce, services/experience, services/integration, services/frontend]
+        root: [foundation, first-admin, services/identity, services/commerce, services/experience, services/integration, services/frontend]
     defaults:
       run:
         working-directory: infrastructure/terraform/aws/${{ matrix.root }}
