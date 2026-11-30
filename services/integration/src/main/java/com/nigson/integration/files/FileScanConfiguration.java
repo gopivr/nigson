@@ -58,7 +58,9 @@ public class FileScanConfiguration {
     GuardDutyVerdicts guardDutyVerdicts(Environment env, S3Client s3) {
         long hours = env.getProperty("NIGSON_ASSET_SCAN_DEADLINE_HOURS", Long.class, 6L);
         if (hours < 1 || hours > 72) throw new IllegalArgumentException("ASSET_SCAN_CONFIGURATION_INVALID");
-        return new GuardDutyVerdicts(required(env, "APP_ENV"), new S3ScanObjects(s3, required(env, "NIGSON_S3_QUARANTINE_BUCKET")), Clock.systemUTC(), Duration.ofHours(hours));
+        String mode = env.getProperty("NIGSON_ASSET_SCAN_MODE", "guardduty");
+        if (!Set.of("guardduty", "stage-unscanned").contains(mode)) throw new IllegalArgumentException("ASSET_SCAN_CONFIGURATION_INVALID");
+        return new GuardDutyVerdicts(required(env, "APP_ENV"), new S3ScanObjects(s3, required(env, "NIGSON_S3_QUARANTINE_BUCKET")), Clock.systemUTC(), Duration.ofHours(hours), mode.equals("stage-unscanned"));
     }
 
     @Bean

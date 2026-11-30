@@ -41,7 +41,8 @@ override_data {
           name                 = "nigson-stage-123456789012-${purpose}", arn = "arn:aws:s3:::nigson-stage-123456789012-${purpose}"
           regional_domain_name = "nigson-stage-123456789012-${purpose}.s3.eu-west-1.amazonaws.com"
         } }
-        files_kms_key = "arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"
+        files_kms_key    = "arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"
+        malware_scanning = false
         secrets = { for name in ["commerce/migration_password", "commerce/app_password", "experience/migration_password", "experience/app_password",
           "integration/migration_password", "integration/app_password", "identity/database_password", "identity/bootstrap_password",
           "identity/bootstrap_username", "clients/bff", "clients/commerce", "clients/experience", "clients/integration", "experience/leads_rate_limit_hmac_key",
@@ -75,6 +76,8 @@ run "asset_scanning_reads_only_the_quarantine_bucket" {
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ASSET_SCAN_ENABLED=true"),
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PROVIDER_JOBS_ENABLED=true"),
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_QUARANTINE_BUCKET=nigson-stage-123456789012-quarantine"),
+      # Stage with GuardDuty denied by SCP: the stage-only unscanned mode.
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ASSET_SCAN_MODE=stage-unscanned"),
     ]) if c.name == "integration"])
     error_message = "Integration scans uploads in the foundation quarantine bucket."
   }
