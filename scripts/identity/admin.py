@@ -43,7 +43,7 @@ class Admin:
         response = self.request("/realms/master/protocol/openid-connect/token", "POST", body, form=True)
         self.token = response["access_token"]
 
-    def provision(self, policy: dict, secrets: dict[str, str]):
+    def provision(self, policy: dict, secrets: dict[str, str], master_frontend_url: str | None = None):
         if set(secrets) != {c["clientId"] for c in policy["clients"]} or any(not isinstance(v, str) or not 32 <= len(v) <= 512 for v in secrets.values()):
             raise ValueError("EXPLICIT_CLIENT_SECRETS_REQUIRED")
         name = policy["realm"]
@@ -98,7 +98,10 @@ class Admin:
         self.request("/admin/realms/master", "PUT", {
             "eventsEnabled": True, "eventsExpiration": policy["eventsExpiration"], "eventsListeners": [],
             "adminEventsEnabled": True, "adminEventsDetailsEnabled": False,
-            "attributes": {**master.get("attributes", {}), "adminEventsExpiration": str(policy["eventsExpiration"])}
+            "attributes": {**master.get("attributes", {}), "adminEventsExpiration": str(policy["eventsExpiration"]),
+                           # The public hostname routes only the application realm, so the admin
+                           # console's master-realm login must use the private admin hostname.
+                           **({"frontendUrl": master_frontend_url} if master_frontend_url else {})}
         })
 
     def mappers(self, prefix, desired):

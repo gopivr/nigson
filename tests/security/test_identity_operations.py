@@ -86,6 +86,29 @@ class IdentityOperationsTest(unittest.TestCase):
         bff = [c for c in calls if 'cid-nigson-bff/default-client-scopes' in c[1]]
         self.assertIn(('PUT', '/admin/realms/' + policy['realm'] + '/clients/cid-nigson-bff/default-client-scopes/id-profile'), bff)
         self.assertNotIn('DELETE', {method for method, _ in bff})
+    def test_master_realm_login_uses_the_private_admin_hostname(self):
+        import admin
+        policy = self.policy()
+        bodies = {}
+        class Recorder(admin.Admin):
+            def __init__(self): pass
+            def request(self, path, method='GET', body=None, form=False):
+                if method == 'PUT' and path == '/admin/realms/master': bodies['master'] = body
+                if path == '/admin/realms': return [{'realm': policy['realm']}]
+                if path.endswith('/client-scopes'): return [{'name': s['name'], 'id': 'id-' + s['name']} for s in policy['clientScopes']]
+                if path.endswith('/roles'): return [{'name': r['name']} for r in policy['roles']['realm']]
+                if path.endswith('/clients'): return [{'clientId': c['clientId'], 'id': 'cid-' + c['clientId']} for c in policy['clients']]
+                if '/clients?' in path: return [{'id': 'cid-' + path.rsplit('=', 1)[1]}]
+                if path.endswith('/protocol-mappers/models') or path.endswith('/default-client-scopes'): return []
+                if path == '/admin/realms/master': return {'attributes': {'kept': 'yes'}}
+                return {}
+            def staff_flow(self, prefix): pass
+        secrets = {c['clientId']: 'x' * 40 for c in policy['clients']}
+        Recorder().provision(policy, secrets, 'https://identity-admin.stage.synthetic.test')
+        self.assertEqual(bodies['master']['attributes']['frontendUrl'], 'https://identity-admin.stage.synthetic.test')
+        self.assertEqual(bodies['master']['attributes']['kept'], 'yes')
+        Recorder().provision(policy, secrets)
+        self.assertNotIn('frontendUrl', bodies['master']['attributes'])
     def test_registry_matches_master_internal_contracts(self):
         master=(ROOT/'BACKEND_IMPLEMENTATION_MASTER.md').read_text()
         rows=json.loads((ROOT/'contracts/security/workload-scopes.json').read_text())
