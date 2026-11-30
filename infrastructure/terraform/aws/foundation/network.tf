@@ -128,9 +128,8 @@ resource "aws_eip" "nat_egress" {
 resource "aws_instance" "nat" {
   ami           = data.aws_ssm_parameter.nat_ami.value
   instance_type = var.nat_instance_type
-  # Must also be off on the instance: for its primary interface the instance's
-  # setting wins, and with it on AWS drops every forwarded packet.
-  source_dest_check           = false
+  # source_dest_check cannot be set here together with primary_network_interface;
+  # it is set on the interface and enforced on the instance below.
   user_data_replace_on_change = true
   user_data = templatefile("${path.module}/nat-instance.sh.tftpl", {
     source_cidrs = join(" ", values(local.private_subnets))
@@ -148,9 +147,26 @@ resource "aws_instance" "nat" {
     encrypted   = true
   }
   lifecycle {
-    # A newer AMI must not silently replace the NAT on unrelated applies.
-    ignore_changes = [ami]
+    # A newer AMI must not silently replace the NAT on unrelated applies, and the
+    # provider's source_dest_check default must never switch forwarding back off.
+    ignore_changes = [ami, source_dest_check]
   }
   tags       = { Name = "${local.prefix}-nat" }
   depends_on = [aws_eip.nat_egress]
+}
+
+# With source/destination checking on, AWS drops every forwarded packet. The
+# interface is created with it off, but a launch has been seen to turn it back on
+# for the instance, so it is switched off (idempotently) for each new instance.
+resource "terraform_data" "nat_source_dest_check" {
+  triggers_replace = [aws_instance.nat.id]
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+    environment = { INSTANCE = aws_instance.nat.id, REGION = var.region }
+    command     = <<-EOT
+      set -euo pipefail
+      aws ec2 modify-instance-attribute --region "$REGION" --instance-id "$INSTANCE" --no-source-dest-check
+      [[ "$(aws ec2 describe-instance-attribute --region "$REGION" --instance-id "$INSTANCE" --attribute sourceDestCheck --query SourceDestCheck.Value --output text)" == "False" ]]
+    EOT
+  }
 }
