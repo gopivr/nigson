@@ -10,6 +10,7 @@ export default withNativeFederation({
     './Analytics': './projects/admin-core/src/app/analytics/analytics.component.ts',
     './Users': './projects/admin-core/src/app/users/users.component.ts',
     './Roles': './projects/admin-core/src/app/roles/roles.component.ts',
+    './MarketSettings': './projects/admin-core/src/app/markets/market-settings.component.ts',
   },
 
   shared: {

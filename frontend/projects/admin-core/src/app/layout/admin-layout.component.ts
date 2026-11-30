@@ -78,6 +78,7 @@ type Item = { to: string; label: string; icon: any; key: SectionKey; exact?: boo
                   <svg *ngIf="i.label === 'Contact Inquiries'" lucideMail class="h-4 w-4 shrink-0"></svg>
                   <svg *ngIf="i.label === 'Business Analytics'" lucideBarChart3 class="h-4 w-4 shrink-0"></svg>
                   <svg *ngIf="i.label === 'Admin Users'" lucideUserCog class="h-4 w-4 shrink-0"></svg>
+                  <svg *ngIf="i.key === 'markets'" lucideBuilding2 aria-hidden="true" class="h-4 w-4 shrink-0"></svg>
                   <svg *ngIf="i.label === 'Roles & Permissions'" lucideShieldCheck class="h-4 w-4 shrink-0"></svg>
                   
                   <span class="truncate">{{ i.label }}</span>
@@ -209,6 +210,12 @@ export class AdminLayoutComponent implements OnInit {
       items: [
         { to: "/admin/users", label: "Admin Users", icon: null, key: "admins" as SectionKey },
         { to: "/admin/roles", label: "Roles & Permissions", icon: null, key: "roles" as SectionKey },
+      ],
+    },
+    {
+      title: "Commerce Settings",
+      items: [
+        { to: "/admin/markets", label: "Market Settings", icon: null, key: "markets" as SectionKey },
       ],
     },
   ];

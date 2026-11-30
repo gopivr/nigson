@@ -75,6 +75,14 @@ export const routes: Routes = [
           .then(m => m.AdminRolesComponent)
           .catch(() => import('../../../admin-core/src/app/roles/roles.component').then(m => m.AdminRolesComponent))
       },
+      {
+        path: 'markets',
+        canActivate: [adminGuard],
+        loadComponent: () => Promise.resolve()
+          .then(() => loadRemoteModule('admin-core', './MarketSettings'))
+          .then(m => m.AdminMarketSettingsComponent)
+          .catch(() => import('../../../admin-core/src/app/markets/market-settings.component').then(m => m.AdminMarketSettingsComponent))
+      },
 
       // CMS routes (admin-cms MFE with local fallback)
       {

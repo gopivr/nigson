@@ -98,3 +98,13 @@ run "referral_base_has_the_path_commerce_requires" {
     error_message = "The referral base URL must be https with a path, or Commerce fails to start."
   }
 }
+
+run "market_enablement_is_stage_only" {
+  command = plan
+  assert {
+    condition = alltrue([for c in jsondecode(module.commerce.task_definition_json) :
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_STAGE_MARKET_ENABLEMENT=true")
+    if c.name == "commerce"])
+    error_message = "Stage commerce can enable a fully configured market."
+  }
+}

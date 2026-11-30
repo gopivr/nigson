@@ -108,6 +108,29 @@ policy); it stays in the workflow run. Failures print only a code such as
 `FIRST_ADMIN_ALREADY_EXISTS` or `FIRST_ADMIN_PARTY_NOT_FOUND`. The person signs out
 and in again, then manages further staff under `/admin` → Users.
 
+## Enabling the Nigeria market (stage)
+
+Commerce never enables a market in production from staff input. In stage only,
+`NIGSON_STAGE_MARKET_ENABLEMENT=true` (set by the commerce Terraform root, refused
+by Commerce in any other environment) lets an ADMIN enable the NG market once all
+drafts are complete. Use **Admin → Commerce Settings → Market Settings**
+(`/admin/markets`, ADMIN only; reads API-247):
+
+1. **Retail price book:** create, activate and link an NGN RETAIL book with at least
+   one SKU price (listing products needs the Content Editor role), or link an
+   existing active book.
+2. **Tax, returns and delivery:** the approved tax mode, rate (decimal fraction,
+   e.g. `0.075`) and approval reference; the returns policy revision; NG delivery
+   with its address rules. Nothing is pre-filled as an approval.
+3. Tick **Market enabled** and save. Commerce rejects the change with
+   `MARKET_RULE_VIOLATION` until the tax policy, returns revision, currently
+   effective active RETAIL book and delivery-enabled NG destination are all valid.
+4. Mark products eligible for NG (Content Publisher) from the product editor.
+
+Enabling makes the catalogue and prices available. Checkout additionally needs the
+payment and carrier qualification settings (`NIGSON_PRICING_*`, Paystack TEST and
+PandaGo stage) and stays unavailable until they are configured.
+
 ## Product phase
 
 `product_phase` in `foundation/<env>.tfvars` (stage: 3) selects the queue

@@ -15,3 +15,15 @@ class MarketContracts(unittest.TestCase):
         for path in ['/api/v1/staff/markets/{id}','/api/v1/staff/markets/{id}/retail-price-book','/api/v1/staff/products/{id}/markets/{marketId}']:
             required={p['name'] for p in spec['paths'][path]['put']['parameters'] if p['required']};self.assertTrue({'If-Match','X-CSRF-TOKEN','Idempotency-Key'}<=required)
         public=spec['components']['schemas']['PublicMarket'];self.assertEqual(set(public['properties']),{'id','code','currency','destinations','policyRevision'});self.assertFalse(public['additionalProperties'])
+
+
+class StaffMarketRead(unittest.TestCase):
+    def test_staff_read_lists_drafts_without_mutation_headers(self):
+        spec=json.loads((ROOT/'contracts/openapi/commerce.yaml').read_text())
+        op=spec['paths']['/api/v1/staff/markets']['get']
+        self.assertEqual(op['operationId'],'API-247')
+        self.assertEqual(op['parameters'],[])
+        self.assertNotIn('requestBody',op)
+        self.assertEqual(op['responses']['200']['headers']['Cache-Control']['schema']['const'],'no-store')
+        self.assertEqual(op['responses']['200']['content']['application/json']['schema'],{'$ref':'#/components/schemas/StaffMarkets'})
+        self.assertEqual(spec['components']['schemas']['StaffMarkets']['items'],{'$ref':'#/components/schemas/MarketDTO'})
