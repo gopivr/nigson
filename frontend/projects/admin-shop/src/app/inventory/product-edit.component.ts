@@ -1140,6 +1140,15 @@ export class ProductEditComponent implements OnInit {
         );
       }
 
+      // Prices do not depend on publication: save them first so a publish refusal (for
+      // example an image still being scanned) does not also discard the price change.
+      if (requestedRetail !== null && this.canEditRetail) {
+        if (!this.product.skuId) throw new Error('Save a valid SKU before setting its selling prices.');
+        const view=this.commercialPrices??await this.productPrices.get(this.product.skuId);
+        const desired=this.productPrices.desired(view,this.product,this.skuConfig?.packSize||'1');
+        if(this.productPrices.changed(view,desired)){this.commercialPrices=await this.productPrices.save(this.product.skuId,desired);retailApplied=true;this.originalRetail=requestedRetail;}
+      }
+
       if (desiredStatus === 'Active' && saved.status !== 'ACTIVE') {
         const hasImages = this.activeImageCount() > 0 || (saved.assets && saved.assets.length > 0);
         if (!hasImages && this.imageRequired()) {
@@ -1153,13 +1162,6 @@ export class ProductEditComponent implements OnInit {
       this.product.version = saved.version;
       this.originalState = saved.status;
       if (rule) this.originalPackaging = JSON.stringify(rule);
-
-      if (requestedRetail !== null && this.canEditRetail) {
-        if (!this.product.skuId) throw new Error('Save a valid SKU before setting its selling prices.');
-        const view=this.commercialPrices??await this.productPrices.get(this.product.skuId);
-        const desired=this.productPrices.desired(view,this.product,this.skuConfig?.packSize||'1');
-        if(this.productPrices.changed(view,desired)){this.commercialPrices=await this.productPrices.save(this.product.skuId,desired);retailApplied=true;this.originalRetail=requestedRetail;}
-      }
 
       const fresh = await firstValueFrom(this.http.get<any>('/api/v1/staff/products/' + this.product.id));
       this.populateProduct(fresh);
@@ -1178,7 +1180,7 @@ export class ProductEditComponent implements OnInit {
         this.product.version = payload.version ?? this.product.version;
         this.isNew.set(false);
       }
-      this.uploadError.set((productSaved ? (retailApplied ? 'Product details and selling prices were saved, but refresh failed. ' : 'Product details were saved; the price update was not completed. ') : '') + this.admin.message(error));
+      this.uploadError.set((productSaved ? (retailApplied ? 'Product details and selling prices were saved, but the next step did not complete. ' : 'Product details were saved; the price update was not completed. ') : '') + this.admin.message(error));
       this.cdr.markForCheck();
     } finally {
       this.isSaving.set(false);
