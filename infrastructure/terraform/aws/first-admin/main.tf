@@ -113,10 +113,17 @@ resource "terraform_data" "grant" {
       overrides=$(jq -cn --arg subject "$GRANT_SUBJECT" --arg roles "$GRANT_ROLES" --arg reason "$GRANT_REASON" \
         '{containerOverrides:[{name:"grant",environment:[{name:"GRANT_SUBJECT",value:$subject},{name:"GRANT_ROLES",value:$roles},{name:"GRANT_REASON",value:$reason}]}]}')
       # On-demand Fargate: a Spot interruption must not leave the outcome unknown.
-      task=$(aws ecs run-task --region "$REGION" --cluster "$CLUSTER" --task-definition "$TASK_DEFINITION" --count 1 \
-        --capacity-provider-strategy capacityProvider=FARGATE,weight=1 --started-by first-admin \
-        --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUP],assignPublicIp=DISABLED}" \
-        --overrides "$overrides" --query 'tasks[0].taskArn' --output text)
+      # A just-created execution role takes a short while to become usable by ECS,
+      # so only that rejection is retried (nothing has run when it happens).
+      for attempt in $(seq 1 12); do
+        if task=$(aws ecs run-task --region "$REGION" --cluster "$CLUSTER" --task-definition "$TASK_DEFINITION" --count 1 \
+          --capacity-provider-strategy capacityProvider=FARGATE,weight=1 --started-by first-admin \
+          --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],securityGroups=[$SECURITY_GROUP],assignPublicIp=DISABLED}" \
+          --overrides "$overrides" --query 'tasks[0].taskArn' --output text 2>run-task.err); then break; fi
+        if ! grep -q 'unable to assume the role' run-task.err || [[ $attempt == 12 ]]; then cat run-task.err >&2; exit 1; fi
+        echo "Execution role not usable yet (attempt $attempt); retrying in 10s."
+        sleep 10
+      done
       [[ "$task" == arn:* ]] || { echo "The grant task did not start." >&2; exit 1; }
       echo "Started $task"
       aws ecs wait tasks-stopped --region "$REGION" --cluster "$CLUSTER" --tasks "$task"
