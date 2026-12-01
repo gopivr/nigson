@@ -1,8 +1,16 @@
 cpu    = 256
 memory = 1024
 
-# PandaGo stage endpoints and Termii/SMTP are enabled here only with approved credentials.
-settings = {}
-
-# Provider secrets: SSM SecureString /nigson/stage/integration/<NAME>.
-secret_names = []
+# PandaGo stage delivery quotes. Credentials and approvals are SSM parameters
+# /nigson/stage/integration/<NAME> (create them before applying).
+delivery_enabled = true
+settings         = {}
+secret_names = [
+  "PANDAGO_PRIVATE_KEY",
+  "PANDAGO_CLIENT_ID",
+  "PANDAGO_KEY_ID",
+  "PANDAGO_CLIENT_VENDOR_ID",
+  "NIGSON_PANDAGO_APPROVAL",
+  "NIGSON_PANDAGO_APPROVAL_UNTIL",
+  "NIGSON_PANDAGO_SENDER_NOTES",
+]

@@ -2,16 +2,20 @@
 cpu    = 512
 memory = 1024
 
-# Reviewed feature/provider settings (plain values only). Providers, payment, checkout
-# and fulfillment stay off until approvals and credentials exist
-# (docs/RELEASE_CONFIGURATION.md). Example for Paystack TEST:
-#   settings = {
-#     NIGSON_PROVIDERS_ENABLED = "true"
-#     PAYSTACK_MODE            = "TEST"
-#     PAYSTACK_BASE_URL        = "https://api.paystack.co"
-#   }
-#   secret_names = ["PAYSTACK_SECRET_KEY"]
-settings = {}
-
-# Secrets are read from SSM SecureString /nigson/stage/commerce/<NAME>; create them first.
-secret_names = []
+# Paystack TEST payments, checkout and PandaGo stage delivery quotes. Fixed values are
+# in main.tf; account data, keys and approvals are SSM parameters
+# /nigson/stage/commerce/<NAME> (create them before applying, see docs/DEPLOYMENT.md).
+checkout_enabled = true
+settings         = {}
+secret_names = [
+  "PAYSTACK_SECRET_KEY",
+  "NIGSON_PAYSTACK_INTEGRATION_ID",
+  "NIGSON_ORDER_MERCHANT_ACCOUNT",
+  "NIGSON_ORDER_STOCK_LOCATION_PRIORITY",
+  "NIGSON_PRICING_PAYMENT_APPROVAL",
+  "NIGSON_PRICING_CARRIER_APPROVAL",
+  "NIGSON_PRICING_PROVIDER_APPROVAL_UNTIL",
+  "NIGSON_FULFILLMENT_APPROVAL",
+  "NIGSON_FULFILLMENT_APPROVAL_UNTIL",
+  "NIGSON_CARRIER_ACCOUNT_FINGERPRINT",
+]

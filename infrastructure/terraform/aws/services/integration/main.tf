@@ -1,5 +1,13 @@
 # Integration is private: no ALB route, reachable only from Commerce on 8083.
 locals {
+  # PandaGo endpoints follow the account mode; credentials and approvals come from SSM.
+  pandago_live = local.p.environment == "prod"
+  delivery_environment = var.delivery_enabled ? {
+    PANDAGO_MODE          = local.pandago_live ? "LIVE" : "TEST"
+    PANDAGO_BASE_URL      = local.pandago_live ? "https://ondemand-api-glovoapp.deliveryhero.io" : "https://api-infra-eu-central-1.stg.ondemandrider.net"
+    PANDAGO_AUTH_BASE_URL = local.pandago_live ? "https://sts.deliveryhero.io" : "https://sts-st.deliveryhero.io"
+    PANDAGO_SCOPE         = "pandago.api.ng.*"
+  } : {}
   scanning = lookup(local.p, "malware_scanning", true)
   p        = data.terraform_remote_state.foundation.outputs.platform
   queue    = local.p.queues["integration-work"]
@@ -17,20 +25,20 @@ module "integration" {
   desired_count = var.desired_count
   use_spot      = var.use_spot
 
-  environment = {
+  environment = merge(local.delivery_environment, {
     NIGSON_EVENTS_ENABLED      = "true"
     NIGSON_EVENT_QUEUE         = local.queue.url
     NIGSON_EVENT_DLQ           = local.queue.dlq_url
     NIGSON_COMMERCE_BASE_URL   = "http://commerce.${local.p.namespace_name}:8081"
     NIGSON_EXPERIENCE_BASE_URL = "http://experience.${local.p.namespace_name}:8082"
-    NIGSON_PANDAGO_ENABLED     = "false"
+    NIGSON_PANDAGO_ENABLED     = var.delivery_enabled ? "true" : "false"
     NIGSON_TERMII_ENABLED      = "false"
     # Upload malware scanning (GuardDuty verdicts -> Commerce API-132). Off where no scanner
     # exists (stage with GuardDuty SCP-denied): Commerce then promotes uploads itself.
     NIGSON_PROVIDER_JOBS_ENABLED = local.scanning ? "true" : "false"
     NIGSON_ASSET_SCAN_ENABLED    = local.scanning ? "true" : "false"
     NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
-  }
+  })
   settings = var.settings
   secrets = merge(
     { for name in var.secret_names : name => "${local.ssm}/${name}" },

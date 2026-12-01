@@ -47,3 +47,9 @@ variable "secret_names" {
   type        = set(string)
   default     = []
 }
+
+variable "delivery_enabled" {
+  description = "PandaGo delivery quotes. Requires the PandaGo parameters listed in secret_names to exist in SSM first."
+  type        = bool
+  default     = false
+}
