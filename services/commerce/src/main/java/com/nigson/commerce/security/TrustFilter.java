@@ -108,6 +108,11 @@ public final class TrustFilter extends OncePerRequestFilter {
         } catch (RuntimeException denied) {
             if ("/bff/callback".equals(req.getRequestURI()))
                 LOG.warn("BFF_CALLBACK_FILTER_REJECTED stage={}", stage);
+            // A price read with an invalid session still fails closed (never silently retail), but the
+            // stale cookie is cleared so the browser's next read is an ordinary guest request.
+            if (Set.of("session_cookie", "session_authority").contains(stage) && req.getMethod().equals("GET")
+                    && req.getRequestURI().matches("/api/v1/catalogue/skus/[a-fA-F0-9-]{36}/price"))
+                cookies.clear(req, res);
             problems.write(req, res, ProblemCode.AUTH_REQUIRED, List.of());
             return;
         }

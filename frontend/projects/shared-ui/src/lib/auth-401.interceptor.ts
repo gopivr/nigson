@@ -1,23 +1,28 @@
-import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { HttpInterceptorFn, HttpErrorResponse, HttpContextToken } from '@angular/common/http';
 import { catchError, throwError } from 'rxjs';
-import { SessionService } from './session.service';
-import { ShopService } from './shop.service';
+
+/** Public price reads, which the server refuses only when a stale session cookie was sent. */
+const PRICE_READ = /^\/api\/v1\/catalogue\/skus\/[A-Fa-f0-9-]{36}\/price(?:\?|$)/;
+const GUEST_RETRY = new HttpContextToken<boolean>(() => false);
 
 /**
  * Auth 401 Interceptor
  *
  * Logs 401s without aggressively wiping active user sessions,
  * allowing UI services to gracefully handle missing optional endpoints.
+ * A refused public price read is retried once: the server cleared the expired session
+ * cookie with that refusal, so the retry is an ordinary guest read.
  */
 export const auth401Interceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(
     catchError((err: any) => {
       if (err instanceof HttpErrorResponse && err.status === 401) {
+        if (req.method === 'GET' && PRICE_READ.test(req.url) && !req.context.get(GUEST_RETRY)) {
+          return next(req.clone({ context: req.context.set(GUEST_RETRY, true) }));
+        }
         console.warn(`[AuthInterceptor] 401 from ${req.url}`);
       }
       return throwError(() => err);
     })
   );
 };
-

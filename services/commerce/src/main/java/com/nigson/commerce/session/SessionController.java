@@ -19,6 +19,8 @@ public class SessionController {
   query(r,Set.of("code","state"));noBody(r);String code=required(r,"code",200),state=required(r,"state",43);if(!state.matches("[A-Za-z0-9_-]{43}"))throw ApiValues.invalid();String id=cookies.read(r);if(id==null){LOG.warn("BFF_CALLBACK_REJECTED stage=session_cookie");throw new Problem.Failure(ProblemCode.AUTH_REQUIRED);}
   try{var result=lifecycle.completeCallback(id,state,code);cookies.write(r,s,result.sessionId());return ResponseEntity.status(302).location(java.net.URI.create(result.returnTo())).build();}catch(org.springframework.security.access.AccessDeniedException failed){cookies.clear(r,s);throw new Problem.Failure(ProblemCode.AUTH_REQUIRED);}
  }
- @GetMapping(value="/bff/session",produces="application/json")public SessionView view(HttpServletRequest r)throws java.io.IOException{query(r,Set.of());noBody(r);return service.view(cookies.read(r));}
+ @GetMapping(value="/bff/session",produces="application/json")public SessionView view(HttpServletRequest r,HttpServletResponse s)throws java.io.IOException{query(r,Set.of());noBody(r);String id=cookies.read(r);var view=service.view(id);
+  // An expired/revoked session cookie is dropped so later guest reads (e.g. prices) are not refused.
+  if(id!=null&&!view.authenticated())cookies.clear(r,s);return view;}
  @PostMapping(value="/bff/logout",consumes="application/json")public ResponseEntity<Void> logout(HttpServletRequest r,HttpServletResponse s,@RequestBody JsonNode input){query(r,Set.of());if(!input.isObject()||!input.isEmpty())throw ApiValues.invalid();String id=cookies.read(r);if(id==null)throw new Problem.Failure(ProblemCode.AUTH_REQUIRED);var headers=Collections.list(r.getHeaders("X-CSRF-TOKEN"));if(headers.size()!=1)throw ApiValues.invalid();try{service.logout(id,headers.getFirst());}finally{cookies.clear(r,s);}return ResponseEntity.noContent().build();}
 }

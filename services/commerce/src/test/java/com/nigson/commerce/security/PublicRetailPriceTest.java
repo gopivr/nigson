@@ -31,6 +31,19 @@ class PublicRetailPriceTest {
  @Test void malformedOrExpiredPriceSessionCannotSilentlyDowngradeToRetail()throws Exception {
   for(String cookie:List.of("expired-session",UUID.randomUUID().toString()))assertThat(passes("GET",PRICE,cookie,false)).isFalse();
  }
+ private MockHttpServletResponse refused(String path,String cookie)throws Exception {
+  var request=new MockHttpServletRequest("GET",path);request.setCookies(new Cookie("nigson-local-session",cookie));
+  var response=new MockHttpServletResponse();var sessions=mock(JdbcSessionTrust.class);
+  when(sessions.read(anyString(),eq(true))).thenThrow(com.nigson.shared.security.ActorAssertion.denied());
+  new TrustFilter(null,sessions,new SessionCookies("local",true),null,new ProblemWriter("test",""),new BrowserBoundary("test",Set.of("https://bff.synthetic.test"))).doFilter(request,response,(req,res)->{throw new AssertionError("must not reach the domain");});
+  assertThat(response.getStatus()).isEqualTo(401);return response;
+ }
+ @Test void refusedPriceReadClearsTheStaleSessionCookieSoTheNextReadIsAGuest()throws Exception {
+  // Malformed and well-formed-but-expired session cookies are both dropped on a refused price read.
+  for(String cookie:List.of("expired-session",UUID.randomUUID().toString()))
+   assertThat(refused(PRICE,cookie).getHeaders("Set-Cookie")).anySatisfy(h->assertThat(h).startsWith("nigson-local-session=").containsIgnoringCase("Max-Age=0"));
+  assertThat(refused("/api/v1/me/orders",UUID.randomUUID().toString()).getHeaders("Set-Cookie")).isEmpty();
+ }
  @Test void ordinaryPublicCatalogueStillIgnoresExpiredSession()throws Exception {
   assertThat(passes("GET","/api/v1/catalogue/products","expired-session",false)).isTrue();
  }
