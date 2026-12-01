@@ -50,12 +50,15 @@ output "platform" {
     secrets = merge(
       { for name, parameter in aws_ssm_parameter.generated : name => parameter.arn },
       { "identity/bootstrap_username" = aws_ssm_parameter.bootstrap_username.arn },
-      { "commerce/session_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.session_wrapped_key.output.name}" }
+      { "commerce/session_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.session_wrapped_key.output.name}" },
+      { "commerce/payment_receipt_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.payment_receipt_wrapped_key.output.name}" }
     )
-    session_key_revision = local.session_key_revision
-    identity_admin_cidrs = var.identity_admin_cidrs
-    nightly_shutdown     = var.nightly_shutdown
-    shutdown_cron        = var.shutdown_cron
-    startup_cron         = var.startup_cron
+    session_key_revision     = local.session_key_revision
+    payment_receipt_key      = aws_kms_key.payment_receipts.arn
+    payment_receipt_revision = local.receipt_key_revision
+    identity_admin_cidrs     = var.identity_admin_cidrs
+    nightly_shutdown         = var.nightly_shutdown
+    shutdown_cron            = var.shutdown_cron
+    startup_cron             = var.startup_cron
   }
 }

@@ -41,12 +41,14 @@ override_data {
           name                 = "nigson-stage-123456789012-${purpose}", arn = "arn:aws:s3:::nigson-stage-123456789012-${purpose}"
           regional_domain_name = "nigson-stage-123456789012-${purpose}.s3.eu-west-1.amazonaws.com"
         } }
-        files_kms_key    = "arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"
-        malware_scanning = false
+        files_kms_key            = "arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"
+        payment_receipt_key      = "arn:aws:kms:eu-west-1:123456789012:key/44444444-4444-4444-4444-444444444444"
+        payment_receipt_revision = "runtime-v1"
+        malware_scanning         = false
         secrets = { for name in ["commerce/migration_password", "commerce/app_password", "experience/migration_password", "experience/app_password",
           "integration/migration_password", "integration/app_password", "identity/database_password", "identity/bootstrap_password",
           "identity/bootstrap_username", "clients/bff", "clients/commerce", "clients/experience", "clients/integration", "experience/leads_rate_limit_hmac_key",
-        "commerce/session_wrapped_key"] : name => "arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/${name}" }
+        "commerce/session_wrapped_key", "commerce/payment_receipt_wrapped_key"] : name => "arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/${name}" }
         identity_admin_cidrs = [], nightly_shutdown = false, shutdown_cron = "cron(0 21 * * ? *)", startup_cron = "cron(0 6 * * ? *)"
       }
     }
@@ -78,5 +80,22 @@ run "stage_without_a_scanner_leaves_uploads_to_commerce" {
       contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PROVIDER_JOBS_ENABLED=false"),
     ]) if c.name == "integration"])
     error_message = "Without a scanner, Integration does not run asset scan jobs in stage."
+  }
+}
+
+run "delivery_uses_pandago_stage_with_ssm_credentials" {
+  command = plan
+  variables {
+    delivery_enabled = true
+    secret_names     = ["PANDAGO_PRIVATE_KEY", "PANDAGO_CLIENT_ID"]
+  }
+  assert {
+    condition = alltrue([for c in jsondecode(module.integration.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PANDAGO_ENABLED=true"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "PANDAGO_MODE=TEST"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "PANDAGO_BASE_URL=https://api-infra-eu-central-1.stg.ondemandrider.net"),
+      contains([for s in c.secrets : "${s.name}=${s.valueFrom}"], "PANDAGO_PRIVATE_KEY=arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/integration/PANDAGO_PRIVATE_KEY"),
+    ]) if c.name == "integration"])
+    error_message = "Delivery uses the PandaGo stage endpoints and reads the key from SSM."
   }
 }

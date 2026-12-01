@@ -47,3 +47,9 @@ variable "secret_names" {
   type        = set(string)
   default     = []
 }
+
+variable "checkout_enabled" {
+  description = "Paystack payments, order checkout and PandaGo delivery quotes. Requires the provider/approval parameters listed in secret_names to exist in SSM first."
+  type        = bool
+  default     = false
+}

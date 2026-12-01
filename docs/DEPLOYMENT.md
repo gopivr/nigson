@@ -168,6 +168,33 @@ Costs are usage-based: about $1/month for the KMS key plus GuardDuty's per-GB
 scan charge. A job that Commerce refuses stops as FAILED for an operator (API-164);
 check the `nigson.integration.jobs` metric and the Integration logs.
 
+## Checkout (Paystack TEST + PandaGo stage)
+
+`checkout_enabled = true` (services/commerce/stage.tfvars) and `delivery_enabled = true`
+(services/integration/stage.tfvars) switch on payments, order checkout, pricing and
+PandaGo delivery quotes in TEST/SANDBOX mode (LIVE only in prod). Fixed values are in
+each `main.tf`; everything account-specific is an SSM parameter listed in
+`secret_names` and must exist before applying, or the task will not start:
+
+- `/nigson/stage/commerce/`: `PAYSTACK_SECRET_KEY` (SecureString),
+  `NIGSON_PAYSTACK_INTEGRATION_ID`, `NIGSON_ORDER_MERCHANT_ACCOUNT`,
+  `NIGSON_ORDER_STOCK_LOCATION_PRIORITY` (warehouse UUIDs),
+  `NIGSON_PRICING_PAYMENT_APPROVAL`, `NIGSON_PRICING_CARRIER_APPROVAL`,
+  `NIGSON_PRICING_PROVIDER_APPROVAL_UNTIL`, `NIGSON_FULFILLMENT_APPROVAL`,
+  `NIGSON_FULFILLMENT_APPROVAL_UNTIL`, `NIGSON_CARRIER_ACCOUNT_FINGERPRINT`
+  (SHA-256 of the PandaGo identity, mode `TEST`).
+- `/nigson/stage/integration/`: `PANDAGO_PRIVATE_KEY` (SecureString, PKCS#8 PEM),
+  `PANDAGO_CLIENT_ID`, `PANDAGO_KEY_ID`, `PANDAGO_CLIENT_VENDOR_ID`,
+  `NIGSON_PANDAGO_APPROVAL`, `NIGSON_PANDAGO_APPROVAL_UNTIL`,
+  `NIGSON_PANDAGO_SENDER_NOTES`.
+
+The foundation creates the payment-receipt KMS key and its wrapped data key. In the
+Paystack dashboard (test mode) set the webhook URL to
+`https://api.<zone>/wh/paystack` and the callback URL to
+`https://<zone>/checkout/success`. Delivery addresses need coordinates (saved on the
+address) unless a Google geocoding key is configured. Rider booking after payment
+(`NIGSON_PANDAGO_BOOKING_ENABLED`) stays off.
+
 ## Product phase
 
 `product_phase` in `foundation/<env>.tfvars` (stage: 3) selects the queue
