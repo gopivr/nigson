@@ -21,11 +21,13 @@ public final class ProviderHttp {
   if(endpoint==null||endpoint.length()>2048||mode==null)throw new IllegalArgumentException("PROVIDER_TARGET_INVALID");
   base=URI.create(endpoint);this.provider=mockHost.replace("-mock","");this.mode=mode;
   if(base.getHost()==null||base.getUserInfo()!=null||base.getQuery()!=null||base.getFragment()!=null||!Set.of("","/").contains(base.getPath()))throw new IllegalArgumentException("PROVIDER_TARGET_INVALID");
-  boolean test=environment.equals("test"),local=environment.equals("local");sandboxCalls=local;
+  // Provider TEST/sandbox accounts (official endpoints, test credentials) are allowed for local
+  // development and the staging environment; every other non-test environment requires LIVE.
+  boolean test=environment.equals("test"),local=environment.equals("local"),sandboxEnvironment=local||environment.equals("stage");sandboxCalls=sandboxEnvironment;
   if(mode==Mode.MOCK){if(!test||!base.getScheme().equals("http")||!base.getHost().equals("127.0.0.1")||base.getPort()<1)throw new IllegalArgumentException("MOCK_TARGET_INVALID");}
   else if(!base.getScheme().equals("https")||!officialHosts.contains(base.getHost())||base.getPort()!=-1)throw new IllegalArgumentException("PROVIDER_TARGET_INVALID");
   if(!Set.of("local","test","dev","qa","stage","prod").contains(environment))throw new IllegalArgumentException("ENVIRONMENT_INVALID");
-  if(!test&&!local&&mode!=Mode.LIVE)throw new IllegalArgumentException("LIVE_PROVIDER_MODE_REQUIRED");
+  if(!test&&!sandboxEnvironment&&mode!=Mode.LIVE)throw new IllegalArgumentException("LIVE_PROVIDER_MODE_REQUIRED");
   boolean configured=true;
   for(String key:credentials){boolean absent=key==null||key.isBlank();boolean dummy=!absent&&(key.toLowerCase(Locale.ROOT).matches(".*(mock|dummy|placeholder|example|unconfigured).*" )||key.matches("(?:AC|MG|HX)?0{8,}"));
    if(key!=null&&key.length()>2048)throw new IllegalArgumentException("PROVIDER_CREDENTIAL_MISSING");

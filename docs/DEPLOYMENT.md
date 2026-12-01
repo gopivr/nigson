@@ -188,6 +188,7 @@ each `main.tf`; everything account-specific is an SSM parameter listed in
   `NIGSON_PANDAGO_APPROVAL`, `NIGSON_PANDAGO_APPROVAL_UNTIL`,
   `NIGSON_PANDAGO_SENDER_NOTES`.
 
+Provider TEST mode (official sandbox endpoints with test credentials) is allowed only in `local` and `stage`; `dev`, `qa` and `prod` require LIVE, and mocks stay test-only (`ProviderHttp`).
 The foundation creates the payment-receipt KMS key and its wrapped data key. In the
 Paystack dashboard (test mode) set the webhook URL to
 `https://api.<zone>/wh/paystack` and the callback URL to

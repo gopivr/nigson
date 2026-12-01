@@ -27,7 +27,9 @@ class PaystackModeTest {
  @Test void modeSwitchUsesSameAdapterWithoutNetworkOrFallback(){
   assertThat(new PaystackAdapter("test",ProviderHttp.Mode.MOCK,"http://127.0.0.1:1","sk_mock_nigson")).isNotNull();
   // Only syntactic mode/endpoint/key validation is exercised here. No genuine qualification implied.
-  assertThatThrownBy(()->new PaystackAdapter("stage",ProviderHttp.Mode.TEST,"https://api.paystack.co","sk_test_abcdef0123456789abcdef0123456789abcdef01")).hasMessage("LIVE_PROVIDER_MODE_REQUIRED");
+  // Staging uses the Paystack TEST account against the official API; dev/qa/prod still require LIVE.
+  assertThat(new PaystackAdapter("stage",ProviderHttp.Mode.TEST,"https://api.paystack.co","sk_test_abcdef0123456789abcdef0123456789abcdef01")).isNotNull();
+  for(String env:new String[]{"dev","qa","prod"})assertThatThrownBy(()->new PaystackAdapter(env,ProviderHttp.Mode.TEST,"https://api.paystack.co","sk_test_abcdef0123456789abcdef0123456789abcdef01")).hasMessage("LIVE_PROVIDER_MODE_REQUIRED");
   assertThat(new PaystackAdapter("test",ProviderHttp.Mode.TEST,"https://api.paystack.co","sk_test_abcdef0123456789abcdef0123456789abcdef01")).isNotNull();
   assertThat(new PaystackAdapter("prod",ProviderHttp.Mode.LIVE,"https://api.paystack.co","sk_live_ab12")).isNotNull();
   assertThatThrownBy(()->new PaystackAdapter("stage",ProviderHttp.Mode.TEST,"https://api.paystack.co","sk_live_ab12")).hasMessage("PAYSTACK_KEY_MODE_INVALID");
