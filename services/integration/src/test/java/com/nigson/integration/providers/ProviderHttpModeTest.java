@@ -13,8 +13,7 @@ class ProviderHttpModeTest {
  @Test void localTestModeIsAllowedButProductionStillRequiresLive(){
   assertThat(new ProviderHttp("local",ProviderHttp.Mode.TEST,"https://api.paystack.co","paystack-mock",java.util.Set.of("api.paystack.co"),"sk_test_abcdef0123456789")).isNotNull();
   assertThatThrownBy(()->new ProviderHttp("prod",ProviderHttp.Mode.TEST,"https://api.paystack.co","paystack-mock",java.util.Set.of("api.paystack.co"),"sk_test_abcdef0123456789")).hasMessage("LIVE_PROVIDER_MODE_REQUIRED");
-  assertThat(new ProviderHttp("stage",ProviderHttp.Mode.TEST,"https://api.paystack.co","paystack-mock",java.util.Set.of("api.paystack.co"),"sk_test_abcdef0123456789")).isNotNull();
-  for(String env:new String[]{"dev","qa"})assertThatThrownBy(()->new ProviderHttp(env,ProviderHttp.Mode.TEST,"https://api.paystack.co","paystack-mock",java.util.Set.of("api.paystack.co"),"sk_test_abcdef0123456789")).hasMessage("LIVE_PROVIDER_MODE_REQUIRED");
+  for(String env:new String[]{"dev","qa","stage"})assertThat(new ProviderHttp(env,ProviderHttp.Mode.TEST,"https://api.paystack.co","paystack-mock",java.util.Set.of("api.paystack.co"),"sk_test_abcdef0123456789")).isNotNull();
   // Staging may call the official sandbox, but never a mock target.
   assertThatThrownBy(()->new ProviderHttp("stage",ProviderHttp.Mode.MOCK,"http://127.0.0.1:1","paystack-mock",java.util.Set.of("api.paystack.co"),"mock-key")).hasMessage("MOCK_TARGET_INVALID");
  }
