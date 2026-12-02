@@ -3,27 +3,40 @@
 locals {
   p           = data.terraform_remote_state.foundation.outputs.platform
   domain_name = local.p.zone_name
+  # Prod also answers on www.<zone> and redirects it to the apex (routes.js).
+  www     = var.www_redirect ? "www.${local.domain_name}" : null
+  aliases = compact([local.domain_name, local.www])
 }
 
 resource "aws_acm_certificate" "frontend" {
-  provider          = aws.us_east_1
-  domain_name       = local.domain_name
-  validation_method = "DNS"
+  provider                  = aws.us_east_1
+  domain_name               = local.domain_name
+  subject_alternative_names = local.www == null ? [] : [local.www]
+  validation_method         = "DNS"
   lifecycle { create_before_destroy = true }
 }
 
 resource "aws_route53_record" "frontend_validation" {
   zone_id = local.p.zone_id
-  name    = one(aws_acm_certificate.frontend.domain_validation_options).resource_record_name
-  type    = one(aws_acm_certificate.frontend.domain_validation_options).resource_record_type
-  records = [one(aws_acm_certificate.frontend.domain_validation_options).resource_record_value]
+  name    = one([for o in aws_acm_certificate.frontend.domain_validation_options : o.resource_record_name if o.domain_name == local.domain_name])
+  type    = one([for o in aws_acm_certificate.frontend.domain_validation_options : o.resource_record_type if o.domain_name == local.domain_name])
+  records = [one([for o in aws_acm_certificate.frontend.domain_validation_options : o.resource_record_value if o.domain_name == local.domain_name])]
+  ttl     = 60
+}
+
+resource "aws_route53_record" "frontend_validation_www" {
+  count   = local.www == null ? 0 : 1
+  zone_id = local.p.zone_id
+  name    = one([for o in aws_acm_certificate.frontend.domain_validation_options : o.resource_record_name if o.domain_name == local.www])
+  type    = one([for o in aws_acm_certificate.frontend.domain_validation_options : o.resource_record_type if o.domain_name == local.www])
+  records = [one([for o in aws_acm_certificate.frontend.domain_validation_options : o.resource_record_value if o.domain_name == local.www])]
   ttl     = 60
 }
 
 resource "aws_acm_certificate_validation" "frontend" {
   provider                = aws.us_east_1
   certificate_arn         = aws_acm_certificate.frontend.arn
-  validation_record_fqdns = [aws_route53_record.frontend_validation.fqdn]
+  validation_record_fqdns = concat([aws_route53_record.frontend_validation.fqdn], aws_route53_record.frontend_validation_www[*].fqdn)
 }
 
 resource "aws_cloudfront_origin_access_control" "frontend" {
@@ -114,7 +127,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   is_ipv6_enabled = true
   # Includes the Lagos edge location.
   price_class         = "PriceClass_200"
-  aliases             = [local.domain_name]
+  aliases             = local.aliases
   default_root_object = "index.html"
   origin {
     origin_id                = "static"
@@ -198,6 +211,17 @@ resource "aws_route53_record" "frontend" {
   for_each = toset(["A", "AAAA"])
   zone_id  = local.p.zone_id
   name     = local.domain_name
+  type     = each.key
+  alias {
+    name                   = aws_cloudfront_distribution.frontend.domain_name
+    zone_id                = aws_cloudfront_distribution.frontend.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+resource "aws_route53_record" "frontend_www" {
+  for_each = local.www == null ? toset([]) : toset(["A", "AAAA"])
+  zone_id  = local.p.zone_id
+  name     = local.www
   type     = each.key
   alias {
     name                   = aws_cloudfront_distribution.frontend.domain_name
