@@ -53,3 +53,23 @@ variable "content_allowed_hosts" {
   type        = list(string)
   default     = []
 }
+
+variable "distributor_recipient_group" {
+  description = "Logical staff review destination recorded for wholesale, distributor and affiliate applications."
+  type        = string
+  default     = "sales-partner-review"
+  validation {
+    condition     = can(regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$", var.distributor_recipient_group))
+    error_message = "Use a recipient group containing letters, numbers, dots, underscores, colons or hyphens."
+  }
+}
+
+variable "distributor_required_document_types" {
+  description = "Comma-separated evidence types required for wholesaler and distributor applications; affiliates do not require documents."
+  type        = string
+  default     = "CAC_CERTIFICATE"
+  validation {
+    condition     = can(regex("^[A-Z][A-Z0-9_]{1,39}(,[A-Z][A-Z0-9_]{1,39})*$", var.distributor_required_document_types))
+    error_message = "Use one or more uppercase document types, such as CAC_CERTIFICATE."
+  }
+}

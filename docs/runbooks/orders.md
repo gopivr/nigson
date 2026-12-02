@@ -91,6 +91,24 @@ PANDAGO_CANCELLATION_RECOVERY_REQUIRED/REQUIRES_REVIEW without personal/provider
 payloads. Durable rows, audit records and original receipt IDs provide recovery
 and operational evidence. Never manually set CANCELLED/REFUNDED to hide uncertainty.
 
+### Staging callback qualification
+
+Integration persists PandaGo's final cancellation receipt before it calls Commerce
+API-199 (`POST /internal/v1/carrier/cancellation-results`). The receipt command ID
+is the idempotency key. Commerce therefore receives the same durable outcome after
+a restart or a lost reply; a callback retry never issues a second PandaGo DELETE.
+
+For a genuine staging qualification, use a newly booked TEST order that has not
+already been cancelled or handed over. Request cancellation once, then refresh the
+customer order and Admin order after one worker cycle (normally 30 seconds). Both
+surfaces must report the same final state: `CANCELLED` only after PandaGo's 204 (or
+a verified follow-up read); `REJECTED` for a known carrier refusal; `UNKNOWN` for a
+timeout or ambiguous provider result. Do not qualify staging with a simulated
+success or by editing cancellation state in the database. If callback delivery is
+temporarily unavailable, Integration keeps the receipt and retries later; inspect
+the `PANDAGO_CANCELLATION_CALLBACK_RETRY_REQUIRED` log event rather than submitting
+another customer cancellation request.
+
 Qualification: `python3 scripts/carrier/verify_order_cancellation.py` uses disposable
 PostgreSQL and isolated provider simulators; `verify_cancellation_migrations.py`
 checks previous-release upgrades, checksums, retained booking evidence and rollback.

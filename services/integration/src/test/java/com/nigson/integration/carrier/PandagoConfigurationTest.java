@@ -35,7 +35,7 @@ class PandagoConfigurationTest {
             .withProperty("NIGSON_OIDC_ISSUER", "http://127.0.0.1:12345/realms/test")
             .withProperty("NIGSON_INTEGRATION_WORKLOAD_SECRET", "synthetic-integration-workload-identity-only")
             .withProperty("NIGSON_COMMERCE_BASE_URL", "http://127.0.0.1:12345");
-        assertThat(new PandagoConfiguration.Booking().pandagoCommerceClient(environment)).isNotNull();
+        assertThat(new PandagoConfiguration().pandagoCommerceClient(environment)).isNotNull();
         assertThat(environment.getProperty("NIGSON_PROVIDER_JOBS_ENABLED")).isNull();
     }
 

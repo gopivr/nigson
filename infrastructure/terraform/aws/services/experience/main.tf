@@ -2,6 +2,7 @@ locals {
   p     = data.terraform_remote_state.foundation.outputs.platform
   queue = local.p.queues["experience-projections"]
   ssm   = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/experience"
+  scanning = lookup(local.p, "malware_scanner", lookup(local.p, "malware_scanning", true) ? "guardduty" : "none") != "none"
   # Public Experience paths on the API host (ALB allows 5 condition values per rule: 1 host + 4 paths).
   public_paths = [
     "/api/v1/content", "/api/v1/content/*", "/api/v1/enquiries", "/api/v1/newsletter-subscriptions",
@@ -42,12 +43,25 @@ module "experience" {
     NIGSON_QUOTE_CATALOGUE_WORKLOAD_CLIENT_ID = "nigson-experience"
     NIGSON_DISTRIBUTOR_COMMERCE_MODE          = "http"
     NIGSON_DISTRIBUTOR_WORKLOAD_CLIENT_ID     = "nigson-experience"
+    # All partner applications require a review destination. Wholesale and distributor
+    # applications additionally require the configured business-registration document.
+    NIGSON_DISTRIBUTOR_RECIPIENT_GROUP         = var.distributor_recipient_group
+    NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES = var.distributor_required_document_types
     NIGSON_PURCHASE_PROOF_ENABLED             = "true"
     NIGSON_PURCHASE_PROOF_CLIENT_ID           = "nigson-experience"
     # Lead/quote submission rate limit in the Experience database; client addresses
     # are taken from X-Forwarded-For only when sent by the ALB subnets.
     NIGSON_LEADS_RATE_LIMIT_MODE     = "database"
     NIGSON_LEADS_TRUSTED_PROXY_CIDRS = join(",", local.p.public_cidrs)
+    # Partner evidence is private. Files first land in quarantine and are promoted
+    # only after the configured scanner reports a CLEAN result.
+    NIGSON_FILES_ENABLED         = "true"
+    NIGSON_FILES_SCAN_ENABLED    = local.scanning ? "true" : "false"
+    NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
+    NIGSON_S3_PUBLIC_BUCKET      = local.p.buckets["public-media"].name
+    NIGSON_S3_PRIVATE_BUCKET     = local.p.buckets["private-assets"].name
+    NIGSON_S3_KMS_KEY            = local.p.files_kms_key
+    NIGSON_PUBLIC_ASSET_BASE_URL = "https://${local.p.zone_name}/media/"
   }
   settings = var.settings
   secrets = merge(
@@ -65,6 +79,11 @@ module "experience" {
     { Effect = "Allow", Action = ["sns:Publish"], Resource = local.p.topic_arn },
     { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = local.queue.arn },
     { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = local.queue.dlq_arn },
+    # Signed browser uploads, scan-result promotion and staff-only document downloads.
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging", "s3:GetObjectVersionTagging"], Resource = "${local.p.buckets["quarantine"].arn}/*" },
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:PutObjectTagging", "s3:GetObject", "s3:GetObjectVersion"], Resource = ["${local.p.buckets["public-media"].arn}/*", "${local.p.buckets["private-assets"].arn}/*"] },
+    { Effect = "Allow", Action = ["s3:ListBucket"], Resource = [local.p.buckets["quarantine"].arn, local.p.buckets["public-media"].arn, local.p.buckets["private-assets"].arn] },
+    { Effect = "Allow", Action = ["kms:GenerateDataKey", "kms:Decrypt"], Resource = local.p.files_kms_key },
   ]
 }
 
