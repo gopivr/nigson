@@ -11,6 +11,19 @@ import {
 @Component({
   selector: 'app-account-layout',
   standalone: true,
+  styles: [`
+    :host .account-nav-link.account-nav-active,
+    :host .account-nav-link.account-nav-active:hover,
+    :host .account-nav-link.account-nav-active:focus-visible {
+      background-color: #d71920 !important;
+      color: #fff !important;
+    }
+    :host .account-nav-link.account-nav-active svg { color: currentColor !important; }
+    :host .account-nav-link.account-nav-active > span {
+      background-color: rgb(255 255 255 / 20%) !important;
+      color: #fff !important;
+    }
+  `],
   imports: [
     CommonModule, RouterLink, RouterOutlet, RouterLinkActive,
     LucideUser, LucidePackage, LucideLogOut, LucideSettings,
@@ -45,17 +58,17 @@ import {
               <!-- Profile -->
               <a 
                 routerLink="/account" 
-                routerLinkActive="bg-brand text-white" 
+                routerLinkActive="account-nav-active bg-brand text-white"
                 [routerLinkActiveOptions]="{exact: true}"
-                class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"
+                class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"
               >
                 <svg lucideUser class="h-4 w-4"></svg> My Profile
               </a>
               <!-- Orders -->
               <a 
                 routerLink="/account/orders" 
-                routerLinkActive="bg-brand text-white"
-                class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"
+                routerLinkActive="account-nav-active bg-brand text-white"
+                class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"
               >
                 <svg lucidePackage class="h-4 w-4"></svg> My Orders
                 <span *ngIf="orderSvc.totalElements()" class="ml-auto rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold text-brand">
@@ -65,8 +78,8 @@ import {
               <!-- Addresses (TASK-49) -->
               <a 
                 routerLink="/account/addresses" 
-                routerLinkActive="bg-brand text-white"
-                class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"
+                routerLinkActive="account-nav-active bg-brand text-white"
+                class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"
               >
                 <svg lucideMapPin class="h-4 w-4"></svg> Addresses
                 <span *ngIf="accountSvc.addresses().length" class="ml-auto rounded-full bg-surface-alt px-2 py-0.5 text-[10px] font-bold text-muted-ink">
@@ -76,8 +89,8 @@ import {
               <!-- Wishlist -->
               <a 
                 routerLink="/account/wishlist" 
-                routerLinkActive="bg-brand text-white"
-                class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"
+                routerLinkActive="account-nav-active bg-brand text-white"
+                class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"
               >
                 <svg lucideHeart class="h-4 w-4"></svg> Wishlist
                 <span *ngIf="wishlist.items().length" class="ml-auto rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold text-brand">
@@ -87,18 +100,18 @@ import {
               <!-- Quote Requests -->
               <a 
                 routerLink="/account/quotes" 
-                routerLinkActive="bg-brand text-white"
-                class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"
+                routerLinkActive="account-nav-active bg-brand text-white"
+                class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"
               >
                 <svg lucideClipboardList class="h-4 w-4"></svg> Quote Requests
               </a>
-              <a *ngIf="session.isBusinessPartner()" routerLink="/account/business" routerLinkActive="bg-brand text-white" class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"><svg lucideHandshake aria-hidden="true" class="h-4 w-4 shrink-0"></svg> Business account</a>
-              <a *ngIf="affiliate.state()==='ACTIVE' || affiliate.state()==='SUSPENDED'" routerLink="/account/affiliate" routerLinkActive="bg-brand text-white" class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"><svg lucideHandshake aria-hidden="true" class="h-4 w-4 shrink-0"></svg> Affiliate</a>
+              <a *ngIf="session.isBusinessPartner()" routerLink="/account/business" routerLinkActive="account-nav-active bg-brand text-white" class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"><svg lucideHandshake aria-hidden="true" class="h-4 w-4 shrink-0"></svg> Business account</a>
+              <a *ngIf="affiliate.state()==='ACTIVE' || affiliate.state()==='SUSPENDED'" routerLink="/account/affiliate" routerLinkActive="account-nav-active bg-brand text-white" class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"><svg lucideHandshake aria-hidden="true" class="h-4 w-4 shrink-0"></svg> Affiliate</a>
               <!-- Settings -->
               <a 
                 routerLink="/account/settings" 
-                routerLinkActive="bg-brand text-white"
-                class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"
+                routerLinkActive="account-nav-active bg-brand text-white"
+                class="account-nav-link inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink"
               >
                 <svg lucideSettings class="h-4 w-4"></svg> Settings
               </a>
