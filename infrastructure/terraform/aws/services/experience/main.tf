@@ -32,6 +32,10 @@ module "experience" {
     NIGSON_EVENT_DLQ            = local.queue.dlq_url
     NIGSON_COMMERCE_PRIVATE_URL = "http://commerce.${local.p.namespace_name}:8081"
     NIGSON_PUBLIC_WEB_BASE_URL  = "https://${local.p.zone_name}"
+    # CMS publication: content is published to the NG market, and published links may
+    # only point to this site or the reviewed hosts in content_allowed_hosts.
+    NIGSON_CONTENT_MARKET_CODES  = "NG"
+    NIGSON_CONTENT_ALLOWED_HOSTS = join(",", distinct(concat([local.p.zone_name], var.content_allowed_hosts)))
     # BP3 private Commerce calls (quote SKU eligibility, distributor entitlement, review
     # purchase proof) all use the Experience workload client.
     NIGSON_QUOTE_CATALOGUE_MODE               = "http"
