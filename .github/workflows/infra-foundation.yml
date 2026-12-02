@@ -5,7 +5,7 @@ on:
     inputs:
       environment:
         type: choice
-        options: [stage]
+        options: [stage, prod]
         default: stage
       action:
         description: plan, apply, or destroy (destroy deletes all data; destroy every service first)

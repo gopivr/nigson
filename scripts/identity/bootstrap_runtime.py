@@ -149,7 +149,9 @@ def wait_for_login(admin, username, password, sleep=time.sleep, clock=time.monot
 
 
 def main():
-    if required('APP_ENV')!='stage':raise ValueError('FIRST_ACCOUNT_STAGING_ONLY')
+    environment=required('APP_ENV')
+    # The managed cloud runtime: staging and production (each with its own nigson-<env> realm).
+    if environment not in ('stage','prod'):raise ValueError('FIRST_ACCOUNT_STAGING_ONLY')
     mode=required('SETUP_MODE')
     if mode=='database':
         with run_phase('temporary_storage', tempfile.TemporaryDirectory, dir='/tmp') as folder:
@@ -158,10 +160,10 @@ def main():
             credentials={'nigson_'+owner+'_'+kind:required('SETUP_'+owner.upper()+'_'+kind.upper()+'_PASSWORD') for owner in owners for kind in ['migrator','app']}
             run_phase('owner_database', database_roles, required('SETUP_DATABASE_HOST'),required('SETUP_DATABASE_ADMIN_USER'),required('SETUP_DATABASE_ADMIN_PASSWORD'),str(ca),owners,credentials)
             dsn=psycopg.conninfo.make_conninfo(host=required('SETUP_IDENTITY_DATABASE_HOST'),port=5432,dbname='postgres',user=required('SETUP_IDENTITY_ADMIN_USER'),password=required('SETUP_IDENTITY_ADMIN_PASSWORD'),sslmode='verify-full',sslrootcert=str(ca))
-            run_phase('identity_database', identity_database, dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),'stage')
+            run_phase('identity_database', identity_database, dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),environment)
     elif mode=='realm':
         policy=run_phase('realm_policy', realm_settings)
-        if policy.get('realm')!='nigson-stage':raise ValueError('UNEXPECTED_REALM')
+        if policy.get('realm')!='nigson-'+environment:raise ValueError('UNEXPECTED_REALM')
         secrets={client['clientId']:required('SETUP_CLIENT_'+client['clientId'].removeprefix('nigson-').upper()) for client in policy['clients']}
         admin=Admin(required('SETUP_ADMIN_ORIGIN'),None)
         wait_for_login(admin, required('SETUP_BOOTSTRAP_USER'), required('SETUP_BOOTSTRAP_PASSWORD'))

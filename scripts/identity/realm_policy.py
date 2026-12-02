@@ -44,7 +44,7 @@ def realm_policy(name: str, callback: str, phase: int, revision: str, environmen
                         "clientAuthenticatorType": "client-secret", "serviceAccountsEnabled": True,
                         "standardFlowEnabled": False, "directAccessGrantsEnabled": False, "implicitFlowEnabled": False,
                         "fullScopeAllowed": False, "protocolMappers": [subject_mapper()], "defaultClientScopes": names, "optionalClientScopes": []})
-    return {"eventsEnabled": True, "eventsExpiration": audit_retention_seconds, "adminEventsEnabled": True, "adminEventsDetailsEnabled": False, "eventsListeners": [], "realm": name, "enabled": True, "loginTheme": "nigson", "sslRequired": "all", "registrationAllowed": environment == "stage",
+    return {"eventsEnabled": True, "eventsExpiration": audit_retention_seconds, "adminEventsEnabled": True, "adminEventsDetailsEnabled": False, "eventsListeners": [], "realm": name, "enabled": True, "loginTheme": "nigson", "sslRequired": "all", "registrationAllowed": environment in ("stage", "prod"),
             "resetPasswordAllowed": False, "rememberMe": False, "bruteForceProtected": True,
             "permanentLockout": False, "failureFactor": 5, "waitIncrementSeconds": 60,
             "accessTokenLifespan": 300, "ssoSessionIdleTimeout": 1800, "ssoSessionMaxLifespan": 43200,

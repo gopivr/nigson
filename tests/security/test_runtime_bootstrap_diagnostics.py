@@ -101,3 +101,21 @@ class RealmSetupTests(unittest.TestCase):
         times = iter([0, 0, 1000])
         with patch.dict(B.os.environ, {'SETUP_WAIT_SECONDS': '600'}), patch('builtins.print'), self.assertRaises(B.SetupPhaseFailure):
             B.wait_for_login(Admin(), 'user', 'secret', sleep=lambda _: None, clock=lambda: next(times))
+
+
+class ManagedEnvironmentTests(unittest.TestCase):
+    def test_only_stage_and_prod_run_the_managed_bootstrap(self):
+        for environment in ('local', 'test', 'dev', 'qa'):
+            with patch.dict(B.os.environ, {'APP_ENV': environment, 'SETUP_MODE': 'realm'}, clear=True):
+                with self.assertRaises(ValueError) as raised:
+                    B.main()
+                self.assertEqual(str(raised.exception), 'FIRST_ACCOUNT_STAGING_ONLY')
+
+    def test_prod_builds_its_own_realm(self):
+        env = {'APP_ENV': 'prod', 'SETUP_REALM_NAME': 'nigson-prod', 'SETUP_CALLBACK_URL': 'https://nigson.com/bff/callback',
+               'SETUP_PRODUCT_PHASE': '3', 'SETUP_POLICY_REVISION': 'identity-v1', 'SETUP_AUDIT_RETENTION_SECONDS': '604800'}
+        with patch.dict(B.os.environ, env, clear=True):
+            policy = B.realm_settings()
+        self.assertEqual(policy['realm'], 'nigson-prod')
+        self.assertTrue(policy['registrationAllowed'])
+
