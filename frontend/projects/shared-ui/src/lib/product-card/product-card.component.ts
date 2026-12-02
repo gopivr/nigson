@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { CatalogService, Product } from '../catalog.service';
 import { ShopService } from '../shop.service';
+import { SessionService } from '../session.service';
 import { QtyStepperComponent } from '../qty-stepper/qty-stepper.component';
 import { WishlistButtonComponent } from '../wishlist-button.component';
 import { StockStatusComponent } from '../stock-status.component';
@@ -50,10 +51,10 @@ import { StockStatusComponent } from '../stock-status.component';
           <h3 class="mt-1.5 text-lg font-semibold group-hover:text-brand transition-colors">{{ p.name }}</h3>
           <div class="mt-3 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <p class="text-[11px] uppercase tracking-widest text-muted-foreground">Starting from</p>
+              <p class="text-[11px] uppercase tracking-widest text-muted-foreground">{{ session.priceHeading('Starting from') }}</p>
               <ng-container *ngIf="!priceLoading()">
                 <p class="mt-0.5 text-[22px] font-bold text-[#D62828] leading-tight">
-                  {{ displayPrice() }}
+                  {{ priceMinorUnits() === null ? session.unpricedText(displayPrice()) : displayPrice() }}
                 </p>
               </ng-container>
               <p *ngIf="priceLoading()" class="mt-1 h-7 w-28 animate-pulse rounded-lg bg-surface-alt"></p>
@@ -94,6 +95,7 @@ export class ProductCardComponent implements OnInit {
 
   catalog = inject(CatalogService);
   shop = inject(ShopService);
+  readonly session = inject(SessionService);
 
   readonly priceLoading = signal(true);
   readonly displayPrice = signal('Contact for price');

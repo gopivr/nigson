@@ -28,7 +28,8 @@
       <!-- Desktop Links -->
       <div class="hidden lg:flex items-center gap-7 border-r border-border pr-7">
         <a routerLink="/products" class="display-type text-[15px] font-bold text-ink transition-colors hover:text-brand">Shop</a>
-        <a routerLink="/distributor" class="display-type text-[15px] font-bold text-ink transition-colors hover:text-brand whitespace-nowrap">Become a Partner</a>
+        <a *ngIf="session.partnerHome() as partner; else becomePartner" [routerLink]="partner.path" class="display-type text-[15px] font-bold text-ink transition-colors hover:text-brand whitespace-nowrap">{{ partner.label }}</a>
+        <ng-template #becomePartner><a routerLink="/distributor" class="display-type text-[15px] font-bold text-ink transition-colors hover:text-brand whitespace-nowrap">Become a Partner</a></ng-template>
       </div>
 
       <!-- Icons Wrapper -->
@@ -124,8 +125,11 @@
     <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Categories<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
     <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">New Arrivals<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
     <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Best Sellers<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    <a routerLink="/distributor" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Wholesale<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    <a routerLink="/distributor" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Become a Partner<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+    <a *ngIf="session.partnerHome() as partner" [routerLink]="partner.path" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">{{ partner.label }}<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+    <ng-container *ngIf="!session.partnerHome()">
+      <a routerLink="/distributor" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Wholesale<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+      <a routerLink="/distributor" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Become a Partner<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+    </ng-container>
 
     <ng-container *ngIf="shop.hydrated() && shop.user(); else mobileGuestUser">
       <ng-container *ngIf="session.isStaff(); else mobileNormalUser">

@@ -35,13 +35,16 @@ export function changePasswordUrl(returnTo: string = PASSWORD_CHANGE_RETURN_PATH
   return identityLoginUrl(safeReturnPath(returnTo) ?? PASSWORD_CHANGE_RETURN_PATH, 'password');
 }
 
+export type PartnerType = 'DISTRIBUTOR' | 'WHOLESALE' | 'AFFILIATE';
+export const PARTNER_LABELS: Record<PartnerType, string> = { DISTRIBUTOR: 'Distributor', WHOLESALE: 'Wholesaler', AFFILIATE: 'Affiliate Marketer' };
+
 /** The server-side Commerce BFF session view. The browser never stores identity tokens. */
 export interface BffSession {
   authenticated: boolean;
   partyId?: string | null;
   displayName?: string | null;
   roles?: string[];
-  organizationMemberships?: Array<{ organizationId: string; role: string }>;
+  organizationMemberships?: Array<{ organizationId: string; role: string; partnerType?: PartnerType | null }>;
   expiresAt?: string | null;
   csrfToken?: string | null;
 }
@@ -57,6 +60,9 @@ export class SessionService {
   readonly email = signal<string | null>(null);
   readonly roles = signal<string[]>([]);
   readonly sessionLoaded = signal(false);
+  /** Approved partner type with an ACTIVE entitlement (one per customer), or null. */
+  readonly partnerType = signal<PartnerType | null>(null);
+  readonly partnerOrganizationId = signal<string | null>(null);
 
   constructor() { this.loadSession().subscribe({error: () => {}}); }
 
@@ -133,6 +139,8 @@ export class SessionService {
     this.fullName.set(null);
     this.email.set(null);
     this.roles.set([]);
+    this.partnerType.set(null);
+    this.partnerOrganizationId.set(null);
     this.csrfToken.set(null);
     this.sessionLoaded.set(true);
   }
@@ -144,7 +152,28 @@ export class SessionService {
     this.email.set(null);
     this.roles.set(session.authenticated ? [...(session.roles ?? [])] : []);
     this.csrfToken.set(session.authenticated ? session.csrfToken ?? null : null);
+    const partner = session.authenticated ? (session.organizationMemberships ?? []).find(m => m.partnerType === 'DISTRIBUTOR' || m.partnerType === 'WHOLESALE' || m.partnerType === 'AFFILIATE') : undefined;
+    this.partnerType.set(partner?.partnerType ?? null);
+    this.partnerOrganizationId.set(partner?.organizationId ?? null);
     this.sessionLoaded.set(true);
+  }
+
+  /** Distributor or wholesaler: business pricing and the business account page. */
+  isBusinessPartner(): boolean { const type = this.partnerType(); return type === 'DISTRIBUTOR' || type === 'WHOLESALE'; }
+  isAffiliate(): boolean { return this.partnerType() === 'AFFILIATE'; }
+  partnerLabel(): string | null { const type = this.partnerType(); return type ? PARTNER_LABELS[type] : null; }
+  /** Heading above a product price: business partners see whose price it is. */
+  priceHeading(fallback: string): string {
+    const type = this.partnerType();
+    return type === 'DISTRIBUTOR' ? 'Your distributor price' : type === 'WHOLESALE' ? 'Your wholesale price' : fallback;
+  }
+  /** Text shown when no price is available for this customer. */
+  unpricedText(fallback = 'Contact for price'): string { return this.isBusinessPartner() ? 'Price on request' : fallback; }
+  /** Where an approved partner manages their partnership; null for everyone else. */
+  partnerHome(): { label: string; path: string } | null {
+    if (this.isBusinessPartner()) return { label: 'Business account', path: '/account/business' };
+    if (this.isAffiliate()) return { label: 'Affiliate dashboard', path: '/account/affiliate' };
+    return null;
   }
 
   hasRole(role: string): boolean {
