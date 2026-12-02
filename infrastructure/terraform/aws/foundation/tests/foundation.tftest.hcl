@@ -12,6 +12,9 @@ mock_provider "aws" {
   mock_resource "aws_kms_key" {
     defaults = { arn = "arn:aws:kms:eu-west-1:123456789012:key/00000000-0000-0000-0000-000000000000" }
   }
+  mock_data "aws_route53_zone" {
+    defaults = { name = "stage.nigson.com", name_servers = ["ns-1.awsdns-00.org", "ns-2.awsdns-00.net"] }
+  }
   mock_resource "aws_db_instance" {
     defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds-synthetic", kms_key_id = "", secret_status = "active" }] }
   }
@@ -82,4 +85,39 @@ run "nightly_shutdown" {
     condition     = toset(keys(aws_scheduler_schedule.database)) == toset(["stop", "start"])
     error_message = "Nightly shutdown schedules RDS stop/start."
   }
+}
+
+run "prod_apex_zone_delegates_stage_and_scans_with_clamav" {
+  command = plan
+  variables {
+    environment          = "prod"
+    domain_name          = "nigson.com"
+    malware_scanner      = "clamav"
+    delegated_subdomains = ["stage"]
+    dns_records = {
+      mail = { name = "", type = "MX", records = ["10 mail.example.net."] }
+      spf  = { name = "", type = "TXT", records = ["v=spf1 include:example.net ~all"] }
+    }
+  }
+  assert {
+    condition     = aws_route53_zone.environment.name == "nigson.com" && aws_route53_record.delegation["stage"].type == "NS" && aws_route53_record.delegation["stage"].name == "stage.nigson.com"
+    error_message = "Prod owns the apex zone and delegates stage.<domain> to the stage zone."
+  }
+  assert {
+    condition     = aws_route53_record.extra["mail"].name == "nigson.com" && aws_route53_record.extra["mail"].type == "MX"
+    error_message = "Extra records are created at the apex."
+  }
+  assert {
+    condition     = contains(keys(aws_ecr_repository.service), "clamav") && length(aws_guardduty_malware_protection_plan.quarantine) == 0 && output.platform.malware_scanning && output.platform.malware_scanner == "clamav"
+    error_message = "ClamAV gets an image repository and replaces GuardDuty."
+  }
+}
+
+run "unscanned_uploads_are_stage_only" {
+  command = plan
+  variables {
+    environment     = "prod"
+    malware_scanner = "none"
+  }
+  expect_failures = [var.malware_scanner]
 }

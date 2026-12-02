@@ -45,8 +45,9 @@ output "platform" {
     frontend_bucket = { name = aws_s3_bucket.frontend.id, arn = aws_s3_bucket.frontend.arn, regional_domain_name = aws_s3_bucket.frontend.bucket_regional_domain_name }
     buckets         = { for purpose, bucket in aws_s3_bucket.data : purpose => { name = bucket.id, arn = bucket.arn, regional_domain_name = bucket.bucket_regional_domain_name } }
     files_kms_key   = aws_kms_key.files.arn
-    # false when GuardDuty Malware Protection is unavailable (stage then reports uploads unscanned).
-    malware_scanning = var.guardduty_malware_protection
+    # malware_scanning is false only in stage without a scanner (uploads promoted unscanned).
+    malware_scanning = var.malware_scanner != "none"
+    malware_scanner  = var.malware_scanner
     secrets = merge(
       { for name, parameter in aws_ssm_parameter.generated : name => parameter.arn },
       { "identity/bootstrap_username" = aws_ssm_parameter.bootstrap_username.arn },

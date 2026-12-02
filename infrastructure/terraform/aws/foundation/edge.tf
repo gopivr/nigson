@@ -1,5 +1,6 @@
-# The environment zone. After the first apply, delegate it from the registrar
-# (stage: NS records for "stage" in Squarespace) using the name_servers output.
+# The environment zone: stage.<domain> for stage, the apex <domain> for prod. After the
+# first apply, point the registrar at the name_servers output (prod: the domain's name
+# servers; stage before prod exists: NS records for "stage" at the registrar).
 resource "aws_route53_zone" "environment" {
   name          = local.zone_name
   comment       = "Nigson ${var.environment}"
@@ -105,4 +106,30 @@ resource "aws_route53_record" "edge" {
     zone_id                = aws_lb.edge.zone_id
     evaluate_target_health = false
   }
+}
+
+# Prod owns the apex zone; environments with their own zone in this account (stage) are
+# delegated from it, replacing the registrar-side NS records.
+data "aws_route53_zone" "delegated" {
+  for_each     = toset(var.delegated_subdomains)
+  name         = "${each.key}.${local.zone_name}"
+  private_zone = false
+}
+
+resource "aws_route53_record" "delegation" {
+  for_each = data.aws_route53_zone.delegated
+  zone_id  = aws_route53_zone.environment.zone_id
+  name     = each.value.name
+  type     = "NS"
+  ttl      = 3600
+  records  = each.value.name_servers
+}
+
+resource "aws_route53_record" "extra" {
+  for_each = var.dns_records
+  zone_id  = aws_route53_zone.environment.zone_id
+  name     = each.value.name == "" ? local.zone_name : "${each.value.name}.${local.zone_name}"
+  type     = each.value.type
+  ttl      = each.value.ttl
+  records  = each.value.records
 }

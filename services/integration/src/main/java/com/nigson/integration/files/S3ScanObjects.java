@@ -1,5 +1,7 @@
 package com.nigson.integration.files;
 
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
@@ -8,8 +10,9 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.Tag;
 
-/** Quarantine bucket reads only: list versions, HEAD a pinned version, read its tags. */
+/** Quarantine bucket access: list versions, HEAD/GET a pinned version, read and write its tags. */
 public final class S3ScanObjects implements ScanObjects {
     private final S3Client s3;
     private final String bucket;
@@ -44,8 +47,20 @@ public final class S3ScanObjects implements ScanObjects {
         }
     }
 
-    public Optional<String> scanStatus(String key, String versionId) {
+    public Optional<String> tag(String key, String versionId, String name) {
         var tags = s3.getObjectTagging(r -> r.bucket(bucket).key(key).versionId(versionId));
-        return tags.tagSet().stream().filter(t -> GuardDutyVerdicts.TAG.equals(t.key())).map(t -> t.value()).findFirst();
+        return tags.tagSet().stream().filter(t -> name.equals(t.key())).map(Tag::value).findFirst();
+    }
+
+    public void putTag(String key, String versionId, String name, String value) {
+        var tags = new ArrayList<Tag>();
+        for (var tag : s3.getObjectTagging(r -> r.bucket(bucket).key(key).versionId(versionId)).tagSet())
+            if (!name.equals(tag.key())) tags.add(tag);
+        tags.add(Tag.builder().key(name).value(value).build());
+        s3.putObjectTagging(r -> r.bucket(bucket).key(key).versionId(versionId).tagging(t -> t.tagSet(tags)));
+    }
+
+    public InputStream open(String key, String versionId) {
+        return s3.getObject(r -> r.bucket(bucket).key(key).versionId(versionId));
     }
 }
