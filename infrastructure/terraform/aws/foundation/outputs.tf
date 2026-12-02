@@ -52,8 +52,11 @@ output "platform" {
       { for name, parameter in aws_ssm_parameter.generated : name => parameter.arn },
       { "identity/bootstrap_username" = aws_ssm_parameter.bootstrap_username.arn },
       { "commerce/session_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.session_wrapped_key.output.name}" },
-      { "commerce/payment_receipt_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.payment_receipt_wrapped_key.output.name}" }
+      { "commerce/payment_receipt_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.payment_receipt_wrapped_key.output.name}" },
+      { for name in ["username", "password"] : "identity/smtp_${name}" => "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.smtp_credentials.output[name]}" }
     )
+    # Keycloak verification email (Amazon SES SMTP, STARTTLS).
+    email                    = { from = var.email_from, smtp_host = "email-smtp.${var.region}.amazonaws.com", smtp_port = "587" }
     session_key_revision     = local.session_key_revision
     payment_receipt_key      = aws_kms_key.payment_receipts.arn
     payment_receipt_revision = local.receipt_key_revision

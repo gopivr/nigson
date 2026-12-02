@@ -15,6 +15,7 @@ override_data {
       platform = {
         environment          = "stage", region = "eu-west-1", account_id = "123456789012", product_phase = 1
         zone_name            = "stage.synthetic.test", zone_id = "ZSYNTHETIC", log_retention = 7
+        email                = { from = "no-reply@synthetic.test", smtp_host = "email-smtp.eu-west-1.amazonaws.com", smtp_port = "587" }
         hostnames            = { api = "api.stage.synthetic.test", auth = "auth.stage.synthetic.test", identity_admin = "identity-admin.stage.synthetic.test" }
         vpc_id               = "vpc-synthetic", vpc_cidr = "10.40.0.0/16", private_subnets = ["subnet-a", "subnet-b"]
         private_cidrs        = ["10.40.16.0/24", "10.40.17.0/24"], public_cidrs = ["10.40.0.0/24", "10.40.1.0/24"]
@@ -47,7 +48,7 @@ override_data {
         secrets = { for name in ["commerce/migration_password", "commerce/app_password", "experience/migration_password", "experience/app_password",
           "integration/migration_password", "integration/app_password", "identity/database_password", "identity/bootstrap_password",
           "identity/bootstrap_username", "clients/bff", "clients/commerce", "clients/experience", "clients/integration", "experience/leads_rate_limit_hmac_key",
-        "commerce/session_wrapped_key", "commerce/payment_receipt_wrapped_key"] : name => "arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/${name}" }
+        "identity/smtp_username", "identity/smtp_password", "commerce/session_wrapped_key", "commerce/payment_receipt_wrapped_key"] : name => "arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/${name}" }
         identity_admin_cidrs = [], nightly_shutdown = false, shutdown_cron = "cron(0 21 * * ? *)", startup_cron = "cron(0 6 * * ? *)"
       }
     }
@@ -110,5 +111,22 @@ run "realm_sidecar_can_be_disabled" {
   assert {
     condition     = toset([for c in jsondecode(module.identity.task_definition_json) : c.name]) == toset(["database-setup", "keycloak"])
     error_message = "Disabling the realm sidecar removes it."
+  }
+}
+
+run "realm_setup_configures_ses_smtp_from_ssm" {
+  command = plan
+  variables {
+    provision_realm = true
+  }
+  assert {
+    condition = alltrue([for c in jsondecode(module.identity.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "SETUP_SMTP_HOST=email-smtp.eu-west-1.amazonaws.com"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "SETUP_SMTP_PORT=587"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "SETUP_SMTP_FROM=no-reply@synthetic.test"),
+      contains([for s in c.secrets : "${s.name}=${s.valueFrom}"], "SETUP_SMTP_PASSWORD=arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/identity/smtp_password"),
+      !contains([for e in c.environment : e.name], "SETUP_SMTP_PASSWORD"),
+    ]) if c.name == "realm-setup"])
+    error_message = "The realm-setup sidecar gets the SES SMTP server, with the credential only as an SSM secret."
   }
 }

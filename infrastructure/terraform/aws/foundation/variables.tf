@@ -143,3 +143,24 @@ variable "dns_records" {
     error_message = "Allowed types: A, AAAA, CNAME, MX, TXT, CAA, SRV. The apex address and the api/auth/identity-admin names belong to Terraform."
   }
 }
+
+variable "email_from" {
+  description = "Sender of Keycloak verification email (Amazon SES). Its domain must be an SES identity in this account and region."
+  type        = string
+  default     = "no-reply@nigson.com"
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._%+-]{1,64}@[a-z0-9-]+(\\.[a-z0-9-]+)+$", var.email_from))
+    error_message = "Use a plain address such as no-reply@nigson.com."
+  }
+}
+
+variable "manage_email_identity" {
+  description = <<-EOT
+    Create the SES domain identity (Easy DKIM) for the email_from domain. Exactly one
+    foundation in the account owns it (stage); the others look it up. The foundation whose
+    zone is that domain (prod) publishes the DKIM records; otherwise add them at the
+    registrar from the email_dkim_records output.
+  EOT
+  type        = bool
+  default     = false
+}

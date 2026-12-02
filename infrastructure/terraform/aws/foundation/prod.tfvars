@@ -16,6 +16,8 @@ nightly_shutdown               = false
 identity_admin_cidrs = ["71.199.160.104/32"]
 # GuardDuty Malware Protection is SCP-denied in this account: scan with the ClamAV sidecar.
 malware_scanner = "clamav"
+# Verification email: the stage foundation owns the SES identity for nigson.com; prod
+# looks it up and publishes its DKIM records here (manage_email_identity stays false).
 # Records copied from the previous DNS provider (mail, verification). Example:
 # dns_records = {
 #   mail = { name = "", type = "MX", records = ["10 mx.example.net."] }

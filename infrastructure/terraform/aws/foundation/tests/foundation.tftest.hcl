@@ -15,6 +15,12 @@ mock_provider "aws" {
   mock_data "aws_route53_zone" {
     defaults = { name = "stage.nigson.com", name_servers = ["ns-1.awsdns-00.org", "ns-2.awsdns-00.net"] }
   }
+  mock_data "aws_sesv2_email_identity" {
+    defaults = { dkim_signing_attributes = [{ tokens = ["dkimone", "dkimtwo", "dkimthree"] }] }
+  }
+  mock_resource "aws_sesv2_email_identity" {
+    defaults = { dkim_signing_attributes = [{ tokens = ["dkimone", "dkimtwo", "dkimthree"] }] }
+  }
   mock_resource "aws_db_instance" {
     defaults = { master_user_secret = [{ secret_arn = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds-synthetic", kms_key_id = "", secret_status = "active" }] }
   }
@@ -108,6 +114,10 @@ run "prod_apex_zone_delegates_stage_and_scans_with_clamav" {
     error_message = "Extra records are created at the apex."
   }
   assert {
+    condition     = length(aws_route53_record.dkim) == 3 && aws_route53_record.dkim[0].name == "dkimone._domainkey.nigson.com" && length(aws_sesv2_email_identity.sender) == 0
+    error_message = "Prod looks up the shared SES identity and publishes its DKIM records in the apex zone."
+  }
+  assert {
     condition     = contains(keys(aws_ecr_repository.service), "clamav") && length(aws_guardduty_malware_protection_plan.quarantine) == 0 && output.platform.malware_scanning && output.platform.malware_scanner == "clamav"
     error_message = "ClamAV gets an image repository and replaces GuardDuty."
   }
@@ -120,4 +130,23 @@ run "unscanned_uploads_are_stage_only" {
     malware_scanner = "none"
   }
   expect_failures = [var.malware_scanner]
+}
+
+run "stage_owns_the_ses_identity_and_keycloak_may_reach_smtp" {
+  command = plan
+  variables {
+    manage_email_identity = true
+  }
+  assert {
+    condition     = aws_sesv2_email_identity.sender[0].email_identity == "nigson.com" && length(aws_route53_record.dkim) == 0
+    error_message = "Stage creates the nigson.com identity; its zone (stage.nigson.com) cannot hold the DKIM records."
+  }
+  assert {
+    condition     = aws_vpc_security_group_egress_rule.workload_mail["identity-587"].from_port == 587 && !contains(keys(aws_vpc_security_group_egress_rule.workload_mail), "identity-465")
+    error_message = "Keycloak reaches SES SMTP submission on 587 only."
+  }
+  assert {
+    condition     = strcontains(aws_iam_user_policy.smtp.policy, "ses:FromAddress") && strcontains(aws_iam_user_policy.smtp.policy, "no-reply@nigson.com")
+    error_message = "The SMTP user may only send as the configured sender."
+  }
 }

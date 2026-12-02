@@ -70,7 +70,7 @@ stage:
 | Market enablement | `NIGSON_STAGE_MARKET_ENABLEMENT` | `market_enablement = true` → `NIGSON_PROD_MARKET_ENABLEMENT` (same checks) |
 | Capacity | Fargate Spot | on-demand (`use_spot = false`); Integration 1 vCPU / 3 GB |
 | Data | disposable | `protect_data = true`, `db.t4g.small`, 7-day backups, 30-day logs |
-| Keycloak realm | `nigson-stage` | `nigson-prod` (sign-up enabled in both) |
+| Keycloak realm | `nigson-stage` | `nigson-prod` (sign-up and email verification in both) |
 
 Internal service calls use HTTP on the private service ports inside the VPC in both
 environments (security groups, workload tokens and signed actor assertions still apply).
@@ -174,6 +174,34 @@ is provisioned and the Keycloak bootstrap admin has been retired.
   task from starting (fail closed). Local, test and stage use Paystack TEST and
   PandaGo stage endpoints only.
 - Give providers that allowlist IPs the NAT egress IP from the foundation summary.
+
+## Email verification (Amazon SES)
+
+Stage and prod realms set `verifyEmail`: new sign-ups, and existing accounts at their next
+login, must click a link emailed from `no-reply@nigson.com` (foundation `email_from`).
+Keycloak sends it through Amazon SES SMTP (`email-smtp.<region>.amazonaws.com:587`,
+STARTTLS); the realm-setup sidecar writes the realm's SMTP server and refuses to require
+verification without one.
+
+- **SES identity:** the stage foundation (`manage_email_identity = true`) creates the
+  account's `nigson.com` domain identity with Easy DKIM; prod looks it up and publishes
+  the three DKIM CNAMEs in its `nigson.com` zone. Until nigson.com moves to Route53, add
+  the three CNAMEs listed in the stage foundation job summary (`email_dkim_records`) at
+  the registrar; SES marks the domain verified once they resolve. Add a DMARC record too,
+  e.g. `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:<your address>` (prod: `dns_records`).
+- **Credentials:** each foundation creates the IAM user `nigson-<env>-ses-smtp`, allowed
+  only `ses:SendRawEmail` as `email_from`. The AWS CLI creates its key, derives the SMTP
+  password and writes `/nigson/<env>/identity/smtp_username` and `smtp_password`
+  (SecureString); they never enter Terraform state. To rotate, delete the
+  `smtp_password` parameter, re-apply the foundation, then redeploy identity.
+- **SES production access (required):** new SES accounts are in the sandbox and can only
+  send to verified addresses. In the SES console request production access (transactional
+  email, low volume) before enabling this for real users; until it is granted, verify the
+  addresses you test with under SES → Identities. **Existing stage accounts, including
+  administrators, cannot finish signing in until their verification email arrives.**
+- Destroying the stage foundation deletes the shared SES identity; set `manage_email_identity = true` in prod first if stage goes away.
+- Order: apply the foundation, then deploy identity (`provision_realm = true` applies
+  the realm settings). Keycloak reaches SES on port 587 through the NAT.
 
 ## First administrator
 

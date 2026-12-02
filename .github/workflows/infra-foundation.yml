@@ -66,4 +66,6 @@ jobs:
             echo 'Delegate the zone at the registrar to these name servers (once):'
             terraform output -json name_servers | jq -r '.[] | "- `" + . + "`"'
             echo "NAT egress IP (for provider allowlists): \`$(terraform output -raw nat_egress_ip)\`"
+            echo 'SES DKIM records for the email sender domain (needed at the registrar while that domain is not in Route53; prod publishes them itself):'
+            terraform output -json email_dkim_records | jq -r '.[] | "- `" + .name + "` CNAME `" + .value + "`"'
           } >> "$GITHUB_STEP_SUMMARY"

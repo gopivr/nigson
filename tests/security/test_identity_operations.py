@@ -53,6 +53,11 @@ class IdentityOperationsTest(unittest.TestCase):
         for environment, allowed in [('stage', True), ('prod', True), ('qa', False), ('test', False)]:
             policy = realm_policy('nigson-' + environment, 'https://shop.nigson.com/bff/callback', 1, 'rev', environment, 3600)
             self.assertIs(policy['registrationAllowed'], allowed, environment)
+    def test_email_verification_on_stage_and_prod_without_secrets_in_the_policy(self):
+        for environment, required in [('stage', True), ('prod', True), ('qa', False), ('test', False)]:
+            policy = realm_policy('nigson-' + environment, 'https://shop.nigson.com/bff/callback', 1, 'rev', environment, 3600)
+            self.assertIs(policy['verifyEmail'], required, environment)
+            self.assertNotIn('smtpServer', policy)
     def test_bff_requested_scopes_exist_and_are_assigned(self):
         # The BFF sends scope=openid profile email; Keycloak rejects scopes the client lacks.
         policy = self.policy()

@@ -1,0 +1,77 @@
+# Keycloak verification email through Amazon SES SMTP (STARTTLS on 587).
+locals {
+  email_domain = split("@", var.email_from)[1]
+  dkim_tokens = var.manage_email_identity ? aws_sesv2_email_identity.sender[0].dkim_signing_attributes[0].tokens : (
+  data.aws_sesv2_email_identity.sender[0].dkim_signing_attributes[0].tokens)
+  dkim_records = [for token in local.dkim_tokens : {
+    name = "${token}._domainkey.${local.email_domain}", type = "CNAME", value = "${token}.dkim.amazonses.com"
+  }]
+  smtp_parameters = {
+    username = "/nigson/${var.environment}/identity/smtp_username"
+    password = "/nigson/${var.environment}/identity/smtp_password"
+  }
+}
+
+# Account-wide: one SES identity for the sender domain, shared by stage and prod.
+resource "aws_sesv2_email_identity" "sender" {
+  count          = var.manage_email_identity ? 1 : 0
+  email_identity = local.email_domain
+  dkim_signing_attributes { next_signing_key_length = "RSA_2048_BIT" }
+}
+
+data "aws_sesv2_email_identity" "sender" {
+  count          = var.manage_email_identity ? 0 : 1
+  email_identity = local.email_domain
+}
+
+# Easy DKIM records, when this environment's zone is the sender domain (prod apex).
+resource "aws_route53_record" "dkim" {
+  count   = local.email_domain == local.zone_name ? 3 : 0
+  zone_id = aws_route53_zone.environment.zone_id
+  name    = local.dkim_records[count.index].name
+  type    = "CNAME"
+  ttl     = 1800
+  records = [local.dkim_records[count.index].value]
+}
+
+# Sending-only identity for Keycloak: may send solely as email_from.
+resource "aws_iam_user" "smtp" {
+  name          = "${local.prefix}-ses-smtp"
+  force_destroy = true
+}
+
+resource "aws_iam_user_policy" "smtp" {
+  user = aws_iam_user.smtp.name
+  policy = jsonencode({ Version = "2012-10-17", Statement = [{
+    Effect    = "Allow", Action = ["ses:SendRawEmail"], Resource = "*"
+    Condition = { StringEquals = { "ses:FromAddress" = var.email_from } }
+  }] })
+}
+
+# The access key and its derived SMTP password are created by the AWS CLI and written
+# straight to SSM, so neither exists in Terraform state or plans. Written once; delete
+# the password parameter and re-apply to rotate (older keys of this user are removed).
+resource "terraform_data" "smtp_credentials" {
+  input            = { username = local.smtp_parameters.username, password = local.smtp_parameters.password, region = var.region }
+  triggers_replace = [aws_iam_user.smtp.unique_id]
+  provisioner "local-exec" {
+    interpreter = ["/bin/bash", "-c"]
+    environment = {
+      USER_NAME          = aws_iam_user.smtp.name, REGION = var.region
+      USERNAME_PARAMETER = local.smtp_parameters.username, PASSWORD_PARAMETER = local.smtp_parameters.password
+    }
+    command = file("${path.module}/smtp-credentials.sh")
+  }
+  provisioner "local-exec" {
+    when        = destroy
+    interpreter = ["/bin/bash", "-c"]
+    environment = { USERNAME_PARAMETER = self.input.username, PASSWORD_PARAMETER = self.input.password, REGION = self.input.region }
+    command     = "aws ssm delete-parameters --region \"$REGION\" --names \"$USERNAME_PARAMETER\" \"$PASSWORD_PARAMETER\" >/dev/null || true"
+  }
+  depends_on = [aws_iam_user_policy.smtp]
+}
+
+output "email_dkim_records" {
+  description = "Easy DKIM CNAMEs for the sender domain (add them at the registrar while its DNS is not in Route53)."
+  value       = local.dkim_records
+}

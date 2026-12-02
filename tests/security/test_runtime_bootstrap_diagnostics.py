@@ -119,3 +119,40 @@ class ManagedEnvironmentTests(unittest.TestCase):
         self.assertEqual(policy['realm'], 'nigson-prod')
         self.assertTrue(policy['registrationAllowed'])
 
+
+
+class MailSettingsTests(unittest.TestCase):
+    MAIL = {'SETUP_SMTP_HOST': 'email-smtp.eu-west-1.amazonaws.com', 'SETUP_SMTP_PORT': '587', 'SETUP_SMTP_FROM': 'no-reply@nigson.com',
+            'SETUP_SMTP_USER': 'AKIASYNTHETICUSER01', 'SETUP_SMTP_PASSWORD': 'synthetic-smtp-password-value'}
+
+    def test_starttls_authenticated_sender(self):
+        with patch.dict(B.os.environ, self.MAIL, clear=True):
+            smtp = B.mail_settings()
+        self.assertEqual((smtp['host'], smtp['port'], smtp['from'], smtp['fromDisplayName']), ('email-smtp.eu-west-1.amazonaws.com', '587', 'no-reply@nigson.com', 'Nigson'))
+        self.assertEqual((smtp['starttls'], smtp['ssl'], smtp['auth']), ('true', 'false', 'true'))
+
+    def test_missing_or_invalid_settings_fail_closed(self):
+        for change in [{'SETUP_SMTP_PASSWORD': ''}, {'SETUP_SMTP_PORT': '25'}, {'SETUP_SMTP_FROM': 'nigson'}, {'SETUP_SMTP_HOST': 'http://x'}, {'SETUP_SMTP_PASSWORD': 'short'}]:
+            with self.subTest(change=list(change)), patch.dict(B.os.environ, {**self.MAIL, **change}, clear=True):
+                with self.assertRaises(ValueError):
+                    B.mail_settings()
+
+    def test_realm_setup_requires_mail_before_contacting_keycloak(self):
+        env = {'APP_ENV': 'stage', 'SETUP_MODE': 'realm', 'SETUP_REALM_NAME': 'nigson-stage', 'SETUP_CALLBACK_URL': 'https://stage.nigson.com/bff/callback',
+               'SETUP_PRODUCT_PHASE': '3', 'SETUP_POLICY_REVISION': 'identity-v1', 'SETUP_AUDIT_RETENTION_SECONDS': '604800'}
+        with patch.dict(B.os.environ, env, clear=True), patch.object(B, 'Admin') as admin:
+            with self.assertRaises(B.SetupPhaseFailure) as raised:
+                B.main()
+        self.assertEqual(raised.exception.phase, 'mail_settings')
+        admin.assert_not_called()
+
+    def test_realm_setup_sends_the_smtp_server_with_the_policy(self):
+        env = {'APP_ENV': 'prod', 'SETUP_MODE': 'realm', 'SETUP_REALM_NAME': 'nigson-prod', 'SETUP_CALLBACK_URL': 'https://nigson.com/bff/callback',
+               'SETUP_PRODUCT_PHASE': '3', 'SETUP_POLICY_REVISION': 'identity-v1', 'SETUP_AUDIT_RETENTION_SECONDS': '604800',
+               'SETUP_ADMIN_ORIGIN': 'https://identity-admin.nigson.com', 'SETUP_BOOTSTRAP_USER': 'nigson-bootstrap', 'SETUP_BOOTSTRAP_PASSWORD': 'x' * 40,
+               **{'SETUP_CLIENT_' + c: 's' * 40 for c in ('BFF', 'COMMERCE', 'EXPERIENCE', 'INTEGRATION')}, **self.MAIL}
+        with patch.dict(B.os.environ, env, clear=True), patch.object(B, 'Admin') as admin, patch.object(B, 'wait_for_login'):
+            B.main()
+        policy = admin.return_value.provision.call_args.args[0]
+        self.assertTrue(policy['verifyEmail'])
+        self.assertEqual(policy['smtpServer']['from'], 'no-reply@nigson.com')
