@@ -8,7 +8,7 @@ on:
     inputs:
       environment:
         type: choice
-        options: [stage]
+        options: [stage, prod]
         default: stage
       keycloak_user_id:
         description: Keycloak user ID (UUID) of the account; it must have signed in once

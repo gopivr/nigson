@@ -38,6 +38,16 @@ variable "task_policy_statements" {
   type    = any
   default = []
 }
+variable "sidecars" {
+  description = "Extra non-essential containers (fargate-service container objects with kind = \"sidecar\")."
+  type        = any
+  default     = {}
+}
+variable "volumes" {
+  description = "Task volumes; tmp is always present."
+  type        = list(string)
+  default     = []
+}
 
 locals {
   p     = var.platform
@@ -67,7 +77,8 @@ module "service" {
   desired_count = var.desired_count
   use_spot      = var.use_spot
   routes        = var.routes
-  containers = {
+  volumes       = distinct(concat(["tmp"], var.volumes))
+  containers = merge(var.sidecars, {
     migration = {
       kind         = "init"
       image        = "${local.p.repositories.migration}@${data.aws_ecr_image.migration.image_digest}"
@@ -120,7 +131,7 @@ module "service" {
       )
       secrets = merge(var.secrets, { NIGSON_DB_PASSWORD = local.p.secrets["${var.name}/app_password"] })
     }
-  }
+  })
   task_policy_statements = var.task_policy_statements
 }
 

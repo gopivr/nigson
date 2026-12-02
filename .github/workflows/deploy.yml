@@ -5,7 +5,7 @@ on:
     inputs:
       environment:
         type: choice
-        options: [stage]
+        options: [stage, prod]
         default: stage
       service:
         description: all deploys identity first, then the three owner services in parallel

@@ -8,10 +8,19 @@ locals {
     PANDAGO_AUTH_BASE_URL = local.pandago_live ? "https://sts.deliveryhero.io" : "https://sts-st.deliveryhero.io"
     PANDAGO_SCOPE         = "pandago.api.ng.*"
   } : {}
-  scanning = lookup(local.p, "malware_scanning", true)
+  # Upload scanner chosen by the foundation (older foundations only report malware_scanning).
+  scanner  = lookup(local.p, "malware_scanner", lookup(local.p, "malware_scanning", true) ? "guardduty" : "none")
+  scanning = local.scanner != "none"
+  clamav   = local.scanner == "clamav"
   p        = data.terraform_remote_state.foundation.outputs.platform
   queue    = local.p.queues["integration-work"]
   ssm      = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/integration"
+}
+
+data "aws_ecr_image" "clamav" {
+  count           = local.clamav ? 1 : 0
+  repository_name = "nigson/${local.p.environment}/clamav"
+  image_tag       = var.image_tag
 }
 
 module "integration" {
@@ -25,6 +34,18 @@ module "integration" {
   desired_count = var.desired_count
   use_spot      = var.use_spot
 
+  # ClamAV: clamd listens on 127.0.0.1:3310 inside the task; signatures are downloaded
+  # at start (through the NAT) and refreshed by freshclam.
+  volumes = local.clamav ? ["clamdb", "clamtmp"] : []
+  sidecars = { for name, container in {
+    clamav = {
+      kind         = "sidecar"
+      image        = local.clamav ? "${local.p.repositories["clamav"]}@${data.aws_ecr_image.clamav[0].image_digest}" : ""
+      mounts       = { "/var/lib/clamav" = "clamdb", "/tmp" = "clamtmp" }
+      stop_timeout = 30
+    }
+  } : name => container if local.clamav }
+
   environment = merge(local.delivery_environment, {
     NIGSON_EVENTS_ENABLED      = "true"
     NIGSON_EVENT_QUEUE         = local.queue.url
@@ -33,10 +54,12 @@ module "integration" {
     NIGSON_EXPERIENCE_BASE_URL = "http://experience.${local.p.namespace_name}:8082"
     NIGSON_PANDAGO_ENABLED     = var.delivery_enabled ? "true" : "false"
     NIGSON_TERMII_ENABLED      = "false"
-    # Upload malware scanning (GuardDuty verdicts -> Commerce API-132). Off where no scanner
-    # exists (stage with GuardDuty SCP-denied): Commerce then promotes uploads itself.
+    # Upload malware scanning (GuardDuty tags or the ClamAV sidecar -> Commerce API-132).
+    # Off where no scanner exists (stage): Commerce then promotes uploads itself.
     NIGSON_PROVIDER_JOBS_ENABLED = local.scanning ? "true" : "false"
     NIGSON_ASSET_SCAN_ENABLED    = local.scanning ? "true" : "false"
+    NIGSON_ASSET_SCANNER         = local.clamav ? "clamav" : "guardduty"
+    NIGSON_CLAMD_ADDRESS         = "127.0.0.1:3310"
     NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
   })
   settings = var.settings
@@ -45,13 +68,18 @@ module "integration" {
     { NIGSON_INTEGRATION_WORKLOAD_SECRET = local.p.secrets["clients/integration"] }
   )
 
-  task_policy_statements = [
+  task_policy_statements = concat([
     { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = local.queue.arn },
     { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = local.queue.dlq_arn },
-    # Read-only: list the asset's versions, HEAD the pinned version, read its scan tag.
+    # List the asset's versions, HEAD the pinned version, read its scan tag.
     { Effect = "Allow", Action = ["s3:ListBucket", "s3:ListBucketVersions"], Resource = local.p.buckets["quarantine"].arn },
     { Effect = "Allow", Action = ["s3:GetObjectVersion", "s3:GetObjectVersionTagging"], Resource = "${local.p.buckets["quarantine"].arn}/*" },
-  ]
+    ], [for statement in [
+      # ClamAV reads the version's bytes (SSE-KMS) and records its verdict as a version tag.
+      { Effect = "Allow", Action = ["s3:PutObjectVersionTagging"], Resource = "${local.p.buckets["quarantine"].arn}/*" },
+      { Effect = "Allow", Action = ["kms:Decrypt"], Resource = local.p.files_kms_key,
+      Condition = { StringEquals = { "kms:ViaService" = "s3.${local.p.region}.amazonaws.com" } } },
+  ] : statement if local.clamav])
 }
 
 output "private_url" { value = module.integration.private_url }

@@ -45,14 +45,18 @@ output "platform" {
     frontend_bucket = { name = aws_s3_bucket.frontend.id, arn = aws_s3_bucket.frontend.arn, regional_domain_name = aws_s3_bucket.frontend.bucket_regional_domain_name }
     buckets         = { for purpose, bucket in aws_s3_bucket.data : purpose => { name = bucket.id, arn = bucket.arn, regional_domain_name = bucket.bucket_regional_domain_name } }
     files_kms_key   = aws_kms_key.files.arn
-    # false when GuardDuty Malware Protection is unavailable (stage then reports uploads unscanned).
-    malware_scanning = var.guardduty_malware_protection
+    # malware_scanning is false only in stage without a scanner (uploads promoted unscanned).
+    malware_scanning = var.malware_scanner != "none"
+    malware_scanner  = var.malware_scanner
     secrets = merge(
       { for name, parameter in aws_ssm_parameter.generated : name => parameter.arn },
       { "identity/bootstrap_username" = aws_ssm_parameter.bootstrap_username.arn },
       { "commerce/session_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.session_wrapped_key.output.name}" },
-      { "commerce/payment_receipt_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.payment_receipt_wrapped_key.output.name}" }
+      { "commerce/payment_receipt_wrapped_key" = "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.payment_receipt_wrapped_key.output.name}" },
+      { for name in ["username", "password"] : "identity/smtp_${name}" => "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.smtp_credentials.output[name]}" }
     )
+    # Keycloak verification email (Amazon SES SMTP, STARTTLS).
+    email                    = { from = var.email_from, smtp_host = "email-smtp.${var.region}.amazonaws.com", smtp_port = "587" }
     session_key_revision     = local.session_key_revision
     payment_receipt_key      = aws_kms_key.payment_receipts.arn
     payment_receipt_revision = local.receipt_key_revision

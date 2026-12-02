@@ -91,13 +91,13 @@ data "aws_iam_policy_document" "malware_protection_trust" {
 }
 
 resource "aws_iam_role" "malware_protection" {
-  count              = var.guardduty_malware_protection ? 1 : 0
+  count              = var.malware_scanner == "guardduty" ? 1 : 0
   name               = "${local.prefix}-malware-protection"
   assume_role_policy = data.aws_iam_policy_document.malware_protection_trust.json
 }
 
 resource "aws_iam_role_policy" "malware_protection" {
-  count = var.guardduty_malware_protection ? 1 : 0
+  count = var.malware_scanner == "guardduty" ? 1 : 0
   role  = aws_iam_role.malware_protection[0].id
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Sid      = "ManagedEventRule", Effect = "Allow", Action = ["events:PutRule", "events:DeleteRule", "events:PutTargets", "events:RemoveTargets"],
@@ -115,7 +115,7 @@ resource "aws_iam_role_policy" "malware_protection" {
 }
 
 resource "aws_guardduty_malware_protection_plan" "quarantine" {
-  count = var.guardduty_malware_protection ? 1 : 0
+  count = var.malware_scanner == "guardduty" ? 1 : 0
   role  = aws_iam_role.malware_protection[0].arn
   protected_resource {
     s3_bucket {

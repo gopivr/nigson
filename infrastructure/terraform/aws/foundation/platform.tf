@@ -22,7 +22,7 @@ resource "aws_service_discovery_private_dns_namespace" "services" {
 }
 
 locals {
-  repositories = ["commerce", "experience", "integration", "identity", "migration", "operations"]
+  repositories = concat(["commerce", "experience", "integration", "identity", "migration", "operations"], var.malware_scanner == "clamav" ? ["clamav"] : [])
 }
 
 resource "aws_ecr_repository" "service" {

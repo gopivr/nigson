@@ -14,4 +14,9 @@ for (const uri of ['/remotes/shop/remoteEntry.json', '/remotes/missing/', '/asse
 for (const uri of ['/internal/v1/test', '/actuator/health']) {
   assert.equal(context.handler({ request: { uri } }).statusCode, 403);
 }
-console.log('PASS CloudFront navigation, strict remote/assets and private paths');
+const www = context.handler({ request: { uri: '/shop/item', headers: { host: { value: 'www.nigson.com' } }, querystring: { ref: { value: 'abc' }, tag: { value: 'a', multiValue: [{ value: 'a' }, { value: 'b' }] } } } });
+assert.equal(www.statusCode, 301);
+assert.equal(www.headers.location.value, 'https://nigson.com/shop/item?ref=abc&tag=a&tag=b');
+assert.equal(context.handler({ request: { uri: '/', headers: { host: { value: 'www.nigson.com' } }, querystring: {} } }).headers.location.value, 'https://nigson.com/');
+assert.equal(context.handler({ request: { uri: '/shop', headers: { host: { value: 'nigson.com' } }, querystring: {} } }).uri, '/index.html');
+console.log('PASS CloudFront navigation, strict remote/assets, private paths and the www redirect');

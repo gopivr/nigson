@@ -51,6 +51,11 @@ locals {
       SETUP_POLICY_REVISION         = var.policy_revision
       SETUP_AUDIT_RETENTION_SECONDS = tostring(local.p.log_retention * 86400)
       SETUP_WAIT_SECONDS            = "900"
+      # Verification email (realm SMTP server); see the foundation's email.tf.
+      SETUP_SMTP_HOST      = local.p.email.smtp_host
+      SETUP_SMTP_PORT      = local.p.email.smtp_port
+      SETUP_SMTP_FROM      = local.p.email.from
+      SETUP_SMTP_FROM_NAME = "Nigson"
     }
     secrets = {
       SETUP_BOOTSTRAP_USER     = local.p.secrets["identity/bootstrap_username"]
@@ -59,6 +64,8 @@ locals {
       SETUP_CLIENT_COMMERCE    = local.p.secrets["clients/commerce"]
       SETUP_CLIENT_EXPERIENCE  = local.p.secrets["clients/experience"]
       SETUP_CLIENT_INTEGRATION = local.p.secrets["clients/integration"]
+      SETUP_SMTP_USER          = local.p.secrets["identity/smtp_username"]
+      SETUP_SMTP_PASSWORD      = local.p.secrets["identity/smtp_password"]
     }
   }
 

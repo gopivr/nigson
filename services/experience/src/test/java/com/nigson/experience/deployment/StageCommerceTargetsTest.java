@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
-/** BP3 Commerce clients follow PrivateTarget: stage may use HTTP to the private service port; other environments need HTTPS. */
+/** BP3 Commerce clients follow PrivateTarget: stage and prod may use HTTP to the private service port; other environments need HTTPS. */
 class StageCommerceTargetsTest {
     private static final String PRIVATE = "http://commerce.svc.stage.nigson.internal:8081";
     private static final String ISSUER = "https://auth.stage.nigson.com/realms/nigson-stage";
@@ -36,9 +36,15 @@ class StageCommerceTargetsTest {
     }
 
     @Test
-    void productionStillRequiresHttpsToCommerce() {
+    void prodAcceptsPlainHttpToThePrivateCommercePort() {
         for (var client : CLIENTS)
-            assertThatThrownBy(() -> client.accept(env("prod", PRIVATE, ISSUER.replace("stage", "prod")))).isInstanceOf(IllegalArgumentException.class);
+            assertThatCode(() -> client.accept(env("prod", "http://commerce.svc.prod.nigson.internal:8081", "https://auth.nigson.com/realms/nigson-prod"))).doesNotThrowAnyException();
+    }
+
+    @Test
+    void otherEnvironmentsStillRequireHttpsToCommerce() {
+        for (var client : CLIENTS)
+            assertThatThrownBy(() -> client.accept(env("qa", PRIVATE, ISSUER.replace("stage", "qa")))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

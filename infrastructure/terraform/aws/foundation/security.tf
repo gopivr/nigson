@@ -13,8 +13,11 @@ locals {
     experience-commerce  = { source = "experience", target = "commerce" }
     integration-commerce = { source = "integration", target = "commerce" }
   }
-  # Integration owns SMTP email delivery.
-  mail_ports = { for pair in setproduct(["integration"], [465, 587]) : "${pair[0]}-${pair[1]}" => { service = pair[0], port = pair[1] } }
+  # Integration owns SMTP email delivery; Keycloak sends verification email to SES on 587.
+  mail_ports = merge(
+    { for pair in setproduct(["integration"], [465, 587]) : "${pair[0]}-${pair[1]}" => { service = pair[0], port = pair[1] } },
+    { identity-587 = { service = "identity", port = 587 } }
+  )
   # Keycloak serves TLS on 8443 and health on 9000.
   alb_targets = merge(
     { for name, workload in local.workloads : name => { service = name, port = workload.port } if workload.public },

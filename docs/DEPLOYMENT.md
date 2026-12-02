@@ -23,14 +23,17 @@ Per-environment inputs live in each root's `<env>.tfvars`.
 
 ## One-time GitHub setup
 
-Environment `stage` (restrict to the default branch):
+Environments `stage` and `prod` (Settings → Environments; restrict both to the default
+branch, and give `prod` required reviewers so every prod run waits for approval).
+Stage and prod share one AWS account and the same credentials: store the AWS values as
+repository secrets (or copy them into each environment).
 
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `AWS_ACCOUNT_ID` | twelve-digit account ID |
 | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | provisioner credentials |
 | Variable | `AWS_REGION` | e.g. `eu-west-1` (default) |
-| Variable | `NIGSON_GOOGLE_RECAPTCHA_SITE_KEY` | public reCAPTCHA site key |
+| Variable | `NIGSON_GOOGLE_RECAPTCHA_SITE_KEY` | public reCAPTCHA site key; its allowed domains must include `nigson.com` (prod) and `stage.nigson.com` |
 
 ## Deploy order
 
@@ -52,6 +55,95 @@ Re-deploying any single service is step 3 with that service selected. Images are
 with a hash of their sources, so a service whose code is unchanged is a no-op. Rollback:
 re-run the workflow from the earlier commit (images and UI prefixes are kept).
 Use action `plan` to review changes first.
+
+## Production (prod)
+
+Prod uses the same four workflows with environment `prod`; each Terraform root reads
+`prod.tfvars` and keeps its own state (`nigson/prod/<root>.tfstate`). Differences from
+stage:
+
+| | stage | prod |
+|---|---|---|
+| Domain | `stage.nigson.com` (delegated) | apex `nigson.com` (+ `www` redirect); `stage` is delegated from it |
+| Providers | Paystack TEST, PandaGo stage | Paystack LIVE, PandaGo LIVE (`environment = "prod"` selects LIVE) |
+| Upload scanning | none (`stage-unscanned`) | ClamAV sidecar in Integration (`malware_scanner = "clamav"`) |
+| Market enablement | `NIGSON_STAGE_MARKET_ENABLEMENT` | `market_enablement = true` → `NIGSON_PROD_MARKET_ENABLEMENT` (same checks) |
+| Capacity | Fargate Spot | on-demand (`use_spot = false`); Integration 1 vCPU / 3 GB |
+| Data | disposable | `protect_data = true`, `db.t4g.small`, 7-day backups, 30-day logs |
+| Keycloak realm | `nigson-stage` | `nigson-prod` (sign-up and email verification in both) |
+
+Internal service calls use HTTP on the private service ports inside the VPC in both
+environments (security groups, workload tokens and signed actor assertions still apply).
+
+### 1. SSM parameters
+
+Create these before deploying the services (AWS console → Systems Manager → Parameter
+Store, or `aws ssm put-parameter --type SecureString --name <name> --value <value>`).
+Values are the LIVE equivalents of the stage ones; never reuse TEST keys.
+
+`/nigson/prod/commerce/`
+
+| Name | Value |
+|---|---|
+| `PAYSTACK_SECRET_KEY` | Paystack **live** secret key (`sk_live_…`) |
+| `NIGSON_PAYSTACK_INTEGRATION_ID` | Paystack live integration ID (Settings → Preferences) |
+| `NIGSON_ORDER_MERCHANT_ACCOUNT` | merchant account reference used on orders |
+| `NIGSON_ORDER_STOCK_LOCATION_PRIORITY` | prod warehouse UUIDs, comma-separated (create the warehouses first, then redeploy Commerce) |
+| `NIGSON_PRICING_PAYMENT_APPROVAL`, `NIGSON_PRICING_CARRIER_APPROVAL`, `NIGSON_FULFILLMENT_APPROVAL` | your approval references for live payments, carrier pricing and fulfillment |
+| `NIGSON_PRICING_PROVIDER_APPROVAL_UNTIL`, `NIGSON_FULFILLMENT_APPROVAL_UNTIL` | approval expiry (ISO-8601 instant) |
+| `NIGSON_CARRIER_ACCOUNT_FINGERPRINT` | SHA-256 of the live PandaGo identity, see below |
+
+`/nigson/prod/integration/`
+
+| Name | Value |
+|---|---|
+| `PANDAGO_PRIVATE_KEY` | live PKCS#8 PEM (upload with `--value file://key.pem`) |
+| `PANDAGO_CLIENT_ID`, `PANDAGO_KEY_ID`, `PANDAGO_CLIENT_VENDOR_ID` | live PandaGo client values |
+| `NIGSON_PANDAGO_APPROVAL`, `NIGSON_PANDAGO_APPROVAL_UNTIL`, `NIGSON_PANDAGO_SENDER_NOTES` | live approval reference, expiry, rider notes |
+| `GOOGLE_GEOCODING_API_KEY` | Google Geocoding key (restrict it to the NAT egress IP) |
+
+The carrier fingerprint uses mode `LIVE`:
+
+```bash
+printf '{"clientId":"%s","mode":"LIVE","provider":"PANDAGO","scope":"pandago.api.ng.*","vendorId":"%s"}' "$CLIENT_ID" "$VENDOR_ID" | sha256sum | cut -d' ' -f1
+```
+
+The foundation generates everything else (database, Keycloak clients, KMS keys, wrapped
+keys). To launch without checkout first, set `checkout_enabled = false` and
+`delivery_enabled = false` in the commerce/integration `prod.tfvars`; the parameters are
+then not needed.
+
+### 2. Move nigson.com to Route53
+
+1. Collect every record the current DNS provider serves for `nigson.com` that should
+   survive (mail `MX`, SPF/DKIM/DMARC `TXT`, verification records) and add them to
+   `dns_records` in `foundation/prod.tfvars`. The apex address and `www` now belong to
+   the prod frontend; the old website at the apex stops being served.
+2. **Infra — Foundation**, environment `prod`, `apply`. It creates the `nigson.com` zone
+   with the `stage` NS delegation and the extra records. The job summary lists the
+   zone's name servers.
+3. At the registrar, replace the domain's name servers with those four. Remove the old
+   `stage` NS records there (the new zone delegates `stage` itself). The ACM
+   certificates validate once the change propagates; re-run step 2 if the first apply
+   timed out waiting for validation.
+
+### 3. Deploy
+
+1. **Infra — Deploy Services**, `prod`, service `all`, `apply` (also publishes the
+   `clamav` sidecar image).
+2. **Frontend — Build and Deploy**, `prod`.
+3. Sign up at `https://nigson.com`, then run **Ops — Grant First Admin** with `prod`
+   and your Keycloak user ID (realm `nigson-prod`, console at
+   `https://identity-admin.nigson.com` from `identity_admin_cidrs`).
+4. Admin → Market Settings: activate catalogue metadata, create products, link an
+   active NGN retail book, enter the approved tax policy (with its approval reference),
+   returns revision and NG delivery, and enable the market.
+5. Paystack dashboard (**live** mode): webhook `https://api.nigson.com/wh/paystack`,
+   callback `https://nigson.com/checkout/success`. Give PandaGo and Google the NAT
+   egress IP from the foundation summary if they allowlist callers.
+
+Prod roughly doubles stage's monthly cost (on-demand tasks, a larger database, 3 GB
+for Integration and longer log retention).
 
 ## How the old scripted steps work now
 
@@ -83,6 +175,34 @@ is provisioned and the Keycloak bootstrap admin has been retired.
   PandaGo stage endpoints only.
 - Give providers that allowlist IPs the NAT egress IP from the foundation summary.
 
+## Email verification (Amazon SES)
+
+Stage and prod realms set `verifyEmail`: new sign-ups, and existing accounts at their next
+login, must click a link emailed from `no-reply@nigson.com` (foundation `email_from`).
+Keycloak sends it through Amazon SES SMTP (`email-smtp.<region>.amazonaws.com:587`,
+STARTTLS); the realm-setup sidecar writes the realm's SMTP server and refuses to require
+verification without one.
+
+- **SES identity:** the stage foundation (`manage_email_identity = true`) creates the
+  account's `nigson.com` domain identity with Easy DKIM; prod looks it up and publishes
+  the three DKIM CNAMEs in its `nigson.com` zone. Until nigson.com moves to Route53, add
+  the three CNAMEs listed in the stage foundation job summary (`email_dkim_records`) at
+  the registrar; SES marks the domain verified once they resolve. Add a DMARC record too,
+  e.g. `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:<your address>` (prod: `dns_records`).
+- **Credentials:** each foundation creates the IAM user `nigson-<env>-ses-smtp`, allowed
+  only `ses:SendRawEmail` as `email_from`. The AWS CLI creates its key, derives the SMTP
+  password and writes `/nigson/<env>/identity/smtp_username` and `smtp_password`
+  (SecureString); they never enter Terraform state. To rotate, delete the
+  `smtp_password` parameter, re-apply the foundation, then redeploy identity.
+- **SES production access (required):** new SES accounts are in the sandbox and can only
+  send to verified addresses. In the SES console request production access (transactional
+  email, low volume) before enabling this for real users; until it is granted, verify the
+  addresses you test with under SES → Identities. **Existing stage accounts, including
+  administrators, cannot finish signing in until their verification email arrives.**
+- Destroying the stage foundation deletes the shared SES identity; set `manage_email_identity = true` in prod first if stage goes away.
+- Order: apply the foundation, then deploy identity (`provision_realm = true` applies
+  the realm settings). Keycloak reaches SES on port 587 through the NAT.
+
 ## First administrator
 
 Staff authority is Commerce data, not a Keycloak role. To make the first
@@ -108,12 +228,12 @@ policy); it stays in the workflow run. Failures print only a code such as
 `FIRST_ADMIN_ALREADY_EXISTS` or `FIRST_ADMIN_PARTY_NOT_FOUND`. The person signs out
 and in again, then manages further staff under `/admin` → Users.
 
-## Enabling the Nigeria market (stage)
+## Enabling the Nigeria market
 
-Commerce never enables a market in production from staff input. In stage only,
-`NIGSON_STAGE_MARKET_ENABLEMENT=true` (set by the commerce Terraform root, refused
-by Commerce in any other environment) lets an ADMIN enable the NG market once all
-drafts are complete. Use **Admin → Commerce Settings → Market Settings**
+`NIGSON_STAGE_MARKET_ENABLEMENT=true` (stage) and `NIGSON_PROD_MARKET_ENABLEMENT=true`
+(prod, from `market_enablement = true`) are set by the commerce Terraform root; Commerce
+refuses each flag in any other environment. With it, an ADMIN can enable the NG market
+once all drafts are complete. Use **Admin → Commerce Settings → Market Settings**
 (`/admin/markets`, ADMIN only; reads API-247):
 
 0. **Catalogue setup (once):** click **Activate catalogue metadata**. Product creation
@@ -139,34 +259,46 @@ PandaGo stage) and stays unavailable until they are configured.
 
 ## Product images and files
 
-Product image and brochure uploads (Commerce files) are enabled in stage:
+Product image and brochure uploads (Commerce files) are enabled in every environment.
+The foundation's `malware_scanner` chooses how uploads are scanned:
+`guardduty` (default), `clamav` (prod, since GuardDuty is SCP-denied in this account)
+or `none` (stage only).
 
 1. The browser uploads with a presigned PUT straight to the **quarantine** bucket
    (SSE-KMS with the foundation files key; CORS allows only `https://<zone>`).
-2. **GuardDuty Malware Protection for S3** scans each new object version and tags
-   it `GuardDutyMalwareScanStatus` (no GuardDuty detector required).
-3. Commerce emits `file.scan.requested.v1`; Integration stores an `ASSET_SCAN` job,
-   reads the tag on the pinned version (checksum verified) and reports to Commerce
-   API-132: `NO_THREATS_FOUND` → CLEAN; `THREATS_FOUND`, `UNSUPPORTED`,
-   `ACCESS_DENIED`, `FAILED`, a checksum mismatch or no verdict within 6 hours
-   (`NIGSON_ASSET_SCAN_DEADLINE_HOURS`) → REJECTED. Unscanned uploads are polled
-   every 30 seconds.
+2. Commerce emits `file.scan.requested.v1`; Integration stores an `ASSET_SCAN` job and
+   gets a verdict for the pinned version (checksum verified):
+   - **guardduty:** GuardDuty Malware Protection for S3 tags each new version
+     `GuardDutyMalwareScanStatus`; Integration reads the tag.
+   - **clamav:** a `clamav` sidecar in the Integration task (image
+     `infrastructure/docker/clamav`, ClamAV 1.4 with signatures downloaded by
+     freshclam at start and refreshed 12 times a day) listens on `127.0.0.1:3310`.
+     Integration streams the version to clamd, requires the streamed bytes to hash to
+     the declared checksum, and writes the verdict to the version as the tag
+     `NigsonClamavScanStatus` before reporting, so a retry re-reports the same result.
+3. Integration reports to Commerce API-132: no threats → CLEAN; threats, unsupported
+   or failed scans, a checksum mismatch or no verdict within 6 hours
+   (`NIGSON_ASSET_SCAN_DEADLINE_HOURS`, e.g. clamd unavailable) → REJECTED. Pending
+   uploads are polled every 30 seconds.
 4. Commerce copies clean bytes to **public-media**, served by CloudFront at
    `https://<zone>/media/<key>` (`/assets/` stays with the site's own images) (origin access control; only Commerce public
    image/brochure keys are mapped), or to **private-assets**.
 
-**Stage without GuardDuty:** this account's organization SCP denies
-`guardduty:CreateMalwareProtectionPlan`, so `foundation/stage.tfvars` sets
-`guardduty_malware_protection = false`. Stage then has **no upload scanning**:
-Commerce runs `NIGSON_FILES_SCAN_MODE=none` and, as soon as an upload's size, type,
-checksum, owner and encryption are verified, copies it to its final bucket itself
-(recorded as scanner `stage-unscanned`); Integration's scan jobs are off. Commerce
-refuses `none` outside stage. To scan in stage, get an SCP exception, set the
-variable to `true` and re-apply the foundation, Commerce and Integration.
+**Stage without a scanner:** this account's organization SCP denies
+`guardduty:CreateMalwareProtectionPlan`, and stage skips the ClamAV sidecar to stay in
+budget, so `foundation/stage.tfvars` sets `malware_scanner = "none"`. Stage then has
+**no upload scanning**: Commerce runs `NIGSON_FILES_SCAN_MODE=none` and, as soon as an
+upload's size, type, checksum, owner and encryption are verified, copies it to its
+final bucket itself (recorded as scanner `stage-unscanned`); Integration's scan jobs
+are off. Commerce refuses `none` outside stage, and the foundation refuses
+`malware_scanner = "none"` outside stage. To scan in stage, set `clamav`, re-apply the
+foundation, then deploy Integration (it publishes the `clamav` image) and Commerce,
+and give Integration at least 1 vCPU / 3 GB.
 
-Costs are usage-based: about $1/month for the KMS key plus GuardDuty's per-GB
-scan charge. A job that Commerce refuses stops as FAILED for an operator (API-164);
-check the `nigson.integration.jobs` metric and the Integration logs.
+Costs: about $1/month for the KMS key, plus GuardDuty's per-GB scan charge or, for
+ClamAV, the extra Integration memory (clamd holds the signatures in about 1.5 GB). A
+job that Commerce refuses stops as FAILED for an operator (API-164); check the
+`nigson.integration.jobs` metric and the Integration logs (`clamav/` streams for clamd).
 
 ## Checkout (Paystack TEST + PandaGo stage)
 

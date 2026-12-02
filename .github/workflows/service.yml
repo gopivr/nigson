@@ -48,7 +48,7 @@ jobs:
             identity) sources="infrastructure/docker/keycloak scripts/identity contracts/security" ;;
             commerce|experience|integration)
               # One Maven build produces all three owner images and the migration image.
-              sources=".mvn pom.xml shared contracts/security services/commerce services/experience services/integration scripts/java database/changelog infrastructure/docker/java" ;;
+              sources=".mvn pom.xml shared contracts/security services/commerce services/experience services/integration scripts/java database/changelog infrastructure/docker/java infrastructure/docker/clamav" ;;
             *) echo "Unknown service $SERVICE" >&2; exit 1 ;;
           esac
           tag=$(for path in $sources; do printf '%s %s\n' "$path" "$(git rev-parse "HEAD:$path")"; done | sha1sum | cut -c1-40)
@@ -93,7 +93,11 @@ jobs:
               publish operations infrastructure/docker/keycloak/Operations.Dockerfile ;;
             commerce|experience|integration)
               publish "$SERVICE" "services/$SERVICE/Dockerfile" application
-              publish migration services/commerce/Dockerfile migration ;;
+              publish migration services/commerce/Dockerfile migration
+              # The ClamAV sidecar, where the foundation chose malware_scanner = "clamav".
+              if [[ "$SERVICE" == integration ]] && aws ecr describe-repositories --region "$REGION" --repository-names "nigson/$ENVIRONMENT/clamav" >/dev/null 2>&1; then
+                publish clamav infrastructure/docker/clamav/Dockerfile
+              fi ;;
             *) echo "Unknown service $SERVICE" >&2; exit 1 ;;
           esac
       - name: Plan

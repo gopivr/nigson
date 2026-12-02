@@ -3,6 +3,7 @@ import base64
 import errno
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 import time
@@ -134,6 +135,19 @@ def realm_settings():
                         required('SETUP_POLICY_REVISION'), required('APP_ENV'), int(required('SETUP_AUDIT_RETENTION_SECONDS')))
 
 
+EMAIL=re.compile(r'[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
+HOST=re.compile(r'[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z]{2,}')
+
+
+def mail_settings():
+    """Realm SMTP server for verification email: STARTTLS with authentication, values from deployment settings."""
+    host,port,sender=required('SETUP_SMTP_HOST'),required('SETUP_SMTP_PORT'),required('SETUP_SMTP_FROM')
+    user,password=required('SETUP_SMTP_USER'),required('SETUP_SMTP_PASSWORD')
+    if not HOST.fullmatch(host) or port!='587' or not EMAIL.fullmatch(sender) or not 1<=len(user)<=128 or not 16<=len(password)<=256 or any(ord(c)<33 for c in user+password):
+        raise ValueError('SMTP_SETTINGS_INVALID')
+    return {'host':host,'port':port,'from':sender,'fromDisplayName':os.environ.get('SETUP_SMTP_FROM_NAME','Nigson')[:64],'starttls':'true','ssl':'false','auth':'true','user':user,'password':password}
+
+
 def wait_for_login(admin, username, password, sleep=time.sleep, clock=time.monotonic):
     """Keycloak may still be starting beside this sidecar: retry only unreachable or 5xx admin responses."""
     print('RUNTIME_SETUP_PHASE=realm_login', flush=True)
@@ -149,7 +163,9 @@ def wait_for_login(admin, username, password, sleep=time.sleep, clock=time.monot
 
 
 def main():
-    if required('APP_ENV')!='stage':raise ValueError('FIRST_ACCOUNT_STAGING_ONLY')
+    environment=required('APP_ENV')
+    # The managed cloud runtime: staging and production (each with its own nigson-<env> realm).
+    if environment not in ('stage','prod'):raise ValueError('FIRST_ACCOUNT_STAGING_ONLY')
     mode=required('SETUP_MODE')
     if mode=='database':
         with run_phase('temporary_storage', tempfile.TemporaryDirectory, dir='/tmp') as folder:
@@ -158,10 +174,12 @@ def main():
             credentials={'nigson_'+owner+'_'+kind:required('SETUP_'+owner.upper()+'_'+kind.upper()+'_PASSWORD') for owner in owners for kind in ['migrator','app']}
             run_phase('owner_database', database_roles, required('SETUP_DATABASE_HOST'),required('SETUP_DATABASE_ADMIN_USER'),required('SETUP_DATABASE_ADMIN_PASSWORD'),str(ca),owners,credentials)
             dsn=psycopg.conninfo.make_conninfo(host=required('SETUP_IDENTITY_DATABASE_HOST'),port=5432,dbname='postgres',user=required('SETUP_IDENTITY_ADMIN_USER'),password=required('SETUP_IDENTITY_ADMIN_PASSWORD'),sslmode='verify-full',sslrootcert=str(ca))
-            run_phase('identity_database', identity_database, dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),'stage')
+            run_phase('identity_database', identity_database, dsn,required('SETUP_IDENTITY_OWNER_PASSWORD'),environment)
     elif mode=='realm':
         policy=run_phase('realm_policy', realm_settings)
-        if policy.get('realm')!='nigson-stage':raise ValueError('UNEXPECTED_REALM')
+        if policy.get('realm')!='nigson-'+environment:raise ValueError('UNEXPECTED_REALM')
+        # Verification email needs a working sender; refuse to require it without one.
+        if policy.get('verifyEmail'):policy={**policy,'smtpServer':run_phase('mail_settings', mail_settings)}
         secrets={client['clientId']:required('SETUP_CLIENT_'+client['clientId'].removeprefix('nigson-').upper()) for client in policy['clients']}
         admin=Admin(required('SETUP_ADMIN_ORIGIN'),None)
         wait_for_login(admin, required('SETUP_BOOTSTRAP_USER'), required('SETUP_BOOTSTRAP_PASSWORD'))

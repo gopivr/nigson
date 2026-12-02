@@ -53,3 +53,9 @@ variable "checkout_enabled" {
   type        = bool
   default     = false
 }
+
+variable "market_enablement" {
+  description = "Prod only: lets an ADMIN enable a market whose tax (with approval reference), returns, retail book and NG delivery drafts are complete. Stage always allows it; Commerce refuses the prod flag elsewhere."
+  type        = bool
+  default     = false
+}

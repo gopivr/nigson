@@ -98,8 +98,69 @@ variable "alert_email" {
   default     = null
 }
 
-variable "guardduty_malware_protection" {
-  description = "Scan quarantine uploads with GuardDuty Malware Protection for S3. Off where an organization SCP denies guardduty:CreateMalwareProtectionPlan; uploads then never become CLEAN (they are rejected after NIGSON_ASSET_SCAN_DEADLINE_HOURS)."
+variable "malware_scanner" {
+  description = <<-EOT
+    Upload malware scanner: "guardduty" (GuardDuty Malware Protection for S3), "clamav"
+    (a ClamAV sidecar in the Integration task; creates the nigson/<env>/clamav image
+    repository) or "none" (stage only: Commerce promotes uploads unscanned).
+  EOT
+  type        = string
+  default     = "guardduty"
+  validation {
+    condition     = contains(["guardduty", "clamav", "none"], var.malware_scanner) && (var.malware_scanner != "none" || var.environment == "stage")
+    error_message = "malware_scanner must be guardduty, clamav or none, and none is allowed only in stage."
+  }
+}
+
+variable "delegated_subdomains" {
+  description = "Prod (apex zone): subdomains whose Route53 zones in this account are delegated with NS records, e.g. [\"stage\"] for stage.<domain>."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for name in var.delegated_subdomains : can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", name))])
+    error_message = "Use single DNS labels such as stage."
+  }
+}
+
+variable "dns_records" {
+  description = <<-EOT
+    Extra records in the environment zone, keyed by any stable label: mail (MX, SPF/DKIM/DMARC
+    TXT), site verification and similar. name is relative to the zone ("" for the apex).
+    Copy them from the old DNS provider before moving the domain's name servers.
+  EOT
+  type = map(object({
+    name    = string
+    type    = string
+    ttl     = optional(number, 300)
+    records = list(string)
+  }))
+  default = {}
+  validation {
+    condition = alltrue([for record in values(var.dns_records) :
+      contains(["A", "AAAA", "CNAME", "MX", "TXT", "CAA", "SRV"], record.type) && length(record.records) > 0 &&
+      !contains(["api", "auth", "identity-admin"], record.name) && !(record.name == "" && contains(["A", "AAAA", "CNAME"], record.type))
+    ])
+    error_message = "Allowed types: A, AAAA, CNAME, MX, TXT, CAA, SRV. The apex address and the api/auth/identity-admin names belong to Terraform."
+  }
+}
+
+variable "email_from" {
+  description = "Sender of Keycloak verification email (Amazon SES). Its domain must be an SES identity in this account and region."
+  type        = string
+  default     = "no-reply@nigson.com"
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._%+-]{1,64}@[a-z0-9-]+(\\.[a-z0-9-]+)+$", var.email_from))
+    error_message = "Use a plain address such as no-reply@nigson.com."
+  }
+}
+
+variable "manage_email_identity" {
+  description = <<-EOT
+    Create the SES domain identity (Easy DKIM) for the email_from domain. Exactly one
+    foundation in the account owns it (stage); the others look it up. The foundation whose
+    zone is that domain (prod) publishes the DKIM records; otherwise add them at the
+    registrar from the email_dkim_records output.
+  EOT
   type        = bool
-  default     = true
+  default     = false
 }

@@ -11,3 +11,9 @@ variable "release_id" {
     error_message = "Use an immutable release identifier (the Git commit SHA)."
   }
 }
+
+variable "www_redirect" {
+  description = "Also serve www.<zone> and redirect it to the apex (prod, where the zone is the apex domain)."
+  type        = bool
+  default     = false
+}

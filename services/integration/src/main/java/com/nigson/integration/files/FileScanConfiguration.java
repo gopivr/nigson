@@ -21,9 +21,11 @@ import software.amazon.awssdk.retries.StandardRetryStrategy;
 import software.amazon.awssdk.services.s3.S3Client;
 
 /**
- * Upload malware scanning via GuardDuty Malware Protection for S3. Requires provider jobs
- * (the ASSET_SCAN worker) and explicit NIGSON_ASSET_SCAN_ENABLED=true; without it no
- * handler consumes file.scan.requested and uploads stay quarantined (fail closed).
+ * Upload malware scanning. NIGSON_ASSET_SCANNER selects GuardDuty Malware Protection for S3
+ * ("guardduty", the default: read its verdict tags) or the task-local ClamAV sidecar
+ * ("clamav": stream each version to clamd at NIGSON_CLAMD_ADDRESS, loopback only). Requires
+ * provider jobs (the ASSET_SCAN worker) and explicit NIGSON_ASSET_SCAN_ENABLED=true; without
+ * it no handler consumes file.scan.requested and uploads stay quarantined (fail closed).
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = {"NIGSON_PROVIDER_JOBS_ENABLED", "NIGSON_ASSET_SCAN_ENABLED"}, havingValue = "true")
@@ -55,14 +57,21 @@ public class FileScanConfiguration {
     }
 
     @Bean
-    GuardDutyVerdicts guardDutyVerdicts(Environment env, S3Client s3) {
+    AssetVerdicts assetVerdicts(Environment env, S3Client s3) {
         long hours = env.getProperty("NIGSON_ASSET_SCAN_DEADLINE_HOURS", Long.class, 6L);
         if (hours < 1 || hours > 72) throw new IllegalArgumentException("ASSET_SCAN_CONFIGURATION_INVALID");
-        return new GuardDutyVerdicts(required(env, "APP_ENV"), new S3ScanObjects(s3, required(env, "NIGSON_S3_QUARANTINE_BUCKET")), Clock.systemUTC(), Duration.ofHours(hours));
+        String app = required(env, "APP_ENV");
+        var objects = new S3ScanObjects(s3, required(env, "NIGSON_S3_QUARANTINE_BUCKET"));
+        return switch (env.getProperty("NIGSON_ASSET_SCANNER", "guardduty")) {
+            case "guardduty" -> new GuardDutyVerdicts(app, objects, Clock.systemUTC(), Duration.ofHours(hours));
+            case "clamav" -> new ClamavVerdicts(app, objects, new Clamd(env.getProperty("NIGSON_CLAMD_ADDRESS", "127.0.0.1:3310"), Duration.ofSeconds(60)),
+                    Clock.systemUTC(), Duration.ofHours(hours));
+            default -> throw new IllegalArgumentException("ASSET_SCANNER_INVALID");
+        };
     }
 
     @Bean
-    AssetScanHandler assetScanHandler(Environment env, GuardDutyVerdicts verdicts, WorkloadIdentity identity) {
+    AssetScanHandler assetScanHandler(Environment env, AssetVerdicts verdicts, WorkloadIdentity identity) {
         return new AssetScanHandler(required(env, "APP_ENV"), required(env, "NIGSON_COMMERCE_BASE_URL"), verdicts, identity::token);
     }
 
