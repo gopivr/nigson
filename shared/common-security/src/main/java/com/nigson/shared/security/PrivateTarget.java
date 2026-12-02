@@ -4,22 +4,26 @@ import java.net.URI;
 
 /**
  * Transport policy for private service-to-service targets ({@code *.internal}) outside
- * local/test. Production and every other environment require HTTPS on the default
- * port. Staging alone may use plain HTTP on the service port: the call stays inside
- * private subnets, is limited by security groups to the declared routes, and still
- * carries the workload token and signed actor assertion.
+ * local/test. HTTPS targets use the default port. The managed ECS environments (stage
+ * and prod) may also use plain HTTP on the service port: the call stays inside private
+ * subnets, is limited by security groups to the declared routes, and still carries the
+ * workload token and signed actor assertion. Other environments require HTTPS.
  */
 public final class PrivateTarget {
     private PrivateTarget() {}
 
-    public static boolean transport(String environment, URI target) {
-        String scheme = target.getScheme();
-        return "https".equals(scheme) || "stage".equals(environment) && "http".equals(scheme);
+    private static boolean managed(String environment) {
+        return "stage".equals(environment) || "prod".equals(environment);
     }
 
-    /** HTTPS targets keep the default port; staging HTTP targets name the service port. */
+    public static boolean transport(String environment, URI target) {
+        String scheme = target.getScheme();
+        return "https".equals(scheme) || managed(environment) && "http".equals(scheme);
+    }
+
+    /** HTTPS targets keep the default port; managed-environment HTTP targets name the service port. */
     public static boolean port(String environment, URI target) {
         if ("https".equals(target.getScheme())) return target.getPort() == -1;
-        return "stage".equals(environment) && target.getPort() > 0 && target.getPort() <= 65535;
+        return managed(environment) && target.getPort() > 0 && target.getPort() <= 65535;
     }
 }

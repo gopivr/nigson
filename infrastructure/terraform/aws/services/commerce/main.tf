@@ -55,8 +55,10 @@ module "commerce" {
     NIGSON_QUOTES_ENABLED           = "true"
     NIGSON_REWARD_REFERRAL_BASE_URL = "https://${local.p.zone_name}/referrals/"
     # Staff may enable a market once its tax/returns/retail book/NG delivery drafts are
-    # complete. Commerce refuses this flag outside stage; production stays closed.
+    # complete. Commerce refuses each flag outside its own environment; prod opens
+    # only with market_enablement = true in prod.tfvars.
     NIGSON_STAGE_MARKET_ENABLEMENT = local.p.environment == "stage" ? "true" : "false"
+    NIGSON_PROD_MARKET_ENABLEMENT  = local.p.environment == "prod" && var.market_enablement ? "true" : "false"
     # Product files: browser uploads to quarantine, GuardDuty scan, Commerce promotes
     # clean bytes; public images are served by CloudFront under /media/.
     NIGSON_FILES_ENABLED         = "true"
