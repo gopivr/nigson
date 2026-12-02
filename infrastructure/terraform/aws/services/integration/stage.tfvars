@@ -4,7 +4,11 @@ memory = 1024
 # PandaGo stage delivery quotes. Credentials and approvals are SSM parameters
 # /nigson/stage/integration/<NAME> (create them before applying).
 delivery_enabled = true
-settings         = {}
+# Google Geocoding fills in coordinates for addresses saved without them (PandaGo needs
+# them). The API key is the SSM parameter GOOGLE_GEOCODING_API_KEY below.
+settings = {
+  NIGSON_GEOCODING_PROVIDER = "GOOGLE"
+}
 secret_names = [
   "PANDAGO_PRIVATE_KEY",
   "PANDAGO_CLIENT_ID",
@@ -13,4 +17,5 @@ secret_names = [
   "NIGSON_PANDAGO_APPROVAL",
   "NIGSON_PANDAGO_APPROVAL_UNTIL",
   "NIGSON_PANDAGO_SENDER_NOTES",
+  "GOOGLE_GEOCODING_API_KEY",
 ]
