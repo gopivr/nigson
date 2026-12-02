@@ -83,3 +83,17 @@ run "experience_bp3_commerce_calls_use_the_workload_client" {
     error_message = "BP3 quote, distributor and lead settings are wired, with secrets from SSM."
   }
 }
+
+run "cms_publishes_to_ng_with_reviewed_link_hosts" {
+  command = plan
+  variables {
+    content_allowed_hosts = ["wa.me", "stage.synthetic.test"]
+  }
+  assert {
+    condition = alltrue([for c in jsondecode(module.experience.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_CONTENT_MARKET_CODES=NG"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_CONTENT_ALLOWED_HOSTS=stage.synthetic.test,wa.me"),
+    ]) if c.name == "experience"])
+    error_message = "CMS content publishes to NG and allows this site plus the reviewed hosts, without duplicates."
+  }
+}

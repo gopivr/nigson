@@ -47,3 +47,9 @@ variable "secret_names" {
   type        = set(string)
   default     = []
 }
+
+variable "content_allowed_hosts" {
+  description = "Extra hosts (besides this environment's own site) that published CMS links, buttons and embeds may point to."
+  type        = list(string)
+  default     = []
+}
