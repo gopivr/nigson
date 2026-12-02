@@ -92,6 +92,7 @@ import {
               >
                 <svg lucideClipboardList class="h-4 w-4"></svg> Quote Requests
               </a>
+              <a *ngIf="session.isBusinessPartner()" routerLink="/account/business" routerLinkActive="bg-brand text-white" class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"><svg lucideHandshake aria-hidden="true" class="h-4 w-4 shrink-0"></svg> Business account</a>
               <a *ngIf="affiliate.state()==='ACTIVE' || affiliate.state()==='SUSPENDED'" routerLink="/account/affiliate" routerLinkActive="bg-brand text-white" class="inline-flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition-colors text-ink hover:bg-surface-alt"><svg lucideHandshake aria-hidden="true" class="h-4 w-4 shrink-0"></svg> Affiliate</a>
               <!-- Settings -->
               <a 

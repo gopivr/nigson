@@ -2,7 +2,7 @@ import { Component, computed, Input, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { CmsService, MarketingService } from 'shared-ui';
+import { CmsService, MarketingService, SessionService } from 'shared-ui';
 
 export interface FooterLink {
   label: string;
@@ -29,7 +29,24 @@ export class FooterComponent {
   private page = this.cms.getPageSections('home');
   footer = computed(() => this.page.get('footer'));
   private router = inject(Router);
+  private session = inject(SessionService);
+  /** Approved partners see their dashboard instead of the partner application links. */
   footerColumns = computed(() => {
+    const partner = this.session.partnerHome();
+    const columns = this.cmsColumns();
+    if (!partner) return columns;
+    let replaced = false;
+    return columns.map(column => ({
+      ...column,
+      links: column.links.flatMap(link => {
+        if (link.to !== '/distributor') return [link];
+        if (replaced) return [];
+        replaced = true;
+        return [{ label: partner.label, to: partner.path }];
+      }),
+    }));
+  });
+  private cmsColumns = computed(() => {
     const columns: FooterColumn[] = [];
     const byHeading = new Map<string, FooterColumn>();
     const items = this.footer().cards((fields) => ({

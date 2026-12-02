@@ -7,6 +7,7 @@ export const routes: Routes = [
     component: AccountLayoutComponent,
     children: [
       {path:'affiliate',loadComponent:()=>import('./affiliate/affiliate.component').then(m=>m.AffiliateComponent)},
+      {path:'business',loadComponent:()=>import('./business/business-account.component').then(m=>m.BusinessAccountComponent)},
       {
         path: '',
         loadComponent: () => import('./profile/profile.component').then(m => m.ProfileComponent)

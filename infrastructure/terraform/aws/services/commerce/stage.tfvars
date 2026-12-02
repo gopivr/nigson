@@ -6,7 +6,11 @@ memory = 1024
 # in main.tf; account data, keys and approvals are SSM parameters
 # /nigson/stage/commerce/<NAME> (create them before applying, see docs/DEPLOYMENT.md).
 checkout_enabled = true
-settings         = {}
+# Entitlement given to approved distributors and wholesalers (business pricing). Without it,
+# approving them fails with FEATURE_DISABLED.
+settings = {
+  NIGSON_PRICING_DISTRIBUTOR_ENTITLEMENT = "BUSINESS_PURCHASING"
+}
 secret_names = [
   "PAYSTACK_SECRET_KEY",
   "NIGSON_PAYSTACK_INTEGRATION_ID",

@@ -9,7 +9,7 @@ import {
   LucideZoomIn, LucideZoomOut, LucideRotateCcw, LucideStar,
   LucideFileText, LucideShieldCheck
 } from '@lucide/angular';
-import { CatalogService, ShopService, SessionService, ReviewService, QtyStepperComponent, relativeDate } from 'shared-ui';
+import { CatalogService, ShopService, SessionService, ReviewService, QtyStepperComponent, relativeDate, AffiliateService, affiliateUrl } from 'shared-ui';
 import { ProductCardComponent } from './product-card.component';
 
 @Component({
@@ -107,10 +107,18 @@ import { ProductCardComponent } from './product-card.component';
             </button>
 
             <div class="mt-6">
-              <p class="text-[11px] uppercase tracking-widest text-muted-foreground">Starting From</p>
-              <p class="mt-1 text-3xl md:text-4xl font-bold text-[#D62828] leading-tight">{{ commercePriceMinor() !== null ? catalog.formatPrice(displayPrice()) : 'Contact for price' }}</p>
+              <p class="text-[11px] uppercase tracking-widest text-muted-foreground">{{ pricingSession.priceHeading('Starting From') }}</p>
+              <p class="mt-1 text-3xl md:text-4xl font-bold text-[#D62828] leading-tight">{{ commercePriceMinor() !== null ? catalog.formatPrice(displayPrice()) : pricingSession.unpricedText() }}</p>
               <p *ngIf="commercePriceMinor() !== null && purchaseMinimum() > 1" class="mt-2 text-sm font-semibold">Minimum order: {{ purchaseMinimum() }} units<span *ngIf="purchasePack() > 1">; multiples of {{ purchasePack() }}</span>.</p>
-              <p class="mt-2 text-sm text-muted-foreground">{{ product()?.priceSubtitle || 'Wholesale pricing available for distributors.' }}</p>
+              <p *ngIf="!pricingSession.isBusinessPartner()" class="mt-2 text-sm text-muted-foreground">{{ product()?.priceSubtitle || 'Wholesale pricing available for distributors.' }}</p>
+              <p *ngIf="pricingSession.isBusinessPartner()" class="mt-2 text-sm text-muted-foreground">
+                Business pricing for your approved {{ pricingSession.partnerLabel()?.toLowerCase() }} account.
+                <a routerLink="/quote" class="font-semibold text-brand">{{ commercePriceMinor() === null ? 'Request a quote' : 'Need volume terms? Request a quote' }}</a>
+              </p>
+              <div *ngIf="pricingSession.isAffiliate() && product()?.id" class="mt-4 flex flex-wrap items-center gap-3">
+                <button type="button" (click)="copyAffiliateLink()" [disabled]="affiliateCopying()" class="rounded-full border border-brand px-4 py-2 text-sm font-semibold text-brand disabled:opacity-50">{{ affiliateCopying() ? 'Creating link…' : 'Get affiliate link' }}</button>
+                <span *ngIf="affiliateNotice()" role="status" class="text-sm text-muted-foreground">{{ affiliateNotice() }}</span>
+              </div>
             </div>
 
             <p class="mt-6 text-base text-ink/80 leading-relaxed">{{ product()?.description }}</p>
@@ -526,7 +534,26 @@ export class ProductDetailComponent implements OnInit {
     return this.shop.cart().find(c => c.sku === p.sku || (c as any).skuId === p.skuId)?.qty ?? 0;
   });
 
-  private readonly pricingSession = inject(SessionService);
+  readonly pricingSession = inject(SessionService);
+  private readonly affiliateLinks = inject(AffiliateService);
+  readonly affiliateCopying = signal(false);
+  readonly affiliateNotice = signal('');
+  /** Approved affiliates create (or reuse) their referral link for this product and copy it. */
+  copyAffiliateLink(): void {
+    const id = this.product()?.id;
+    if (!id || this.affiliateCopying()) return;
+    this.affiliateCopying.set(true);
+    this.affiliateNotice.set('');
+    this.affiliateLinks.link(id).subscribe({
+      next: async link => {
+        let url = '';
+        try { url = affiliateUrl(link.path); await navigator.clipboard.writeText(url); this.affiliateNotice.set('Referral link copied.'); }
+        catch { this.affiliateNotice.set(url ? 'Your referral link: ' + url : 'The referral link could not be created.'); }
+        finally { this.affiliateCopying.set(false); }
+      },
+      error: () => { this.affiliateNotice.set('The referral link could not be created. Try again from your affiliate dashboard.'); this.affiliateCopying.set(false); }
+    });
+  }
   private readonly priceQuery = computed(() => ({ customer: this.pricingSession.userId(), authenticated: this.pricingSession.authenticated(), skuId: this.product()?.skuId, quantity: Math.max(1, this.qtyInCart()) }));
   constructor() {
     toObservable(this.priceQuery).pipe(

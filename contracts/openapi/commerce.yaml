@@ -25613,7 +25613,8 @@
               "additionalProperties": false,
               "required": [
                 "organizationId",
-                "role"
+                "role",
+                "partnerType"
               ],
               "properties": {
                 "organizationId": {
@@ -25626,6 +25627,21 @@
                   "enum": [
                     "OWNER",
                     "BUYER"
+                  ]
+                },
+                "partnerType": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "DISTRIBUTOR",
+                        "WHOLESALE",
+                        "AFFILIATE"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
                 }
               }

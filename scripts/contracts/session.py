@@ -3,7 +3,7 @@ def extend(spec):
     from authorization import UUID, REF, object_schema, parameter, operation
     null=lambda value: {'anyOf':[value,{'type':'null'}]}
     schemas=spec['components']['schemas']
-    schemas['SessionDTO']=object_schema({'authenticated':{'type':'boolean'},'partyId':null(UUID),'displayName':null({'type':'string','maxLength':160}),'roles':{'type':'array','maxItems':8,'uniqueItems':True,'items':{'type':'string','enum':['CUSTOMER',*schemas['Role']['enum']]}},'organizationMemberships':{'type':'array','maxItems':100,'items':object_schema({'organizationId':UUID,'role':{'type':'string','enum':['OWNER','BUYER']}})},'expiresAt':null({'type':'string','format':'date-time'}),'csrfToken':null({'type':'string','pattern':'^[A-Za-z0-9_-]{43}$'})})
+    schemas['SessionDTO']=object_schema({'authenticated':{'type':'boolean'},'partyId':null(UUID),'displayName':null({'type':'string','maxLength':160}),'roles':{'type':'array','maxItems':8,'uniqueItems':True,'items':{'type':'string','enum':['CUSTOMER',*schemas['Role']['enum']]}},'organizationMemberships':{'type':'array','maxItems':100,'items':object_schema({'organizationId':UUID,'role':{'type':'string','enum':['OWNER','BUYER']},'partnerType':null({'type':'string','enum':['DISTRIBUTOR','WHOLESALE','AFFILIATE']})})},'expiresAt':null({'type':'string','format':'date-time'}),'csrfToken':null({'type':'string','pattern':'^[A-Za-z0-9_-]{43}$'})})
     def redirect(api,desc,params):
         op=operation(api,desc,'SessionDTO',params)
         op['security']=[]
