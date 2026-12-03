@@ -356,6 +356,14 @@ def generate():
         for suffix in ('.sql','-rollback.sql','.yaml'):
             path=base/(stem+suffix);files[path]=(ROOT/path).read_text()
         wrapper=base/'releases/BP1.yaml';payload=json.loads(files[wrapper]);payload['databaseChangeLog'].append({'include':{'file':'../'+stem+'.yaml','relativeToChangelogFile':True}});files[wrapper]=json.dumps(payload,indent=2)+'\n'
+    # Hand-written additive migrations: kept verbatim (checksums preserved) and included by their release.
+    for owner,stem,phase in [('experience','045-bp3-single-partner-path',3),('commerce','063-bp5-selected-cart-checkout',5),('commerce','064-bp1-return-reason-code',1)]:
+        base=Path(f'services/{owner}/src/main/resources/db/changelog')
+        for suffix in ('.sql','-rollback.sql','.yaml'):
+            path=base/(stem+suffix);files[path]=(ROOT/path).read_text()
+        wrapper=base/f'releases/BP{phase}.yaml';payload=json.loads(files[wrapper]);entry={'include':{'file':'../'+stem+'.yaml','relativeToChangelogFile':True}}
+        if entry not in payload['databaseChangeLog']:payload['databaseChangeLog'].append(entry)
+        files[wrapper]=json.dumps(payload,indent=2)+'\n'
     files[Path('database/schema-manifest.json')] = json.dumps(manifest,indent=2,sort_keys=True)+'\n'
     return files
 
