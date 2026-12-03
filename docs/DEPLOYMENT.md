@@ -287,12 +287,12 @@ or `none` (stage only).
 **Stage without a scanner:** this account's organization SCP denies
 `guardduty:CreateMalwareProtectionPlan`, and stage skips the ClamAV sidecar to stay in
 budget, so `foundation/stage.tfvars` sets `malware_scanner = "none"`. Stage then has
-**no upload scanning**: Commerce runs `NIGSON_FILES_SCAN_MODE=none` and, as soon as an
-upload's size, type, checksum, owner and encryption are verified, copies it to its
-final bucket itself (recorded as scanner `stage-unscanned`); Integration's scan jobs
-are off. Commerce refuses `none` outside stage, and the foundation refuses
+**no upload scanning**: Commerce and Experience (distributor proof, content files) run
+`NIGSON_FILES_SCAN_MODE=none` and, as soon as an upload's size, type, checksum, owner
+and encryption are verified, copy it to its final bucket themselves (recorded as
+scanner `stage-unscanned`); Integration's scan jobs are off. Both refuse `none` outside stage, and the foundation refuses
 `malware_scanner = "none"` outside stage. To scan in stage, set `clamav`, re-apply the
-foundation, then deploy Integration (it publishes the `clamav` image) and Commerce,
+foundation, then deploy Integration (it publishes the `clamav` image), Commerce and Experience,
 and give Integration at least 1 vCPU / 3 GB.
 
 Costs: about $1/month for the KMS key, plus GuardDuty's per-GB scan charge or, for

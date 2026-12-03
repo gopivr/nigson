@@ -97,3 +97,18 @@ run "cms_publishes_to_ng_with_reviewed_link_hosts" {
     error_message = "CMS content publishes to NG and allows this site plus the reviewed hosts, without duplicates."
   }
 }
+
+run "documents_use_the_foundation_buckets_and_scanner" {
+  command = plan
+  assert {
+    condition = alltrue([for c in jsondecode(module.experience.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_FILES_ENABLED=true"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_QUARANTINE_BUCKET=nigson-stage-123456789012-quarantine"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_PRIVATE_BUCKET=nigson-stage-123456789012-private-assets"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_S3_KMS_KEY=arn:aws:kms:eu-west-1:123456789012:key/33333333-3333-3333-3333-333333333333"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_FILES_SCAN_MODE=scan"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_FILES_SCAN_ENABLED=true"),
+    ]) if c.name == "experience"])
+    error_message = "Distributor proof and content uploads use the foundation buckets, KMS key and scanner."
+  }
+}

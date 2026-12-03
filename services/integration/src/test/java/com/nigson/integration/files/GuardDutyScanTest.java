@@ -147,4 +147,24 @@ class GuardDutyScanTest {
         assertThat(handler.execute(new JobExecution.Claim(experience, 1, false, null)).state()).isEqualTo(JobValues.State.FAILED);
         assertThat(calls).hasSize(1);
     }
+
+    @Test
+    void experienceUploadsAreReportedToApi136WhenItsEndpointIsConfigured() throws Exception {
+        var calls = new CopyOnWriteArrayList<Call>();
+        String proof = "test/experience/distributor_proof/" + ASSET + "/0/pdf";
+        handler(new Bucket(), new int[] {200}, "", calls);
+        String url = "http://127.0.0.1:" + server.getAddress().getPort();
+        var handler = new AssetScanHandler("test", url, url, verdicts(new Bucket().upload(proof, "v1", SUM, NOW).guardDuty(proof, "v1", "NO_THREATS_FOUND")),
+                route -> route.api().equals("API-136") && route.owner().equals("experience") ? "experience-scan-token" : "wrong-audience");
+        var job = new JobRepository.Record(UUID.randomUUID(), 1, JobValues.Kind.ASSET_SCAN, new AssetScanHandler.Request("experience", COMMAND, SUM).businessKey(),
+                "experience", ASSET, JobValues.State.CLAIMED, 1, NOW, NOW.plusSeconds(30), null);
+        assertThat(handler.execute(new JobExecution.Claim(job, 1, false, null)).state()).isEqualTo(JobValues.State.SUCCEEDED);
+        assertThat(calls).hasSize(1);
+        assertThat(calls.getFirst().path()).isEqualTo("/internal/v1/files/" + ASSET + "/scan-result");
+        assertThat(calls.getFirst().headers()).containsEntry("Authorization", "Bearer experience-scan-token").containsEntry("Idempotency-Key", COMMAND.toString()).containsEntry("If-Match", "\"1\"");
+        assertThat(calls.getFirst().body()).contains("\"result\":\"CLEAN\"");
+        // Local targets must name the owner's host or loopback.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new AssetScanHandler("test", url, "http://commerce:8082", verdicts(new Bucket()), route -> "t"))
+                .hasMessage("LOCAL_PRIVATE_TARGET_REQUIRED");
+    }
 }

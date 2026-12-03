@@ -4,6 +4,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -19,14 +21,19 @@ import com.nigson.shared.security.PrivateWorkload;
 
 /**
  * ASSET_SCAN job: gets the verdict for the pinned quarantine version (GuardDuty tag or the
- * ClamAV sidecar) and reports it to Commerce API-132. The request body is deterministic per command, so every retry and
- * reconciliation resends the identical result; Commerce deduplicates and reconciles an
- * uncertain copy itself. Not-yet-scanned uploads stay UNKNOWN and are polled again.
+ * ClamAV sidecar) and reports it to the owner: Commerce API-132 or, when an Experience
+ * endpoint is configured, Experience API-136. The request body is deterministic per command, so
+ * every retry and reconciliation resends the identical result; the owner deduplicates and
+ * reconciles an uncertain copy itself. Not-yet-scanned uploads stay UNKNOWN and are polled again.
  */
 public final class AssetScanHandler implements JobHandler {
-    private static final PrivateWorkload.Route ROUTE = PrivateWorkload.ROUTES.stream()
-            .filter(r -> r.api().equals("API-132") && r.client().equals("nigson-integration") && r.owner().equals("commerce"))
-            .findFirst().orElseThrow();
+    private static final Map<String, PrivateWorkload.Route> ROUTES = Map.of("commerce", route("API-132", "commerce"), "experience", route("API-136", "experience"));
+
+    private static PrivateWorkload.Route route(String api, String owner) {
+        return PrivateWorkload.ROUTES.stream()
+                .filter(r -> r.api().equals(api) && r.client().equals("nigson-integration") && r.owner().equals(owner))
+                .findFirst().orElseThrow();
+    }
 
     /** Business key: asset-scan:{owner}:{commandId}:{checksum}. */
     public record Request(String owner, UUID command, String checksum) {
@@ -39,26 +46,38 @@ public final class AssetScanHandler implements JobHandler {
         public String businessKey() { return "asset-scan:" + owner + ":" + command + ":" + checksum; }
     }
 
-    private final URI base;
+    private final Map<String, URI> bases;
     private final AssetVerdicts verdicts;
     private final Function<PrivateWorkload.Route, String> credentials;
     private final HttpClient http;
 
     public AssetScanHandler(String env, String commerceEndpoint, AssetVerdicts verdicts, Function<PrivateWorkload.Route, String> credentials) {
-        if (!Set.of("local", "test", "dev", "qa", "stage", "prod").contains(env) || commerceEndpoint == null || commerceEndpoint.length() > 2048)
-            throw new IllegalArgumentException("ASSET_SCAN_CONFIGURATION_INVALID");
-        URI uri = URI.create(commerceEndpoint);
-        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null || !Set.of("", "/").contains(uri.getPath()))
-            throw new IllegalArgumentException("PRIVATE_TARGET_REQUIRED");
-        if (Set.of("local", "test").contains(env)) {
-            if (!"http".equals(uri.getScheme()) || !Set.of("commerce", "127.0.0.1", "localhost").contains(uri.getHost()))
-                throw new IllegalArgumentException("LOCAL_PRIVATE_TARGET_REQUIRED");
-        } else if (!PrivateTarget.transport(env, uri) || !uri.getHost().endsWith(".internal") || !PrivateTarget.port(env, uri))
-            throw new IllegalArgumentException("APPROVED_PRIVATE_HTTPS_REQUIRED");
-        this.base = uri;
+        this(env, commerceEndpoint, null, verdicts, credentials);
+    }
+
+    /** experienceEndpoint null: Experience requests are not reported and fail for operators. */
+    public AssetScanHandler(String env, String commerceEndpoint, String experienceEndpoint, AssetVerdicts verdicts, Function<PrivateWorkload.Route, String> credentials) {
+        if (!Set.of("local", "test", "dev", "qa", "stage", "prod").contains(env)) throw new IllegalArgumentException("ASSET_SCAN_CONFIGURATION_INVALID");
+        var targets = new HashMap<String, URI>();
+        targets.put("commerce", target(env, "commerce", commerceEndpoint));
+        if (experienceEndpoint != null) targets.put("experience", target(env, "experience", experienceEndpoint));
+        this.bases = Map.copyOf(targets);
         this.verdicts = Objects.requireNonNull(verdicts);
         this.credentials = Objects.requireNonNull(credentials);
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).followRedirects(HttpClient.Redirect.NEVER).build();
+    }
+
+    private static URI target(String env, String owner, String endpoint) {
+        if (endpoint == null || endpoint.length() > 2048) throw new IllegalArgumentException("ASSET_SCAN_CONFIGURATION_INVALID");
+        URI uri = URI.create(endpoint);
+        if (uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null || !Set.of("", "/").contains(uri.getPath()))
+            throw new IllegalArgumentException("PRIVATE_TARGET_REQUIRED");
+        if (Set.of("local", "test").contains(env)) {
+            if (!"http".equals(uri.getScheme()) || !Set.of(owner, "127.0.0.1", "localhost").contains(uri.getHost()))
+                throw new IllegalArgumentException("LOCAL_PRIVATE_TARGET_REQUIRED");
+        } else if (!PrivateTarget.transport(env, uri) || !uri.getHost().endsWith(".internal") || !PrivateTarget.port(env, uri))
+            throw new IllegalArgumentException("APPROVED_PRIVATE_HTTPS_REQUIRED");
+        return uri;
     }
 
     public JobValues.Kind kind() { return JobValues.Kind.ASSET_SCAN; }
@@ -74,15 +93,16 @@ public final class AssetScanHandler implements JobHandler {
         Request request;
         try { request = Request.parse(claim.job().businessKey()); }
         catch (IllegalArgumentException invalid) { return new Outcome(JobValues.State.FAILED, null, ProblemCode.PROVIDER_RULE_VIOLATION); }
-        // Only Commerce reports through this adapter; Experience files (API-136) are not enabled.
-        if (!request.owner().equals("commerce") || !request.owner().equals(claim.job().owner()) || claim.job().resource() == null)
+        // Only owners with a configured endpoint are reported; anything else stops for operators.
+        if (!bases.containsKey(request.owner()) || !request.owner().equals(claim.job().owner()) || claim.job().resource() == null)
             return new Outcome(JobValues.State.FAILED, null, ProblemCode.PROVIDER_RULE_VIOLATION);
         AssetVerdicts.Verdict verdict;
         try { verdict = verdicts.verdict(request.owner(), claim.job().resource(), request.checksum()); }
         catch (RuntimeException unavailable) { return new Outcome(JobValues.State.UNKNOWN, null, ProblemCode.PROVIDER_UNAVAILABLE); }
         if (verdict.result() == AssetVerdicts.Result.PENDING) return new Outcome(JobValues.State.UNKNOWN, null, ProblemCode.PROVIDER_UNAVAILABLE);
         try {
-            String token = credentials.apply(ROUTE);
+            var route = ROUTES.get(request.owner());
+            String token = credentials.apply(route);
             if (token == null || token.isBlank() || token.length() > 16384 || token.chars().anyMatch(c -> c < 32))
                 return new Outcome(JobValues.State.UNKNOWN, null, ProblemCode.PROVIDER_UNAVAILABLE);
             var body = EventCodec.JSON.createObjectNode()
@@ -91,7 +111,7 @@ public final class AssetScanHandler implements JobHandler {
                     .put("result", verdict.result().name())
                     .put("scannerVersion", verdicts.scannerVersion());
             if (verdict.reasonCode() != null) body.put("reasonCode", verdict.reasonCode());
-            var target = base.resolve(ROUTE.path().replace("{id}", claim.job().resource().toString()));
+            var target = bases.get(request.owner()).resolve(route.path().replace("{id}", claim.job().resource().toString()));
             var http_request = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(5))
                     .header("Authorization", "Bearer " + token)
                     .header("Content-Type", "application/json").header("Accept", "application/json")
@@ -105,7 +125,7 @@ public final class AssetScanHandler implements JobHandler {
             if (status == 503 || status == 429 || status >= 500 || status == 401) return new Outcome(JobValues.State.UNKNOWN, null, ProblemCode.PROVIDER_OUTCOME_UNKNOWN);
             if (status == 409 && problemCode(response.body()).equals("IDEMPOTENCY_IN_PROGRESS"))
                 return new Outcome(JobValues.State.UNKNOWN, null, ProblemCode.PROVIDER_OUTCOME_UNKNOWN);
-            // A deterministic body that Commerce refuses will be refused again: stop for operators.
+            // A deterministic body that the owner refuses will be refused again: stop for operators.
             return new Outcome(JobValues.State.FAILED, null, ProblemCode.PROVIDER_RULE_VIOLATION);
         } catch (RuntimeException uncertain) {
             return new Outcome(JobValues.State.UNKNOWN, null, ProblemCode.PROVIDER_OUTCOME_UNKNOWN);

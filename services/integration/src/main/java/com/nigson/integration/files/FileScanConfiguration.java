@@ -72,7 +72,9 @@ public class FileScanConfiguration {
 
     @Bean
     AssetScanHandler assetScanHandler(Environment env, AssetVerdicts verdicts, WorkloadIdentity identity) {
-        return new AssetScanHandler(required(env, "APP_ENV"), required(env, "NIGSON_COMMERCE_BASE_URL"), verdicts, identity::token);
+        // Experience uploads (distributor proof, content files) are reported when its private URL is set.
+        String experience = env.getProperty("NIGSON_EXPERIENCE_BASE_URL", "");
+        return new AssetScanHandler(required(env, "APP_ENV"), required(env, "NIGSON_COMMERCE_BASE_URL"), experience.isBlank() ? null : experience, verdicts, identity::token);
     }
 
     @Bean
