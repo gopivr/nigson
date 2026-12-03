@@ -12,6 +12,9 @@ locals {
   path_routes = [for index, paths in chunklist(local.public_paths, 4) : { priority = 20 + index, hosts = [local.p.hostnames.api], paths = paths }]
   # Review reads are public; review writes go to Commerce (purchase proof).
   review_route = { priority = 60, hosts = [local.p.hostnames.api], paths = ["/api/v1/reviews", "/api/v1/reviews/*"], methods = ["GET", "HEAD"] }
+  # Upload scanning: Integration reports verdicts to API-136 when the foundation has a
+  # scanner; stage without one promotes verified uploads itself ("stage-unscanned").
+  scanned = lookup(local.p, "malware_scanning", true) || local.p.environment != "stage"
 }
 
 module "experience" {
@@ -48,6 +51,15 @@ module "experience" {
     # are taken from X-Forwarded-For only when sent by the ALB subnets.
     NIGSON_LEADS_RATE_LIMIT_MODE     = "database"
     NIGSON_LEADS_TRUSTED_PROXY_CIDRS = join(",", local.p.public_cidrs)
+    # Documents (distributor proof, content files): browser uploads to quarantine, the
+    # scan verdict (or stage-unscanned) promotes verified bytes to the final buckets.
+    NIGSON_FILES_ENABLED        = "true"
+    NIGSON_S3_QUARANTINE_BUCKET = local.p.buckets["quarantine"].name
+    NIGSON_S3_PUBLIC_BUCKET     = local.p.buckets["public-media"].name
+    NIGSON_S3_PRIVATE_BUCKET    = local.p.buckets["private-assets"].name
+    NIGSON_S3_KMS_KEY           = local.p.files_kms_key
+    NIGSON_FILES_SCAN_MODE      = local.scanned ? "scan" : "none"
+    NIGSON_FILES_SCAN_ENABLED   = local.scanned ? "true" : "false"
   }
   settings = var.settings
   secrets = merge(
@@ -65,6 +77,12 @@ module "experience" {
     { Effect = "Allow", Action = ["sns:Publish"], Resource = local.p.topic_arn },
     { Effect = "Allow", Action = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], Resource = local.queue.arn },
     { Effect = "Allow", Action = ["sqs:SendMessage"], Resource = local.queue.dlq_arn },
+    # Signs browser uploads to quarantine, verifies them, copies clean versions to final buckets
+    # and signs private downloads. Keys are confined to the experience/ prefix of each bucket.
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject", "s3:GetObjectVersion", "s3:GetObjectTagging", "s3:GetObjectVersionTagging"], Resource = "${local.p.buckets["quarantine"].arn}/${local.p.environment}/experience/*" },
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:PutObjectTagging", "s3:GetObject", "s3:GetObjectVersion"], Resource = ["${local.p.buckets["public-media"].arn}/${local.p.environment}/experience/*", "${local.p.buckets["private-assets"].arn}/${local.p.environment}/experience/*"] },
+    { Effect = "Allow", Action = ["s3:ListBucket"], Resource = [local.p.buckets["quarantine"].arn, local.p.buckets["public-media"].arn, local.p.buckets["private-assets"].arn] },
+    { Effect = "Allow", Action = ["kms:GenerateDataKey", "kms:Decrypt"], Resource = local.p.files_kms_key },
   ]
 }
 
