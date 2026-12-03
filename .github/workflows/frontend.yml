@@ -85,7 +85,15 @@ jobs:
       - name: Upload release
         env:
           BUCKET: nigson-${{ inputs.environment }}-${{ secrets.AWS_ACCOUNT_ID }}-frontend
-        run: aws s3 sync "$GITHUB_WORKSPACE/site" "s3://$BUCKET/releases/$RELEASE/" --only-show-errors
+        # Content-hashed bundles are immutable. Everything else (index.html, remoteEntry.json,
+        # importmap/federation manifests, assets) must be revalidated, otherwise a browser can
+        # pair a cached manifest from the previous release with the new shell and load stale
+        # shared code or chunks that no longer exist.
+        run: |
+          aws s3 sync "$GITHUB_WORKSPACE/site" "s3://$BUCKET/releases/$RELEASE/" --only-show-errors \
+            --exclude '*' --include '*.js' --include '*.css' --cache-control 'public, max-age=31536000, immutable'
+          aws s3 sync "$GITHUB_WORKSPACE/site" "s3://$BUCKET/releases/$RELEASE/" --only-show-errors \
+            --exclude '*.js' --exclude '*.css' --cache-control 'no-cache'
       - name: Point CloudFront at the release
         env:
           STATE_BUCKET: ${{ steps.tf.outputs.state-bucket }}
