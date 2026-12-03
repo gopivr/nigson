@@ -62,7 +62,7 @@
           <img [src]="p.image" [alt]="p.alt" loading="lazy" width="1200" height="1408" class="absolute inset-0 h-full w-full object-cover transition-transform duration-[1200ms] ease-out group-hover:scale-[1.03]" />
           <div class="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/25 to-transparent"></div>
           <div class="absolute inset-x-0 bottom-0 flex flex-col items-center p-6 text-center text-primary-foreground sm:p-12">
-            <h2 class="display-type text-balance text-xl font-bold leading-[1.05] sm:text-4xl lg:text-5xl">{{p.title}}</h2>
+            <h2 class="lifestyle-title display-type text-balance text-xl font-bold leading-[1.05] sm:text-4xl lg:text-5xl">{{p.title}}</h2>
             <p class="mt-2 max-w-sm text-xs leading-5 text-primary-foreground/80 sm:text-base sm:leading-7">{{p.text}}</p>
             <a [routerLink]="linkRoute(p.btnLink, '#best-sellers')" [fragment]="linkFragment(p.btnLink, '#best-sellers')" class="mt-4 inline-flex h-10 sm:h-12 items-center gap-2 rounded-full bg-background px-5 sm:px-7 text-xs sm:text-sm font-medium tracking-wide text-foreground transition-colors hover:bg-primary hover:text-primary-foreground">{{p.btnLabel}} <svg lucideArrowRight class="h-3 w-3 sm:h-4 sm:w-4"></svg></a>
           </div>

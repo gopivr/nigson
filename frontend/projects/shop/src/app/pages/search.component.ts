@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { CatalogService, PageHeaderComponent, Product } from 'shared-ui';
 import { ProductCardComponent } from '../products/product-card.component';
 import { LucideLoader2 } from '@lucide/angular';
@@ -37,6 +37,10 @@ import { LucideLoader2 } from '@lucide/angular';
             <p class="mt-2 text-sm text-muted-foreground">
               We couldn't find a match{{ term() ? ' for "' + term() + '"' : '' }}.
             </p>
+            <button *ngIf="term()" type="button" (click)="clearSearch()"
+              class="mt-6 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-deep">
+              Clear search
+            </button>
           </div>
         </ng-container>
       </section>
@@ -46,6 +50,7 @@ import { LucideLoader2 } from '@lucide/angular';
 export class SearchComponent implements OnInit {
   catalog = inject(CatalogService);
   route = inject(ActivatedRoute);
+  router = inject(Router);
 
   readonly term = signal('');
 
@@ -55,10 +60,36 @@ export class SearchComponent implements OnInit {
     : 'Search our product catalogue';
 
   ngOnInit() {
-    const q = this.route.snapshot.queryParams['q'] ?? '';
+    this.route.queryParams.subscribe(params => this.loadSearch(params['q'] ?? ''));
+  }
+
+  private loadSearch(q: string) {
     this.term.set(q);
-    if (q) {
-      this.catalog.loadProducts({ q, size: 30 }).subscribe();
+    if (!q.trim()) {
+      this.catalog.products.set([]);
+      this.catalog.totalElements.set(0);
+      this.catalog.totalPages.set(0);
+      return;
     }
+
+    this.catalog.loadProducts({ q, size: 30 }).subscribe(page => {
+      if (!page.totalElements) {
+        this.catalog.loadProducts({ size: 100 }).subscribe(all => {
+          const needle = q.trim().toLocaleLowerCase();
+          const matches = all.content.filter(product =>
+            [product.name, product.sku, product.categoryName]
+              .filter(Boolean)
+              .some(value => String(value).toLocaleLowerCase().includes(needle))
+          );
+          this.catalog.products.set(matches);
+          this.catalog.totalElements.set(matches.length);
+          this.catalog.totalPages.set(matches.length ? 1 : 0);
+        });
+      }
+    });
+  }
+
+  clearSearch() {
+    this.router.navigate(['/products']);
   }
 }
