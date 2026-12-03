@@ -1,7 +1,14 @@
 cpu    = 256
 memory = 1024
 
-settings = {}
+# Distributor applications: the form uploads one document, the CAC registration
+# certificate, so exactly one required type. The recipient group labels the staff
+# review queue in the application audit/notification. Unset, submissions return
+# FEATURE_DISABLED.
+settings = {
+  NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES = "CAC_CERTIFICATE"
+  NIGSON_DISTRIBUTOR_RECIPIENT_GROUP         = "distributor-onboarding"
+}
 
 # Provider secrets: SSM SecureString /nigson/stage/experience/<NAME>.
 secret_names = []
