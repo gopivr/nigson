@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { ShopService } from '../shop.service';
+import { inAppRegistration, registerUrl } from '../session.service';
 import { LucideX, LucideLogIn, LucideUserPlus } from '@lucide/angular';
 
 @Component({
@@ -68,6 +69,10 @@ export class LoginRequiredComponent {
 
   go(to: string) {
     this.close();
+    if (to === '/signup' && !inAppRegistration()) {
+      window.location.assign(registerUrl(this.router.url));
+      return;
+    }
     // Redirect logic
     this.router.navigate([to], { queryParams: { redirect: this.router.url } });
   }

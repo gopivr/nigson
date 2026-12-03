@@ -47,6 +47,10 @@ def realm_policy(name: str, callback: str, phase: int, revision: str, environmen
     return {"eventsEnabled": True, "eventsExpiration": audit_retention_seconds, "adminEventsEnabled": True, "adminEventsDetailsEnabled": False, "eventsListeners": [], "realm": name, "enabled": True, "loginTheme": "nigson", "sslRequired": "all", "registrationAllowed": environment in ("stage", "prod"),
             # New and existing accounts must confirm their address (bootstrap adds the realm SMTP server).
             "verifyEmail": environment in ("stage", "prod"),
+            # The themed Keycloak registration page asks for email (used as the username) and a
+            # password of at least 12 characters, matching the web app's sign-up wording.
+            **({"registrationEmailAsUsername": True, "passwordPolicy": "length(12) and maxLength(128) and notEmail"}
+               if environment in ("stage", "prod") else {}),
             "resetPasswordAllowed": False, "rememberMe": False, "bruteForceProtected": True,
             "permanentLockout": False, "failureFactor": 5, "waitIncrementSeconds": 60,
             "accessTokenLifespan": 300, "ssoSessionIdleTimeout": 1800, "ssoSessionMaxLifespan": 43200,
