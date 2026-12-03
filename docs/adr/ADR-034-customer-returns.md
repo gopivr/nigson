@@ -21,3 +21,14 @@ Operations review, receipt and Finance refunds are not time-limited. API-238 now
 requires `reasonCode` (DEFECTIVE, DAMAGED_IN_TRANSIT, WRONG_ITEM, NOT_AS_DESCRIBED,
 CHANGED_MIND) beside the free-text details; Commerce064 adds the nullable
 `return_request.reason_code` (earlier requests keep NULL; populated rollback refuses).
+
+## Addendum: return refunds are capped at the returned items' value (2026-12)
+
+Each return now reports `returnValue`: what the customer paid for the returned units. It is
+`line_total × returned quantity / ordered quantity`, scaled down when order-level discounts or
+credits left less paid for goods than the line totals, with delivery excluded and floored to
+kobo. API-242 rejects a refund above it (`ORDER_RULE_VIOLATION`, violation
+`REFUND_EXCEEDS_RETURN_VALUE`); the order-wide refundable balance still applies. The admin
+refund form pre-fills `min(returnValue, refundableAmount)` instead of the whole remaining order
+total. Refunding delivery or goodwill is not part of a return refund and stays a separate
+Finance decision outside this flow.

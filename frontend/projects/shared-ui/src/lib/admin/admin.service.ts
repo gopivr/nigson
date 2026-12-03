@@ -871,7 +871,8 @@ export class AdminService {
         state: item.state, decisionReason: item.decisionReason ?? null, instructions: item.instructions ?? null,
         receiptReference: item.receiptReference ?? null, restock: typeof item.restock === 'boolean' ? item.restock : null,
         receivedAt: item.receivedAt ?? null, refundId: item.refundId ?? null, refundState: item.refundState ?? null,
-        version: Number(item.version ?? 0) || 0, createdAt: item.createdAt ?? ''
+        version: Number(item.version ?? 0) || 0, createdAt: item.createdAt ?? '',
+        returnValue: Number(item.returnValue ?? 0) || 0
       })),
       refundableAmount: quantity(raw?.refundableAmount),
       paystackRefundAvailable: raw?.paystackRefundAvailable === true

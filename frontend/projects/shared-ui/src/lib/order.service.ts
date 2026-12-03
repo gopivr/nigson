@@ -132,6 +132,8 @@ export interface OrderReturn {
   refundState: string | null;
   version: number;
   createdAt: string;
+  /** Most a refund for this return may be: what was paid for the returned units, delivery excluded. */
+  returnValue: number;
 }
 
 export interface OrderReturns {
@@ -353,7 +355,8 @@ export class OrderService {
       refundId: raw?.refundId ?? null,
       refundState: raw?.refundState ?? null,
       version: Number(raw?.version ?? 0) || 0,
-      createdAt: raw?.createdAt ?? ''
+      createdAt: raw?.createdAt ?? '',
+      returnValue: Number(raw?.returnValue ?? 0) || 0
     };
   }
 

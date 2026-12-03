@@ -15,7 +15,8 @@ public final class ReturnValues {
  public record Refund(String amount,String reason){public Refund{amount=PaymentValues.money(amount,true);reason=text(reason,10,500);}}
  /** returnBy: end of the return window for the line's latest delivery; null when no window is configured or nothing was delivered. */
  public record Line(UUID orderLineId,String name,String orderedQuantity,String availableQuantity,int quantityScale,Instant returnBy){}
- public record Item(UUID id,UUID orderId,UUID orderLineId,String productName,String quantity,String reasonCode,String reason,String policyRevision,String state,String decisionReason,String instructions,String receiptReference,Boolean restock,Instant receivedAt,UUID refundId,String refundState,long version,Instant createdAt){}
+ /** returnValue: what the customer paid for the returned units (line total share after order-level discounts, delivery excluded), floored to kobo; the most a refund for this return may be. */
+ public record Item(UUID id,UUID orderId,UUID orderLineId,String productName,String quantity,String reasonCode,String reason,String policyRevision,String state,String decisionReason,String instructions,String receiptReference,Boolean restock,Instant receivedAt,UUID refundId,String refundState,long version,Instant createdAt,String returnValue){}
  public record View(UUID orderId,long orderVersion,boolean delivered,List<Line> lines,List<Item> requests,String refundableAmount,boolean paystackRefundAvailable){}
  private static String text(String v,int min,int max){if(v==null||!v.equals(v.strip())||v.length()<min||v.length()>max||v.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))throw ApiValues.invalid();return v;}
  private static String string(JsonNode n,String key){var v=n.get(key);if(v==null||!v.isString())throw ApiValues.invalid();return v.asString();}

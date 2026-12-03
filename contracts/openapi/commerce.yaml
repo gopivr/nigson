@@ -17568,7 +17568,7 @@
     "/api/v1/staff/returns/{id}/refund": {
       "post": {
         "operationId": "API-242",
-        "description": "Current persisted FINANCE with recent MFA, CSRF/key/If-Match return version and payment configuration. Only RECEIVED with no linked refund may request a chosen amount on the originally verified Paystack settlement. Return links one existing Finance-approved refund; no automatic amount, approval or provider write in this command.",
+        "description": "Current persisted FINANCE with recent MFA, CSRF/key/If-Match return version and payment configuration. Only RECEIVED with no linked refund may request a chosen amount on the originally verified Paystack settlement; the amount may not exceed the returnValue of the return (paid value of the returned units, delivery excluded) and fails ORDER_RULE_VIOLATION/REFUND_EXCEEDS_RETURN_VALUE otherwise. Return links one existing Finance-approved refund; no automatic amount, approval or provider write in this command.",
         "security": [
           {
             "bffSession": []
@@ -31250,7 +31250,8 @@
           "refundId",
           "refundState",
           "version",
-          "createdAt"
+          "createdAt",
+          "returnValue"
         ],
         "properties": {
           "id": {
@@ -31410,6 +31411,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "returnValue": {
+            "type": "string",
+            "pattern": "^[0-9]{1,15}\\.[0-9]{2}$"
           }
         }
       },
