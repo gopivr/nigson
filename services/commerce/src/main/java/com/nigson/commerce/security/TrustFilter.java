@@ -91,6 +91,10 @@ public final class TrustFilter extends OncePerRequestFilter {
                 boolean personalizedPrice = req.getMethod().equals("GET")
                         && req.getRequestURI().matches("/api/v1/catalogue/skus/[a-fA-F0-9-]{36}/price");
                 String id = providerCallback || publicRead && !personalizedPrice ? null : cookies.read(req);
+                // A signed-in page whose API calls arrive without the session cookie (browser or CDN
+                // dropped it): record only whether any Cookie header arrived.
+                if (id == null && !providerCallback && !publicRead && req.getRequestURI().startsWith("/api/v1/me"))
+                    LOG.warn("BFF_REQUEST_WITHOUT_SESSION cookieHeader={} method={}", req.getHeader("Cookie") != null, req.getMethod());
                 // Login/callback/session public controllers (next task) explicitly invoke their
                 // own typed flow.
                 if (id != null && (!publicRead || personalizedPrice) && !Set.of("/bff/login", "/bff/callback", "/bff/session", "/bff/register")
@@ -108,6 +112,9 @@ public final class TrustFilter extends OncePerRequestFilter {
         } catch (RuntimeException denied) {
             if ("/bff/callback".equals(req.getRequestURI()))
                 LOG.warn("BFF_CALLBACK_FILTER_REJECTED stage={}", stage);
+            // Which check refused the request (no cookie, token or customer values are logged).
+            else if (stage.startsWith("session_"))
+                LOG.warn("BFF_REQUEST_REJECTED stage={} reason={} method={}", stage, denied.getClass().getSimpleName(), req.getMethod());
             // A price read with an invalid session still fails closed (never silently retail), but the
             // stale cookie is cleared so the browser's next read is an ordinary guest request.
             if (Set.of("session_cookie", "session_authority").contains(stage) && req.getMethod().equals("GET")
