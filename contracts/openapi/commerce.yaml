@@ -31189,7 +31189,8 @@
           "name",
           "orderedQuantity",
           "availableQuantity",
-          "quantityScale"
+          "quantityScale",
+          "returnBy"
         ],
         "properties": {
           "orderLineId": {
@@ -31214,6 +31215,17 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 6
+          },
+          "returnBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -31226,6 +31238,7 @@
           "orderLineId",
           "productName",
           "quantity",
+          "reasonCode",
           "reason",
           "policyRevision",
           "state",
@@ -31263,6 +31276,23 @@
           "quantity": {
             "type": "string",
             "pattern": "^[0-9]{1,17}(\\.[0-9]{1,3})?$"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DEFECTIVE",
+                  "DAMAGED_IN_TRANSIT",
+                  "WRONG_ITEM",
+                  "NOT_AS_DESCRIBED",
+                  "CHANGED_MIND"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "type": "string",
@@ -31504,6 +31534,7 @@
         "required": [
           "orderLineId",
           "quantity",
+          "reasonCode",
           "reason"
         ],
         "properties": {
@@ -31515,6 +31546,16 @@
           "quantity": {
             "type": "string",
             "pattern": "^[0-9]{1,17}(\\.[0-9]{1,3})?$"
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "DEFECTIVE",
+              "DAMAGED_IN_TRANSIT",
+              "WRONG_ITEM",
+              "NOT_AS_DESCRIBED",
+              "CHANGED_MIND"
+            ]
           },
           "reason": {
             "type": "string",

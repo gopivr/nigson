@@ -2,7 +2,7 @@ import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { EMPTY, switchMap, finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService, AdminHeadingComponent, BadgeComponent, statusTone, AdminOrder, OrderReturn, OrderReturns } from 'shared-ui';
+import { AdminService, AdminHeadingComponent, BadgeComponent, statusTone, AdminOrder, OrderReturn, OrderReturns, returnReasonLabel } from 'shared-ui';
 import { LucideEye } from '@lucide/angular';
 
 @Component({
@@ -133,7 +133,7 @@ import { LucideEye } from '@lucide/angular';
                 </div>
                 <lib-badge tone="neutral">{{ item.state }}</lib-badge>
               </div>
-              <p class="mt-2 text-xs text-muted-ink">Customer reason: {{ item.reason }}</p>
+              <p class="mt-2 text-xs text-muted-ink">Customer reason: <span *ngIf="item.reasonCode" class="font-semibold text-ink">{{ reasonLabel(item.reasonCode) }} &ndash; </span>{{ item.reason }}</p>
               <p *ngIf="item.decisionReason" class="mt-1 text-xs text-muted-ink">Decision: {{ item.decisionReason }}</p>
               <p *ngIf="item.instructions" class="mt-1 text-xs text-muted-ink">Instructions: {{ item.instructions }}</p>
               <p *ngIf="item.receiptReference" class="mt-1 text-xs text-muted-ink">Receipt: <span class="font-mono">{{ item.receiptReference }}</span> &bull; {{ item.restock ? 'Restocked' : 'Not restocked' }}</p>
@@ -222,6 +222,7 @@ export class AdminOrdersComponent implements OnInit {
   readonly reviewingRefund = signal(false);
   readonly refundError = signal<string | null>(null);
   readonly returns = signal<OrderReturns | null>(null);
+  reasonLabel(code: string | null) { return returnReasonLabel(code); }
   readonly returnsLoading = signal(false);
   readonly returnAction = signal<'APPROVE' | 'REJECT' | 'RECEIVE' | 'REFUND' | null>(null);
   readonly returnBusy = signal(false);

@@ -862,11 +862,12 @@ export class AdminService {
       lines: (raw?.lines ?? []).map((line: any) => ({
         orderLineId: line.orderLineId, name: line.name,
         orderedQuantity: quantity(line.orderedQuantity), availableQuantity: quantity(line.availableQuantity),
-        quantityScale: Number(line.quantityScale ?? 0) || 0
+        quantityScale: Number(line.quantityScale ?? 0) || 0,
+        returnBy: line.returnBy ?? null
       })),
       requests: (raw?.requests ?? []).map((item: any): OrderReturn => ({
         id: item.id, orderId: item.orderId, orderLineId: item.orderLineId, productName: item.productName,
-        quantity: quantity(item.quantity), reason: item.reason, policyRevision: item.policyRevision,
+        quantity: quantity(item.quantity), reasonCode: item.reasonCode ?? null, reason: item.reason, policyRevision: item.policyRevision,
         state: item.state, decisionReason: item.decisionReason ?? null, instructions: item.instructions ?? null,
         receiptReference: item.receiptReference ?? null, restock: typeof item.restock === 'boolean' ? item.restock : null,
         receivedAt: item.receivedAt ?? null, refundId: item.refundId ?? null, refundState: item.refundState ?? null,

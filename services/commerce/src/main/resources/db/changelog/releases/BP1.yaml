@@ -77,6 +77,12 @@
         "file": "../037-bp1-cancellation-reference.yaml",
         "relativeToChangelogFile": true
       }
+    },
+    {
+      "include": {
+        "file": "../064-bp1-return-reason-code.yaml",
+        "relativeToChangelogFile": true
+      }
     }
   ]
 }

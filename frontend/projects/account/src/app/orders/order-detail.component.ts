@@ -4,7 +4,7 @@ import { timer, filter, switchMap, catchError, EMPTY, take } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute } from '@angular/router';
-import { OrderService, BackendOrder, OrderTracking, OrderReturns, OrderReturn, OrderItem, ReviewService, WriteReviewComponent } from 'shared-ui';
+import { OrderService, BackendOrder, OrderTracking, OrderReturns, OrderReturn, OrderItem, ReviewService, WriteReviewComponent, RETURN_REASONS, ReturnReasonCode, returnReasonLabel } from 'shared-ui';
 import { 
   LucideArrowLeft, LucideXCircle, LucideTruck
 } from '@lucide/angular';
@@ -142,7 +142,7 @@ import {
                   <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p class="text-sm font-semibold text-ink">{{ item.productName }} &times; {{ item.quantity }}</p>
-                      <p class="text-xs text-muted-ink">Requested {{ formatDate(item.createdAt) }}</p>
+                      <p class="text-xs text-muted-ink">Requested {{ formatDate(item.createdAt) }}<span *ngIf="item.reasonCode"> &middot; {{ reasonLabel(item.reasonCode) }}</span></p>
                     </div>
                     <span class="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-ink">{{ returnStateLabel(item.state) }}</span>
                   </div>
@@ -166,6 +166,7 @@ import {
                       {{ line.name }} ({{ line.availableQuantity }} available)
                     </option>
                   </select>
+                  <span *ngIf="selectedReturnLine()?.returnBy as returnBy" class="mt-1 block text-[11px] font-normal text-muted-ink">Return by {{ formatDate(returnBy) }}</span>
                 </label>
                 <label class="block text-xs font-semibold text-ink">
                   Quantity
@@ -173,7 +174,14 @@ import {
                 </label>
                 <label class="block text-xs font-semibold text-ink">
                   Reason
-                  <textarea rows="3" maxlength="500" [(ngModel)]="returnReason" placeholder="Tell us what is wrong with the product" class="mt-1 w-full rounded-xl border border-hairline bg-white px-3 py-2 text-sm font-normal focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"></textarea>
+                  <select [(ngModel)]="returnReasonCode" class="mt-1 w-full rounded-xl border border-hairline bg-white px-3 py-2 text-sm font-normal focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20">
+                    <option value="" disabled>Select a reason</option>
+                    <option *ngFor="let reason of returnReasons" [value]="reason.code">{{ reason.label }}</option>
+                  </select>
+                </label>
+                <label class="block text-xs font-semibold text-ink">
+                  Details
+                  <textarea rows="3" maxlength="500" [(ngModel)]="returnReason" placeholder="Describe the problem (at least 10 characters)" class="mt-1 w-full rounded-xl border border-hairline bg-white px-3 py-2 text-sm font-normal focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"></textarea>
                 </label>
                 <p *ngIf="returnError()" role="alert" class="text-xs text-rose-700">{{ returnError() }}</p>
                 <button (click)="submitReturn()" [disabled]="returning()" class="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
@@ -181,7 +189,10 @@ import {
                 </button>
               </div>
 
-              <p *ngIf="returns()!.delivered && !returnableLines().length && !returns()!.requests.length" class="mt-3 text-xs text-muted-ink">
+              <p *ngIf="returns()!.delivered && !returnableLines().length && closedWindow() as closedOn" class="mt-3 text-xs text-muted-ink">
+                The return window closed on {{ formatDate(closedOn) }}. For faults covered by warranty, contact support with your order number.
+              </p>
+              <p *ngIf="returns()!.delivered && !returnableLines().length && !closedWindow() && !returns()!.requests.length" class="mt-3 text-xs text-muted-ink">
                 No delivered quantity remains available to return.
               </p>
             </div>
@@ -239,6 +250,16 @@ export class OrderDetailComponent implements OnInit {
   returnLineId = '';
   returnQuantity = 1;
   returnReason = '';
+  returnReasonCode: ReturnReasonCode | '' = '';
+  readonly returnReasons = RETURN_REASONS;
+  reasonLabel(code: string | null) { return returnReasonLabel(code); }
+
+  /** Latest passed return deadline when no product can still be returned, else null. */
+  closedWindow(): string | null {
+    const now = Date.now();
+    const passed = (this.returns()?.lines ?? []).map(line => line.returnBy).filter((d): d is string => !!d && Date.parse(d) <= now);
+    return passed.length ? passed.sort().at(-1)! : null;
+  }
 
   ngOnInit() {
     const id = this.route.snapshot.paramMap.get("id") ?? this.route.snapshot.paramMap.get("orderId") ?? "";
@@ -311,12 +332,13 @@ export class OrderDetailComponent implements OnInit {
     const order = this.order();
     const line = this.selectedReturnLine();
     const quantity = Number(this.returnQuantity);
-    if (!order || !line || !Number.isFinite(quantity) || quantity <= 0 || quantity > line.availableQuantity) return;
+    if (!order || !line || !this.returnReasonCode || !Number.isFinite(quantity) || quantity <= 0 || quantity > line.availableQuantity) return;
     this.returning.set(true);
-    this.orderSvc.requestReturn(order.orderId, line.orderLineId, quantity, this.returnReason.trim()).subscribe(item => {
+    this.orderSvc.requestReturn(order.orderId, line.orderLineId, quantity, this.returnReasonCode, this.returnReason.trim()).subscribe(item => {
       this.returning.set(false);
       if (item) {
         this.returnReason = '';
+        this.returnReasonCode = '';
         this.returnQuantity = this.scaleStep();
         this.loadReturns(order.orderId);
       }
