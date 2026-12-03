@@ -137,6 +137,11 @@ run "stage_owns_the_ses_identity_and_keycloak_may_reach_smtp" {
   variables {
     manage_email_identity = true
   }
+  # The import block adopts an existing console-created identity.
+  override_resource {
+    target = aws_sesv2_email_identity.sender[0]
+    values = { email_identity = "nigson.com" }
+  }
   assert {
     condition     = aws_sesv2_email_identity.sender[0].email_identity == "nigson.com" && length(aws_route53_record.dkim) == 0
     error_message = "Stage creates the nigson.com identity; its zone (stage.nigson.com) cannot hold the DKIM records."
