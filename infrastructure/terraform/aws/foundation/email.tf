@@ -19,6 +19,15 @@ resource "aws_sesv2_email_identity" "sender" {
   dkim_signing_attributes { next_signing_key_length = "RSA_2048_BIT" }
 }
 
+# Adopt an identity created earlier in the SES console instead of failing with
+# AlreadyExists; keeping it keeps its DKIM tokens and the DNS already published.
+# A no-op once the identity is in state.
+import {
+  for_each = var.manage_email_identity ? toset([local.email_domain]) : toset([])
+  to       = aws_sesv2_email_identity.sender[0]
+  id       = each.value
+}
+
 data "aws_sesv2_email_identity" "sender" {
   count          = var.manage_email_identity ? 0 : 1
   email_identity = local.email_domain
