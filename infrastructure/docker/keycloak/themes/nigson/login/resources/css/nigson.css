@@ -132,3 +132,230 @@ a,
     border-radius: 0.75rem;
   }
 }
+
+/* Auth shell: brand panel beside the form, as on the web app's sign-in and sign-up pages. */
+.nigson-auth {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nigson-brand {
+  position: relative;
+  display: none;
+  overflow: hidden;
+  color: #fff;
+  background: #111;
+}
+
+.nigson-brand-image,
+.nigson-brand-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.nigson-brand-image {
+  object-fit: cover;
+  opacity: 0.55;
+}
+
+.nigson-brand-shade {
+  background: linear-gradient(180deg, rgb(17 17 17 / 35%), rgb(17 17 17 / 85%));
+}
+
+.nigson-brand-top,
+.nigson-brand-copy {
+  position: relative;
+  padding: 2.5rem;
+}
+
+.nigson-brand-top {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.nigson-mark {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 0.45rem;
+  background: var(--nigson-red);
+  letter-spacing: 0;
+}
+
+.nigson-brand-copy {
+  position: absolute;
+  bottom: 0;
+}
+
+.nigson-brand-eyebrow {
+  margin: 0 0 0.75rem;
+  color: #ff8a8f;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.nigson-brand-title {
+  margin: 0 0 1rem;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.nigson-brand-body {
+  max-width: 28rem;
+  margin: 0;
+  color: rgb(255 255 255 / 80%);
+  line-height: 1.6;
+}
+
+.nigson-main {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .nigson-auth {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .nigson-brand {
+    display: block;
+  }
+
+  /* The brand panel carries the logo on wide screens. */
+  .nigson-auth #kc-header-wrapper::before {
+    display: none;
+  }
+}
+
+/* Registration form: app wording, two-column name row, email first. */
+.nigson-eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--nigson-red);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.nigson-subtitle,
+.nigson-footnote,
+.nigson-hint {
+  color: var(--nigson-muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.nigson-hint {
+  display: block;
+  margin-top: 0.35rem;
+}
+
+.nigson-footnote {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid #ececec;
+}
+
+#kc-register-form {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+}
+
+#kc-register-form > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+#kc-register-form > .form-group:has(#firstName),
+#kc-register-form > .form-group:has(#lastName) {
+  flex: 1 1 calc(50% - 0.5rem);
+  order: 1;
+}
+
+#kc-register-form > .form-group:has(#email) {
+  order: 2;
+}
+
+#kc-register-form > .form-group:has(#password) {
+  order: 3;
+}
+
+#kc-register-form > .form-group:has(#password-confirm) {
+  order: 4;
+}
+
+#kc-register-form > #kc-form-buttons,
+#kc-register-form > .form-group:has(#kc-form-buttons) {
+  order: 10;
+}
+
+#kc-register-form > .form-group:has(#kc-form-options) {
+  order: 11;
+}
+
+@media (max-width: 479px) {
+  #kc-register-form > .form-group:has(#firstName),
+  #kc-register-form > .form-group:has(#lastName) {
+    flex-basis: 100%;
+  }
+}
+
+/* Password show/hide (eye) toggle sits inside the field. */
+.pf-c-input-group {
+  position: relative;
+}
+
+.pf-c-input-group .pf-c-button.pf-m-control {
+  position: absolute;
+  top: 0;
+  right: 0.25rem;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--nigson-muted);
+}
+
+.pf-c-input-group .pf-c-button.pf-m-control::after {
+  border: 0;
+}
+
+.pf-c-input-group .pf-c-button.pf-m-control:hover,
+.pf-c-input-group .pf-c-button.pf-m-control:focus-visible {
+  color: var(--nigson-red);
+}
+
+.pf-c-input-group input {
+  padding-right: 2.75rem;
+}
+
+#kc-register-form input[type="submit"] {
+  width: 100%;
+  min-height: 2.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--nigson-red);
+  color: #fff;
+  font-weight: 700;
+}
+
+#kc-register-form input[type="submit"]:hover {
+  background: var(--nigson-red-deep);
+}
+
+.nigson-have-account {
+  color: var(--nigson-muted);
+}
+
+.nigson-have-account a {
+  font-weight: 700;
+}

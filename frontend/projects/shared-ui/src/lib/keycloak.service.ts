@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, of } from 'rxjs';
-import { SessionService } from './session.service';
+import { SessionService, signupUrl } from './session.service';
 
 /** Keycloak is reached only by the Java BFF; no browser token/admin API calls. */
 export interface KeycloakLoginResult { success: boolean; error?: string; }
@@ -14,9 +14,9 @@ export class KeycloakService {
     return Promise.resolve();
   }
 
-  /** Registration is not exposed by the current Java BFF contract. */
-  redirectToRegister(_returnUrl = '/account'): Promise<void> {
-    window.location.assign('/auth/signup');
+  /** Local: the in-app form; elsewhere identity's registration page. */
+  redirectToRegister(returnUrl = '/account'): Promise<void> {
+    window.location.assign(signupUrl(returnUrl));
     return Promise.resolve();
   }
 

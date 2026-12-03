@@ -90,12 +90,27 @@ export interface OrdersPage {
 /** API-237..242 delivered-product return request and status view. */
 export type ReturnState = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'RECEIVED';
 
+/** Return reason categories (API-238 reasonCode); the free-text reason carries the details. */
+export type ReturnReasonCode = 'DEFECTIVE' | 'DAMAGED_IN_TRANSIT' | 'WRONG_ITEM' | 'NOT_AS_DESCRIBED' | 'CHANGED_MIND';
+export const RETURN_REASONS: ReadonlyArray<{ code: ReturnReasonCode; label: string }> = [
+  { code: 'DEFECTIVE', label: 'Faulty or not working' },
+  { code: 'DAMAGED_IN_TRANSIT', label: 'Arrived damaged' },
+  { code: 'WRONG_ITEM', label: 'Wrong item received' },
+  { code: 'NOT_AS_DESCRIBED', label: 'Not as described' },
+  { code: 'CHANGED_MIND', label: 'Changed my mind (unused, original packaging)' },
+];
+export function returnReasonLabel(code: string | null | undefined): string {
+  return RETURN_REASONS.find(reason => reason.code === code)?.label ?? 'Other';
+}
+
 export interface ReturnLine {
   orderLineId: string;
   name: string;
   orderedQuantity: number;
   availableQuantity: number;
   quantityScale: number;
+  /** End of the return window for this product, or null when no window applies. */
+  returnBy: string | null;
 }
 
 export interface OrderReturn {
@@ -104,6 +119,7 @@ export interface OrderReturn {
   orderLineId: string;
   productName: string;
   quantity: number;
+  reasonCode: ReturnReasonCode | null;
   reason: string;
   policyRevision: string;
   state: ReturnState;
@@ -116,6 +132,8 @@ export interface OrderReturn {
   refundState: string | null;
   version: number;
   createdAt: string;
+  /** Most a refund for this return may be: what was paid for the returned units, delivery excluded. */
+  returnValue: number;
 }
 
 export interface OrderReturns {
@@ -259,7 +277,7 @@ export class OrderService {
   }
 
   /** API-238: Reserve one product and exact quantity; a lost response reuses the same key and version. */
-  requestReturn(orderId: string, lineId: string, quantity: number, reason: string): Observable<OrderReturn | null> {
+  requestReturn(orderId: string, lineId: string, quantity: number, reasonCode: ReturnReasonCode, reason: string): Observable<OrderReturn | null> {
     this.returnError.set(null);
     return this.getReturns(orderId).pipe(
       switchMap(view => {
@@ -267,14 +285,14 @@ export class OrderService {
           this.returnError.set('Returns are available only after the order has been delivered.');
           return of(null);
         }
-        const identity = `${orderId}:${lineId}:${quantity}:${reason}`;
+        const identity = `${orderId}:${lineId}:${quantity}:${reasonCode}:${reason}`;
         let key = this.returnKeys.get(identity);
         if (!key) {
           key = crypto.randomUUID();
           this.returnKeys.set(identity, key);
         }
         return this.http.post<any>(`/api/v1/orders/${orderId}/returns`,
-          { orderLineId: lineId, quantity: String(quantity), reason },
+          { orderLineId: lineId, quantity: String(quantity), reasonCode, reason },
           { headers: new HttpHeaders({ 'If-Match': `"${view.orderVersion}"`, 'Idempotency-Key': key }) })
           .pipe(
             map(raw => this.mapReturn(raw)),
@@ -286,7 +304,9 @@ export class OrderService {
                 : code === 'VERSION_MISMATCH'
                   ? 'The order changed. Refresh its latest status before requesting a return.'
                   : code === 'ORDER_RULE_VIOLATION'
-                    ? 'The requested quantity exceeds the delivered, unreturned quantity.'
+                    ? (err?.error?.violations ?? []).some((v: any) => v?.code === 'RETURN_WINDOW_CLOSED')
+                      ? 'The return window for this product has closed.'
+                      : 'The requested quantity exceeds the delivered, unreturned quantity.'
                     : 'We could not confirm your return request. Retry to check the same request.');
               if (code === 'VERSION_MISMATCH') this.returnKeys.delete(identity);
               return of(null);
@@ -307,7 +327,8 @@ export class OrderService {
         name: line.name,
         orderedQuantity: quantity(line.orderedQuantity),
         availableQuantity: quantity(line.availableQuantity),
-        quantityScale: Number(line.quantityScale ?? 0) || 0
+        quantityScale: Number(line.quantityScale ?? 0) || 0,
+        returnBy: line.returnBy ?? null
       })),
       requests: (raw?.requests ?? []).map((item: any) => this.mapReturn(item)),
       refundableAmount: quantity(raw?.refundableAmount),
@@ -322,6 +343,7 @@ export class OrderService {
       orderLineId: raw?.orderLineId ?? '',
       productName: raw?.productName ?? '',
       quantity: Number(raw?.quantity ?? 0) || 0,
+      reasonCode: raw?.reasonCode ?? null,
       reason: raw?.reason ?? '',
       policyRevision: raw?.policyRevision ?? '',
       state: raw?.state,
@@ -333,7 +355,8 @@ export class OrderService {
       refundId: raw?.refundId ?? null,
       refundState: raw?.refundState ?? null,
       version: Number(raw?.version ?? 0) || 0,
-      createdAt: raw?.createdAt ?? ''
+      createdAt: raw?.createdAt ?? '',
+      returnValue: Number(raw?.returnValue ?? 0) || 0
     };
   }
 

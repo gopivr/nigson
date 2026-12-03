@@ -2,7 +2,7 @@ import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { EMPTY, switchMap, finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService, AdminHeadingComponent, BadgeComponent, statusTone, AdminOrder, OrderReturn, OrderReturns } from 'shared-ui';
+import { AdminService, AdminHeadingComponent, BadgeComponent, statusTone, AdminOrder, OrderReturn, OrderReturns, returnReasonLabel } from 'shared-ui';
 import { LucideEye } from '@lucide/angular';
 
 @Component({
@@ -133,10 +133,11 @@ import { LucideEye } from '@lucide/angular';
                 </div>
                 <lib-badge tone="neutral">{{ item.state }}</lib-badge>
               </div>
-              <p class="mt-2 text-xs text-muted-ink">Customer reason: {{ item.reason }}</p>
+              <p class="mt-2 text-xs text-muted-ink">Customer reason: <span *ngIf="item.reasonCode" class="font-semibold text-ink">{{ reasonLabel(item.reasonCode) }} &ndash; </span>{{ item.reason }}</p>
               <p *ngIf="item.decisionReason" class="mt-1 text-xs text-muted-ink">Decision: {{ item.decisionReason }}</p>
               <p *ngIf="item.instructions" class="mt-1 text-xs text-muted-ink">Instructions: {{ item.instructions }}</p>
               <p *ngIf="item.receiptReference" class="mt-1 text-xs text-muted-ink">Receipt: <span class="font-mono">{{ item.receiptReference }}</span> &bull; {{ item.restock ? 'Restocked' : 'Not restocked' }}</p>
+              <p class="mt-1 text-xs text-muted-ink">Returned items value: <span class="font-semibold text-ink">{{ money(item.returnValue) }}</span> (delivery excluded)</p>
               <p *ngIf="item.refundId" class="mt-1 text-xs text-muted-ink">Refund: {{ item.refundState }} ({{ item.refundId }})</p>
               <div class="mt-2 flex flex-wrap gap-2">
                 <ng-container *ngIf="item.state === 'REQUESTED' && canOperateOrders()">
@@ -169,7 +170,7 @@ import { LucideEye } from '@lucide/angular';
               </label>
             </ng-container>
             <label *ngIf="returnAction() === 'REFUND'" class="mb-2 block text-xs font-semibold">Refund amount (NGN)
-              <input type="number" min="0.01" step="0.01" [(ngModel)]="refundAmount" class="mt-1 w-full rounded-lg border border-hairline px-3 py-2 text-sm font-normal">
+              <input type="number" min="0.01" step="0.01" [max]="selectedRefundCap()" [(ngModel)]="refundAmount" class="mt-1 w-full rounded-lg border border-hairline px-3 py-2 text-sm font-normal">
             </label>
             <p *ngIf="returnError()" role="alert" class="mb-2 text-xs text-rose-700">{{ returnError() }}</p>
             <div class="flex gap-2">
@@ -222,6 +223,7 @@ export class AdminOrdersComponent implements OnInit {
   readonly reviewingRefund = signal(false);
   readonly refundError = signal<string | null>(null);
   readonly returns = signal<OrderReturns | null>(null);
+  reasonLabel(code: string | null) { return returnReasonLabel(code); }
   readonly returnsLoading = signal(false);
   readonly returnAction = signal<'APPROVE' | 'REJECT' | 'RECEIVE' | 'REFUND' | null>(null);
   readonly returnBusy = signal(false);
@@ -304,6 +306,20 @@ export class AdminOrdersComponent implements OnInit {
     return this.returns()?.requests.find(item => item.id === this.selectedReturnId) ?? null;
   }
 
+  /** A return refund may not exceed the returned items' paid value or the order's remaining refundable balance. */
+  refundCap(item: OrderReturn): number {
+    return Math.min(item.returnValue, this.returns()?.refundableAmount ?? 0);
+  }
+
+  selectedRefundCap(): number {
+    const selected = this.selectedReturn();
+    return selected ? this.refundCap(selected) : 0;
+  }
+
+  money(value: number): string {
+    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value);
+  }
+
   beginReturn(item: OrderReturn, action: 'APPROVE' | 'REJECT' | 'RECEIVE' | 'REFUND') {
     this.selectedReturnId = item.id;
     this.returnAction.set(action);
@@ -312,7 +328,8 @@ export class AdminOrdersComponent implements OnInit {
     this.returnInstructions = '';
     this.receiptReference = '';
     this.restock = false;
-    this.refundAmount = action === 'REFUND' ? (this.returns()?.refundableAmount ?? 0).toFixed(2) : '';
+    // Default to what was paid for the returned units, never the whole remaining order balance.
+    this.refundAmount = action === 'REFUND' ? this.refundCap(item).toFixed(2) : '';
   }
 
   cancelReturnAction() {
@@ -350,8 +367,9 @@ export class AdminOrdersComponent implements OnInit {
       return;
     }
     const amount = Number(this.refundAmount);
-    if (action === 'REFUND' && (!Number.isFinite(amount) || amount <= 0 || amount > (this.returns()?.refundableAmount ?? 0))) {
-      this.returnError.set('Enter a refund amount within the remaining refundable amount.');
+    const selected = this.selectedReturn();
+    if (action === 'REFUND' && (!selected || !Number.isFinite(amount) || amount <= 0 || amount > this.refundCap(selected))) {
+      this.returnError.set(`Enter a refund amount up to ${this.money(selected ? this.refundCap(selected) : 0)}, the value paid for the returned items.`);
       return;
     }
     if (action === 'REFUND') {

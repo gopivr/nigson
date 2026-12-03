@@ -10,11 +10,12 @@ class ReturnValuesTest {
  private static final UUID LINE=UUID.fromString("00000000-0000-0000-0000-000000000001");
 
  @Test void requestsAreClosedScaledAndBounded(){
-  String body="{\"orderLineId\":\""+LINE+"\",\"quantity\":\"2.000\",\"reason\":\"Synthetic damaged product return\"}";
+  String body="{\"orderLineId\":\""+LINE+"\",\"quantity\":\"2.000\",\"reasonCode\":\"DEFECTIVE\",\"reason\":\"Synthetic damaged product return\"}";
   var request=ReturnValues.request(EventCodec.JSON.readTree(body));
   assertThat(request.orderLineId()).isEqualTo(LINE);
   assertThat(request.quantity()).isEqualTo("2");
-  for(String invalid:List.of(body.replace("2.000","0"),body.replace("\"Synthetic damaged product return\"","\"short\""),body.replace("}",",\"customerId\":null}"))){
+  assertThat(request.reasonCode()).isEqualTo("DEFECTIVE");
+  for(String invalid:List.of(body.replace("2.000","0"),body.replace("\"Synthetic damaged product return\"","\"short\""),body.replace("}",",\"customerId\":null}"),body.replace("DEFECTIVE","BROKEN"),body.replace(",\"reasonCode\":\"DEFECTIVE\"",""))){
    assertThatThrownBy(()->ReturnValues.request(EventCodec.JSON.readTree(invalid))).hasMessage("VALIDATION_ERROR");
   }
  }

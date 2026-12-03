@@ -53,6 +53,19 @@ class IdentityOperationsTest(unittest.TestCase):
         for environment, allowed in [('stage', True), ('prod', True), ('qa', False), ('test', False)]:
             policy = realm_policy('nigson-' + environment, 'https://shop.nigson.com/bff/callback', 1, 'rev', environment, 3600)
             self.assertIs(policy['registrationAllowed'], allowed, environment)
+            # The themed page registers by email with the same 12-character minimum as the app.
+            self.assertIs(policy.get('registrationEmailAsUsername', False), allowed, environment)
+            self.assertEqual('length(12)' in policy.get('passwordPolicy', ''), allowed, environment)
+    def test_registration_page_is_themed_like_the_web_app(self):
+        theme=ROOT/'infrastructure/docker/keycloak/themes/nigson/login'
+        register=(theme/'register.ftl').read_text(); layout=(theme/'template.ftl').read_text()
+        messages=(theme/'messages/messages_en.properties').read_text()
+        self.assertIn('nigsonPasswordHint',register); self.assertIn('url.loginUrl',register)
+        self.assertIn('passwordVisibility.js',register)
+        self.assertIn('nigson-brand',layout); self.assertTrue((theme/'resources/img/hero-accessories.jpg').is_file())
+        self.assertIn('doRegister=Create account',messages)
+        # Passwords are posted only to Keycloak's own registration action.
+        self.assertIn('action="${url.registrationAction}"',register)
     def test_email_verification_on_stage_and_prod_without_secrets_in_the_policy(self):
         for environment, required in [('stage', True), ('prod', True), ('qa', False), ('test', False)]:
             policy = realm_policy('nigson-' + environment, 'https://shop.nigson.com/bff/callback', 1, 'rev', environment, 3600)

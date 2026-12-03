@@ -2,9 +2,9 @@ import { CommonModule } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LucideEye, LucideEyeOff } from '@lucide/angular';
-import { BFF_BASE, registerUrl } from 'shared-ui';
+import { BFF_BASE, inAppRegistration, registerUrl, safeReturnPath } from 'shared-ui';
 import { AuthShellComponent } from '../auth-shell/auth-shell.component';
 
 interface RegistrationRequest {
@@ -21,7 +21,8 @@ interface RegistrationRequest {
   template: `
     <app-auth-shell eyebrow="Create an account" title="Join Nigson"
       subtitle="Create your Nigson account. Your password is securely sent to our identity service and is never stored by this application." [hasFooter]="true">
-      <form *ngIf="!complete()" #signupForm="ngForm" (ngSubmit)="submit(signupForm)" class="flex flex-col gap-4">
+      <p *ngIf="redirecting" class="py-4 text-center text-sm text-muted-ink">Opening secure sign-up…</p>
+      <form *ngIf="!complete() && !redirecting" #signupForm="ngForm" (ngSubmit)="submit(signupForm)" class="flex flex-col gap-4">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">First name
             <input name="firstName" [(ngModel)]="firstName" required maxlength="80" autocomplete="given-name"
@@ -80,6 +81,15 @@ interface RegistrationRequest {
 })
 export class SignupComponent {
   private readonly http = inject(HttpClient);
+  // Outside local/test the in-app form has no backend: go straight to identity's page.
+  readonly redirecting = !inAppRegistration();
+
+  constructor() {
+    if (this.redirecting) {
+      const query = inject(ActivatedRoute).snapshot.queryParams;
+      window.location.replace(registerUrl(safeReturnPath(query['returnTo'] || query['redirect']) ?? '/account'));
+    }
+  }
   readonly submitting = signal(false);
   readonly complete = signal(false);
   readonly error = signal<string | null>(null);

@@ -23,3 +23,15 @@ Separate the public OIDC issuer used in token validation and browser redirects f
 - `make local-up` and `make run-core` idempotently configure only the named local registration client and its one role; they preserve existing Keycloak users and data.
 - Duplicate emails receive the same 202 response as newly created accounts; malformed/password-policy rejection and provider unavailability remain safe errors.
 - The local application does not yet send email verification or qualify production public signup.
+
+## Addendum: stage and production sign-up (2026-12)
+
+Outside local/test, "Create account" sends the browser straight to Keycloak's registration
+page (`/bff/login?action=register`); the in-app form at `/auth/signup` redirects there, so
+passwords are only ever posted to Keycloak. The `nigson` login theme
+(`infrastructure/docker/keycloak/themes/nigson/login`) gives that page the web app's look:
+the brand panel, two-column name row, email-first fields, eye toggles, 12-character hint and
+"Already have an account? Sign in" footer. The stage/prod realm registers by email
+(`registrationEmailAsUsername`) with `passwordPolicy` `length(12) and maxLength(128) and
+notEmail`, and keeps email verification. `register.ftl` and `template.ftl` are copies of the
+Keycloak 26.8.2 base templates; re-diff them when upgrading Keycloak.

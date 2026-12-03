@@ -30,6 +30,20 @@ export function registerUrl(returnTo: string = '/account'): string {
   return identityLoginUrl(safeReturnPath(returnTo) ?? '/account', 'register');
 }
 
+/**
+ * The app's own sign-up form posts to /bff/register, which exists only in local and test
+ * (ADR-023). Everywhere else "Create account" opens identity's themed registration page.
+ */
+export function inAppRegistration(): boolean {
+  return typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+}
+
+/** The "Create account" destination: the local in-app form, or identity's registration page. */
+export function signupUrl(returnTo: string = '/account'): string {
+  return inAppRegistration() ? '/auth/signup' : registerUrl(returnTo);
+}
+
 /** Where the Change password action sends the browser; identity renders the form. */
 export function changePasswordUrl(returnTo: string = PASSWORD_CHANGE_RETURN_PATH): string {
   return identityLoginUrl(safeReturnPath(returnTo) ?? PASSWORD_CHANGE_RETURN_PATH, 'password');

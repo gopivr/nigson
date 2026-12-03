@@ -10,6 +10,8 @@ checkout_enabled = true
 # approving them fails with FEATURE_DISABLED.
 settings = {
   NIGSON_PRICING_DISTRIBUTOR_ENTITLEMENT = "BUSINESS_PURCHASING"
+  # Customers may request a return up to 7 days after delivery (published Returns page).
+  NIGSON_RETURN_WINDOW_DAYS = "7"
 }
 secret_names = [
   "PAYSTACK_SECRET_KEY",

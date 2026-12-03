@@ -34,7 +34,7 @@ class OrderContracts(unittest.TestCase):
         self.assertFalse(s['AiOrderStatusInput']['additionalProperties']);self.assertFalse(s['AiOrderStatus']['additionalProperties'])
         self.assertEqual(set(s['AiOrderStatus']['properties']),{'orderNumber','status','fulfillmentStatus','trackingUrl'})
         for name in ['ReturnDTO','ReturnLineDTO','OrderReturnsDTO','ReturnRequestInput','ReturnReviewInput','ReturnReceiptInput','ReturnRefundInput']:self.assertFalse(s[name]['additionalProperties'],name)
-        self.assertEqual(set(s['ReturnDTO']['properties']),{'id','orderId','orderLineId','productName','quantity','reason','policyRevision','state','decisionReason','instructions','receiptReference','restock','receivedAt','refundId','refundState','version','createdAt'})
+        self.assertEqual(set(s['ReturnDTO']['properties']),{'id','orderId','orderLineId','productName','quantity','reasonCode','reason','policyRevision','state','decisionReason','instructions','receiptReference','restock','receivedAt','refundId','refundState','version','createdAt','returnValue'})
         self.assertEqual(set(s['OrderReturnsDTO']['properties']),{'orderId','orderVersion','delivered','lines','requests','refundableAmount','paystackRefundAvailable'})
         self.assertEqual(set(s['ReturnReceiptInput']['properties']),{'receiptReference','restock','reason'})
         self.assertEqual(s['OrderReturnsDTO']['properties']['requests']['maxItems'],100)

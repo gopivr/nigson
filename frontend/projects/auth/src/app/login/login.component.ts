@@ -1,7 +1,7 @@
-import {loginDestination, safeReturnPath} from 'shared-ui';
+import {loginDestination, safeReturnPath, signupUrl} from 'shared-ui';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LucideExternalLink, LucideLoader2 } from '@lucide/angular';
 import { AuthShellComponent } from '../auth-shell/auth-shell.component';
 import { SessionService } from 'shared-ui';
@@ -9,7 +9,7 @@ import { SessionService } from 'shared-ui';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, RouterLink, AuthShellComponent, LucideExternalLink, LucideLoader2],
+  imports: [CommonModule, AuthShellComponent, LucideExternalLink, LucideLoader2],
   template: `
     <app-auth-shell eyebrow="Authentication" title="Sign in to Nigson"
       subtitle="Continue to your secure Nigson account." [hasFooter]="true">
@@ -26,7 +26,7 @@ import { SessionService } from 'shared-ui';
         </button>
         <p class="text-xs leading-5 text-muted-ink">Your session stays on the Java backend. This page does not store passwords or identity tokens. If sign-in returns an authentication error, start Commerce with the local BFF security profile configured.</p>
       </div>
-      <div footer>New to Nigson? <a routerLink="/auth/signup" class="font-semibold text-brand hover:underline">Create an account</a></div>
+      <div footer>New to Nigson? <a [href]="createAccountUrl()" class="font-semibold text-brand hover:underline">Create an account</a></div>
     </app-auth-shell>
   `
 })
@@ -51,6 +51,10 @@ export class LoginComponent implements OnInit {
     return this.session.consumeLoginReturn() ?? loginDestination(this.session.roles(),this.requestedReturn());
   }
 
+
+  createAccountUrl(): string {
+    return signupUrl(this.requestedReturn());
+  }
 
   signIn(): void {
     this.redirecting.set(true);
