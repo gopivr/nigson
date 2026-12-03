@@ -1,7 +1,7 @@
 import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AdminService, AdminHeadingComponent, BadgeComponent, statusTone, AdminUser, BackendRole } from 'shared-ui';
+import { AdminService, AdminHeadingComponent, BadgeComponent, statusTone, AdminUser, BackendRole, ROLE_PERMISSIONS } from 'shared-ui';
 import { LucidePlus, LucidePencil, LucideX, LucideSearch } from '@lucide/angular';
 
 @Component({
@@ -108,7 +108,7 @@ import { LucidePlus, LucidePencil, LucideX, LucideSearch } from '@lucide/angular
 
     <!-- Edit User Modal -->
     <div *ngIf="editingUser()" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div class="w-full max-w-lg rounded-[24px] border border-gray-100 bg-white p-6 sm:p-8 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+      <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[24px] border border-gray-100 bg-white p-6 sm:p-8 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
         <!-- Modal Header -->
         <div class="mb-6 flex items-center justify-between border-b border-hairline pb-4">
           <div class="flex items-center gap-3">
@@ -120,8 +120,8 @@ import { LucidePlus, LucidePencil, LucideX, LucideSearch } from '@lucide/angular
               <p class="text-xs text-muted-ink">{{ editingUser()!.email }}</p>
             </div>
           </div>
-          <button (click)="closeEditModal()" class="grid h-8 w-8 place-items-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition-colors">
-            <svg lucideX class="h-4 w-4"></svg>
+          <button type="button" (click)="closeEditModal()" aria-label="Close" class="grid h-8 w-8 place-items-center rounded-full bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors">
+            <span aria-hidden="true" class="text-xl leading-none">×</span>
           </button>
         </div>
 
@@ -130,19 +130,28 @@ import { LucidePlus, LucidePencil, LucideX, LucideSearch } from '@lucide/angular
           <!-- Role Selector -->
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-muted-ink mb-1.5">Assigned Role</label>
-            <select
-              multiple [ngModel]="selectedRoles()"
-              (ngModelChange)="selectedRoles.set($event)"
-              class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm font-medium focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
-            >
-              <option *ngFor="let r of admin.roles()" [value]="r.id">{{ r.name }}</option>
-            </select>
+            <div class="max-h-48 overflow-y-auto rounded-xl border border-hairline bg-white p-2 space-y-1">
+              <label
+                *ngFor="let role of roleOptions"
+                [for]="'staff-role-' + role.id"
+                class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-ink cursor-pointer select-none hover:bg-surface-alt transition-colors"
+              >
+                <input
+                  [id]="'staff-role-' + role.id"
+                  type="checkbox"
+                  [checked]="selectedRoles().includes(role.id)"
+                  (change)="toggleRole(role.id, $any($event.target).checked)"
+                  class="h-4 w-4 shrink-0 rounded accent-brand"
+                />
+                <span>{{ role.label }}</span>
+              </label>
+            </div>
           </div>
 
           <!-- Role Access Preview -->
           <div class="rounded-xl border border-brand/20 bg-brand/5 p-3.5 text-xs">
-            <p class="font-bold text-brand">Permissions granted by {{ roleName(selectedRole()) }}:</p>
-            <p class="mt-1 text-gray-600 leading-relaxed">{{ getRoleDescription(selectedRole()) }}</p>
+            <p class="font-bold text-brand">Permissions granted by selected roles:</p>
+            <p class="mt-1 text-gray-600 leading-relaxed">{{ selectedRoleLabels() || 'Select at least one role.' }}</p>
           </div>
 
           <!-- Account Status -->
@@ -191,7 +200,7 @@ import { LucidePlus, LucidePencil, LucideX, LucideSearch } from '@lucide/angular
         </div>
 
         <!-- Footer Actions -->
-        <div class="mt-6 flex items-center justify-end gap-3 border-t border-hairline pt-4">
+        <div class="sticky bottom-0 z-10 mt-6 flex items-center justify-end gap-3 border-t border-hairline bg-white pt-4">
           <button
             (click)="closeEditModal()"
             class="rounded-xl bg-gray-100 px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-200 transition-colors"
@@ -199,12 +208,12 @@ import { LucidePlus, LucidePencil, LucideX, LucideSearch } from '@lucide/angular
             Cancel
           </button>
           <button
+            type="button"
             (click)="saveRole()"
             [disabled]="saving()"
-            class="flex items-center gap-2 rounded-xl bg-brand px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-600 disabled:opacity-50 shadow-sm"
+            class="min-w-36 rounded-xl bg-brand px-5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-deep disabled:opacity-50 shadow-sm"
           >
-            <span *ngIf="saving()">Saving...</span>
-            <span *ngIf="!saving()">Save Role Changes</span>
+            {{ saving() ? 'Saving…' : 'Save Role Changes' }}
           </button>
         </div>
       </div>
@@ -396,9 +405,24 @@ export class AdminUsersComponent implements OnInit {
   newSaving = signal(false);
   newError = signal<string | null>(null);
   newSuccess = signal<string | null>(null);
+  readonly roleOptions = Object.keys(ROLE_PERMISSIONS).map((id) => ({
+    id,
+    label: id.replaceAll('_', ' '),
+  }));
+  readonly selectedRoleLabels = computed(() =>
+    this.selectedRoles()
+      .map((id) => this.roleName(id))
+      .join(', ')
+  );
 
   ngOnInit() {
     this.admin.loadStaffUsers().subscribe();
+  }
+
+  roleId(role: any): string { return typeof role === 'string' ? role : role?.id ?? ''; }
+  roleLabel(role: any): string {
+    const id = this.roleId(role);
+    return (typeof role === 'object' && role?.name) || id.replaceAll('_', ' ');
   }
 
   filteredUsers = computed(() => {
@@ -563,9 +587,12 @@ export class AdminUsersComponent implements OnInit {
       }
 
   editUser(u: AdminUser) {
+    const roles = (u.roles?.length ? u.roles : u.roleId ? [u.roleId] : [])
+      .map((r) => (typeof r === 'string' ? r.toUpperCase() : ''))
+      .filter(Boolean);
     this.editingUser.set(u);
-    this.selectedRole.set(u.roleId);
-    this.selectedRoles.set([...(u.roles||[u.roleId])]);
+    this.selectedRole.set(roles[0] ?? '');
+    this.selectedRoles.set(roles);
     this.selectedStatus.set(u.status || 'Active');
     this.updateReason.set('Administrative role assignment update');
     this.errorMessage.set(null);
@@ -578,10 +605,21 @@ export class AdminUsersComponent implements OnInit {
     this.successMessage.set(null);
   }
 
+  toggleRole(roleId: string, checked: boolean) {
+    const roles = this.selectedRoles();
+    const next = checked ? [...new Set([...roles, roleId])] : roles.filter(role => role !== roleId);
+    this.selectedRoles.set(next);
+    this.selectedRole.set(next[0] ?? '');
+  }
+
   saveRole() {
     const user = this.editingUser();
     if (!user) return;
     const reason = this.updateReason().trim();
+    if (!this.selectedRoles().length) {
+      this.errorMessage.set('Select at least one staff role.');
+      return;
+    }
     if (!reason || reason.length < 10) {
       this.errorMessage.set('Please provide a reason of at least 10 characters for audit compliance.');
       return;

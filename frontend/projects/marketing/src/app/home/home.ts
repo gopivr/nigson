@@ -28,6 +28,12 @@ import { CatalogService, ShopService, CmsService, ProductCardComponent } from 's
     LucideChevronRight,
     ProductCardComponent
   ],
+  styles: [`
+    .lifestyle-title {
+      color: #fff !important;
+      text-shadow: 0 2px 14px rgb(0 0 0 / 55%);
+    }
+  `],
   templateUrl: './home.html',
 })
 export class HomeComponent implements OnInit, OnDestroy {
