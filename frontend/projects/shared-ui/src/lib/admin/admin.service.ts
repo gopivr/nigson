@@ -438,6 +438,7 @@ export class AdminService {
   readonly roles = signal<AdminRole[]>(Object.entries(ROLE_PERMISSIONS).map(([id, permissions]) => ({ id, name: id.replaceAll('_', ' '), permissions })));
   readonly admins = signal<AdminUser[]>([]);
   readonly products = signal<AdminProduct[]>([]);
+  readonly activeProducts = computed(() => this.products().filter(product => product.status !== 'ARCHIVED'));
   readonly pages = signal<AdminPage[]>([]);
   readonly reviews = signal<AdminReview[]>([]);
   readonly applications = signal<AdminApplication[]>([]);

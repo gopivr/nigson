@@ -51,9 +51,9 @@ import {
           </div>
         </div>
 
-        <div class="grid gap-8 lg:grid-cols-[260px_1fr]">
+        <div class="grid items-start gap-8 lg:grid-cols-[260px_1fr]">
           <!-- Sidebar -->
-          <aside class="h-fit rounded-2xl border border-hairline bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:self-start">
+          <aside class="account-sidebar h-fit rounded-2xl border border-hairline bg-white p-3 shadow-sm lg:sticky lg:top-24 lg:self-start">
             <nav class="flex flex-col space-y-1">
               <!-- Profile -->
               <a 

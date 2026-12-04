@@ -43,7 +43,7 @@ import { LucideEye } from '@lucide/angular';
           </tr>
         </thead>
         <tbody class="divide-y divide-hairline">
-          <tr *ngFor="let o of filteredOrders()" class="transition-colors hover:bg-surface-alt/30">
+          <tr *ngFor="let o of pagedOrders()" class="transition-colors hover:bg-surface-alt/30">
             <td class="px-6 py-4 whitespace-nowrap font-semibold">{{ o.number }}
               <span *ngIf="pickupCode(o.number) as code" class="mt-1 block text-xs font-normal text-muted-ink">Pickup code: <span class="font-mono font-semibold">{{ code }}</span></span>
             </td>
@@ -68,7 +68,11 @@ import { LucideEye } from '@lucide/angular';
             <td colspan="8" class="p-8 text-center text-muted-ink">No orders match this view.</td>
           </tr>
         </tbody>
-      </table>
+        </table>
+        <div *ngIf="filteredOrders().length > pageSize" class="flex items-center justify-between border-t border-hairline px-6 py-3 text-sm">
+          <span class="text-muted-ink">Page {{ orderPage() }} of {{ orderPageCount() }}</span>
+          <div class="flex gap-2"><button type="button" (click)="setOrderPage(orderPage() - 1)" [disabled]="orderPage() <= 1" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Previous</button><button type="button" (click)="setOrderPage(orderPage() + 1)" [disabled]="orderPage() >= orderPageCount()" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Next</button></div>
+        </div>
     </div>
 
     <!-- Order management drawer -->
@@ -205,6 +209,8 @@ import { LucideEye } from '@lucide/angular';
   `
 })
 export class AdminOrdersComponent implements OnInit {
+  readonly pageSize = 10;
+  readonly orderPageIndex = signal(1);
   ngOnInit() {
     this.admin.loadStaffOrders().subscribe();
   }
@@ -480,6 +486,10 @@ export class AdminOrdersComponent implements OnInit {
     else if (tab !== 'All') list = list.filter(o => this.progress(o) === tab);
     return list;
   });
+  orderPageCount = computed(() => Math.max(1, Math.ceil(this.filteredOrders().length / this.pageSize)));
+  orderPage = computed(() => Math.min(this.orderPageIndex(), this.orderPageCount()));
+  pagedOrders = computed(() => { const page = this.orderPage(); const start = (page - 1) * this.pageSize; return this.filteredOrders().slice(start, start + this.pageSize); });
+  setOrderPage(page: number): void { this.orderPageIndex.set(Math.max(1, Math.min(page, this.orderPageCount()))); }
 
   /** Must match Commerce JdbcShipmentRepository.pickupCode: last 10 alphanumeric order-number characters. */
   pickupCode(orderNumber: string): string | null {

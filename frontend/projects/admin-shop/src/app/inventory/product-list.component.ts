@@ -12,7 +12,7 @@ import { RouterLink } from '@angular/router';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, AdminHeadingComponent, LucidePlus, LucidePencil, LucideTrash2, LucideSearch, LucideEye],
   template: `
-    <lib-admin-heading title="Products" [subtitle]="admin.products().length + ' products tracked in inventory'">
+    <lib-admin-heading title="Products" [subtitle]="admin.activeProducts().length + ' products tracked in inventory'">
       <a *ngIf="admin.session.hasRole('ADMIN')" routerLink="/admin/inventory/products/import" class="rounded-full border border-hairline px-4 py-2 text-sm font-semibold">Import CSV</a>
       <button type="button" (click)="refresh()" [disabled]="refreshing()" class="rounded-full border border-hairline px-4 py-2 text-sm font-semibold disabled:opacity-50">{{refreshing() ? 'Refreshing...' : 'Refresh'}}</button>
       <a routerLink="new" class="flex h-10 items-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-white transition-colors hover:bg-brand-600 shadow-sm">
@@ -34,8 +34,11 @@ import { RouterLink } from '@angular/router';
         <option>All brands</option>
       </select>
       
-      <select class="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm text-ink shadow-sm outline-none focus:border-gray-300 focus:ring-4 focus:ring-gray-100">
-        <option>All</option>
+      <select [(ngModel)]="selectedStatus" class="rounded-full border border-gray-200 bg-white px-4 py-2 text-sm text-ink shadow-sm outline-none focus:border-gray-300 focus:ring-4 focus:ring-gray-100">
+        <option value="Active">Active</option>
+        <option value="Draft">Draft</option>
+        <option value="Archived">Archived</option>
+        <option value="All">All statuses</option>
       </select>
     </div>
     
@@ -86,7 +89,7 @@ import { RouterLink } from '@angular/router';
                   <a [routerLink]="[p.id || p.sku, 'edit']" class="grid h-8 w-8 place-items-center rounded-full border border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-900 transition-all shadow-sm" title="Edit">
                     <svg lucidePencil class="h-3.5 w-3.5"></svg>
                   </a>
-                  <button *ngIf="admin.session.hasRole('CONTENT_PUBLISHER')" (click)="deleteProduct(p)" class="grid h-8 w-8 place-items-center rounded-full border border-red-100 bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-600 transition-all shadow-sm" title="Delete">
+                  <button *ngIf="admin.session.hasRole('CONTENT_PUBLISHER') && p.status !== 'ARCHIVED'" (click)="deleteProduct(p)" class="grid h-8 w-8 place-items-center rounded-full border border-red-100 bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-600 transition-all shadow-sm" title="Delete">
                     <svg lucideTrash2 class="h-3.5 w-3.5"></svg>
                   </button>
                 </div>
@@ -131,7 +134,16 @@ export class ProductListComponent implements OnInit {
   });
 
   filteredProducts = computed(() => {
-    let list = this.admin.products().filter(p => p.status !== 'ARCHIVED');
+    const status = this.selectedStatus();
+    const isArchived = status === 'Archived';
+    const isActive = status === 'Active';
+    const isDraft = status === 'Draft';
+    let list = this.admin.products().filter(p =>
+      status === 'All' ||
+      (isArchived && p.status === 'ARCHIVED') ||
+      (isActive && (p.status === 'ACTIVE' || p.status === 'Active')) ||
+      (isDraft && (p.status === 'DRAFT' || p.status === 'Draft'))
+    );
     const q = this.searchQuery().toLowerCase();
     if (q) {
       list = list.filter(p => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
@@ -142,6 +154,7 @@ export class ProductListComponent implements OnInit {
     }
     return list;
   });
+  selectedStatus = signal('Active');
 
   deleteProduct(p: any) {
     if (!confirm(`Are you sure you want to delete "${p.name}"?`)) return;

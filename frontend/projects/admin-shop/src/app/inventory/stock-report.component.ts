@@ -56,7 +56,7 @@ export class StockReportComponent implements OnInit {
   }
 
   filteredProducts = computed(() => {
-    const list = this.admin.products();
+    const list = this.admin.activeProducts();
     if (this.isOutOfStock()) {
       return list.filter(p => (p.available ?? 0) <= 0);
     }
