@@ -346,7 +346,7 @@ and fail closed until set:
 |---|---|
 | `NIGSON_PRICING_DISTRIBUTOR_ENTITLEMENT` (commerce) | Distributor approval returns `FEATURE_DISABLED` |
 | `NIGSON_RETURN_WINDOW_DAYS` (commerce; stage and prod: 7) | Return requests stay open after delivery (no window) |
-| `NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES`, `NIGSON_DISTRIBUTOR_RECIPIENT_GROUP`, `NIGSON_LEAD_RECIPIENT_GROUP` (experience) | No required documents; no staff routing |
+| `NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES`, `NIGSON_DISTRIBUTOR_RECIPIENT_GROUP`, `NIGSON_LEAD_RECIPIENT_GROUP` (experience) | No required documents; no staff routing. Without `NIGSON_LEAD_RECIPIENT_GROUP` (stage/prod: `sales-triage`), `POST /api/v1/quote-requests` returns `FEATURE_DISABLED`; staff links use `NIGSON_LEAD_ADMIN_BASE_URL`, set to the site origin by Terraform |
 | `NIGSON_LEADS_ANTISPAM_MODE=google-recaptcha-v3` + `NIGSON_LEADS_RECAPTCHA_HOSTNAMES` (experience settings) and `NIGSON_LEADS_RECAPTCHA_SECRET` (experience `secret_names`) | Public lead and quote submissions are refused |
 
 ## Monthly cost (stage, eu-west-1, always on)

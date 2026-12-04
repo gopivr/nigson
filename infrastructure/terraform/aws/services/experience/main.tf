@@ -35,6 +35,8 @@ module "experience" {
     NIGSON_EVENT_DLQ            = local.queue.dlq_url
     NIGSON_COMMERCE_PRIVATE_URL = "http://commerce.${local.p.namespace_name}:8081"
     NIGSON_PUBLIC_WEB_BASE_URL  = "https://${local.p.zone_name}"
+    # Staff links in lead/quote notification context point at this site.
+    NIGSON_LEAD_ADMIN_BASE_URL = "https://${local.p.zone_name}"
     # CMS publication: content is published to the NG market, and published links may
     # only point to this site or the reviewed hosts in content_allowed_hosts.
     NIGSON_CONTENT_MARKET_CODES  = "NG"
