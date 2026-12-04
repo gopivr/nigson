@@ -35,7 +35,6 @@ repository secrets (or copy them into each environment).
 | Secret | `AWS_ACCOUNT_ID` | twelve-digit account ID |
 | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | provisioner credentials |
 | Variable | `AWS_REGION` | e.g. `eu-west-1` (default) |
-| Variable | `NIGSON_GOOGLE_RECAPTCHA_SITE_KEY` | public reCAPTCHA site key; its allowed domains must include `nigson.com` (prod) and `stage.nigson.com` |
 
 ## Deploy order
 
@@ -347,8 +346,6 @@ and fail closed until set:
 | `NIGSON_PRICING_DISTRIBUTOR_ENTITLEMENT` (commerce) | Distributor approval returns `FEATURE_DISABLED` |
 | `NIGSON_RETURN_WINDOW_DAYS` (commerce; stage and prod: 7) | Return requests stay open after delivery (no window) |
 | `NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES`, `NIGSON_DISTRIBUTOR_RECIPIENT_GROUP`, `NIGSON_LEAD_RECIPIENT_GROUP` (experience) | No required documents; no staff routing. Without `NIGSON_LEAD_RECIPIENT_GROUP` (stage/prod: `sales-triage`), `POST /api/v1/quote-requests` returns `FEATURE_DISABLED`; staff links use `NIGSON_LEAD_ADMIN_BASE_URL`, set to the site origin by Terraform |
-| `NIGSON_LEADS_RECAPTCHA_SECRET` (experience secret) | Contact form and enquiries return 503 "Google reCAPTCHA verification is not configured". Store the reCAPTCHA v3 secret key paired with the `NIGSON_GOOGLE_RECAPTCHA_SITE_KEY` Actions variable as SSM SecureString `/nigson/<env>/experience/NIGSON_LEADS_RECAPTCHA_SECRET`, add the name to `secret_names` in `services/experience/<env>.tfvars`, and deploy experience; the site's domain must be registered on that reCAPTCHA key |
-| `NIGSON_LEADS_ANTISPAM_MODE=google-recaptcha-v3` + `NIGSON_LEADS_RECAPTCHA_HOSTNAMES` (experience settings) and `NIGSON_LEADS_RECAPTCHA_SECRET` (experience `secret_names`) | Public lead and quote submissions are refused |
 
 ## Monthly cost (stage, eu-west-1, always on)
 

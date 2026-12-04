@@ -6435,7 +6435,7 @@
     "/api/v1/enquiries": {
       "post": {
         "operationId": "API-087",
-        "description": "Public CONTACT/COMPLAINT intake. Anti-abuse verifier, rate-limit port and recipient group must be explicitly configured; absent configuration fails closed. Lead, initial activity, audit, idempotency response and redacted EVT-016 commit atomically before notification dispatch. Raw message/contact data is excluded from event, audit and telemetry.",
+        "description": "Public CONTACT/COMPLAINT intake. The rate-limit port and recipient group must be explicitly configured; absent configuration fails closed. Lead, initial activity, audit, idempotency response and redacted EVT-016 commit atomically before notification dispatch. Raw message/contact data is excluded from event, audit and telemetry.",
         "security": [],
         "parameters": [
           {
@@ -11832,8 +11832,7 @@
           "name",
           "email",
           "subject",
-          "message",
-          "antiSpamToken"
+          "message"
         ],
         "properties": {
           "type": {
@@ -11872,11 +11871,6 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 10000
-          },
-          "antiSpamToken": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
           }
         }
       },

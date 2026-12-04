@@ -7,7 +7,6 @@ For a manual local artifact, from `frontend/`:
 
 ```sh
 npm ci
-# Set NIGSON_GOOGLE_RECAPTCHA_SITE_KEY to the real public browser site key first.
 npm run build:release -- --output /absolute/path/to/new-release
 ```
 

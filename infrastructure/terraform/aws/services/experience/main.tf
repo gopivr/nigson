@@ -15,14 +15,6 @@ locals {
   # Upload scanning: Integration reports verdicts to API-136 when the foundation has a
   # scanner; stage without one promotes verified uploads itself ("stage-unscanned").
   scanned = lookup(local.p, "malware_scanning", true) || local.p.environment != "stage"
-  # Contact form and newsletter anti-spam: Google reCAPTCHA v3, switched on once the secret
-  # key is stored in SSM (/nigson/<env>/experience/NIGSON_LEADS_RECAPTCHA_SECRET) and listed
-  # in secret_names. Without it, submissions fail closed with "reCAPTCHA ... not configured".
-  recaptcha = contains(var.secret_names, "NIGSON_LEADS_RECAPTCHA_SECRET") ? {
-    NIGSON_LEADS_ANTISPAM_MODE       = "google-recaptcha-v3"
-    NIGSON_LEADS_RECAPTCHA_HOSTNAMES = local.p.zone_name
-    NIGSON_LEADS_RECAPTCHA_ACTION    = "lead_submit"
-  } : {}
 }
 
 module "experience" {
@@ -37,7 +29,7 @@ module "experience" {
   use_spot      = var.use_spot
   routes        = concat(local.path_routes, [local.review_route])
 
-  environment = merge(local.recaptcha, {
+  environment = {
     NIGSON_EVENTS_ENABLED       = "true"
     NIGSON_EVENT_QUEUE          = local.queue.url
     NIGSON_EVENT_DLQ            = local.queue.dlq_url
@@ -70,7 +62,7 @@ module "experience" {
     NIGSON_S3_KMS_KEY           = local.p.files_kms_key
     NIGSON_FILES_SCAN_MODE      = local.scanned ? "scan" : "none"
     NIGSON_FILES_SCAN_ENABLED   = local.scanned ? "true" : "false"
-  })
+  }
   settings = var.settings
   secrets = merge(
     { for name in var.secret_names : name => "${local.ssm}/${name}" },

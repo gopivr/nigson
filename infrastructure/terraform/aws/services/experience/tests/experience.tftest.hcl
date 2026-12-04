@@ -126,26 +126,3 @@ run "quote_requests_are_routed_to_staff_with_a_site_admin_link" {
     error_message = "Quote requests need a staff recipient group and an https admin link on this site."
   }
 }
-
-run "contact_form_recaptcha_turns_on_with_its_ssm_secret" {
-  command = plan
-  variables {
-    secret_names = ["NIGSON_LEADS_RECAPTCHA_SECRET"]
-  }
-  assert {
-    condition = alltrue([for c in jsondecode(module.experience.task_definition_json) : alltrue([
-      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_LEADS_ANTISPAM_MODE=google-recaptcha-v3"),
-      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_LEADS_RECAPTCHA_HOSTNAMES=stage.synthetic.test"),
-      contains([for s in c.secrets : "${s.name}=${s.valueFrom}"], "NIGSON_LEADS_RECAPTCHA_SECRET=arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/experience/NIGSON_LEADS_RECAPTCHA_SECRET"),
-    ]) if c.name == "experience"])
-    error_message = "With its SSM secret, the contact form verifies Google reCAPTCHA v3 for this site."
-  }
-}
-
-run "contact_form_recaptcha_stays_off_without_its_secret" {
-  command = plan
-  assert {
-    condition     = alltrue([for c in jsondecode(module.experience.task_definition_json) : !contains([for e in c.environment : e.name], "NIGSON_LEADS_ANTISPAM_MODE") if c.name == "experience"])
-    error_message = "No secret, no reCAPTCHA mode: the service must not start a verifier without its key."
-  }
-}

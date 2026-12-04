@@ -11,6 +11,5 @@ requests to the Java services.
 - [Frontend packaging](deployment/README.md)
 
 `npm run build:release -- --output /absolute/path/to/new-release` builds all apps
-with same-origin federation URLs. Set the real public
-`NIGSON_GOOGLE_RECAPTCHA_SITE_KEY` first; the output directory must not exist.
-The frontend never receives AWS keys, private reCAPTCHA keys or payment secrets.
+with same-origin federation URLs; the output directory must not exist.
+The frontend never receives AWS keys or payment secrets.
