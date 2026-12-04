@@ -30,6 +30,7 @@ class PandagoAdapterTest {
     String expectedPickupCode = "7F3A9C21B4";
     String expectedNotes = "2nd Floor, Door B - leave at the door";
     String expectedSenderNotes;
+    BigDecimal echoedLatitude, echoedLongitude;
     final PandagoAdapter.Location destination = new PandagoAdapter.Location("Synthetic delivery address", new BigDecimal("6.45"), new BigDecimal("3.39"));
 
     @BeforeAll static void keys() throws Exception { var generator = KeyPairGenerator.getInstance("RSA"); generator.initialize(2048); keys = generator.generateKeyPair(); }
@@ -90,7 +91,7 @@ class PandagoAdapterTest {
             assertThat(body.has("preordered_for")).isTrue();
             if (expectedPreorder == null) assertThat(body.path("preordered_for").isNull()).isTrue();
             else assertThat(body.path("preordered_for").asLong()).isEqualTo(expectedPreorder.getEpochSecond());
-            reply(exchange, quoteStatus, Map.of("quote_id", "quote-1", "estimated_delivery_fee", new BigDecimal("1250.50"), "currency_code", wrongCurrency ? "USD" : "NGN", "expired_at", clock.instant().plusSeconds(600).toString(), "sender", Map.of("client_vendor_id", "mock-outlet"), "recipient", Map.of("location", Map.of("latitude", destination.latitude(), "longitude", destination.longitude())))); return;
+            reply(exchange, quoteStatus, Map.of("quote_id", "quote-1", "estimated_delivery_fee", new BigDecimal("1250.50"), "currency_code", wrongCurrency ? "USD" : "NGN", "expired_at", clock.instant().plusSeconds(600).toString(), "sender", Map.of("client_vendor_id", "mock-outlet"), "recipient", Map.of("location", Map.of("latitude", echoedLatitude == null ? destination.latitude() : echoedLatitude, "longitude", echoedLongitude == null ? destination.longitude() : echoedLongitude)))); return;
         }
         if (path.equals("/ng/api/v1/quotes/quote-1")) {
             assertThat(method).isEqualTo("POST"); var body = EventCodec.JSON.readTree(input); String reference = body.path("client_order_id").asString();
@@ -156,6 +157,14 @@ class PandagoAdapterTest {
     @Test void malformedAcceptedBookingRemainsUnknown() { malformedBooking = true; assertThatThrownBy(() -> book(UUID.randomUUID())).isInstanceOfSatisfying(ProviderHttp.Failure.class, f -> assertThat(f.uncertain).isTrue()); assertThat(bookings.get()).isEqualTo(1); }
     @Test void wrongBookingReferenceRemainsUnknown() { wrongReference = true; assertThatThrownBy(() -> book(UUID.randomUUID())).isInstanceOfSatisfying(ProviderHttp.Failure.class, f -> assertThat(f.uncertain).isTrue()); }
     @Test void rejectedOAuthNeverSubmitsABooking() { authStatus = 401; assertThatThrownBy(() -> book(UUID.randomUUID())).isInstanceOfSatisfying(ProviderHttp.Failure.class, f -> assertThat(f.uncertain).isFalse()); assertThat(bookings.get()).isZero(); }
+    @Test void quoteAcceptsProviderRoundingOfTheEchoedRecipientPoint() {
+        echoedLatitude = new BigDecimal("6.4500000001"); echoedLongitude = new BigDecimal("3.389995");
+        assertThat(adapter.quote(destination).id()).isEqualTo("quote-1");
+    }
+    @Test void quoteForAMovedRecipientPointIsRejected() {
+        echoedLatitude = new BigDecimal("6.4502");
+        assertThatThrownBy(() -> adapter.quote(destination)).isInstanceOfSatisfying(ProviderHttp.Failure.class, f -> { assertThat(f.getMessage()).contains("PANDAGO_QUOTE_INVALID"); assertThat(f.uncertain).isFalse(); });
+    }
     @Test void wrongCurrencyAndExpiredQuotesFailBeforeBooking() {
         wrongCurrency = true; assertThatThrownBy(() -> adapter.quote(destination)).isInstanceOf(ProviderHttp.Failure.class); wrongCurrency = false;
         var quote = adapter.quote(destination); clock.now = clock.now.plusSeconds(601);
