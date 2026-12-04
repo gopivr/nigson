@@ -40,6 +40,7 @@ module.exports = {
   '/api/v1/affiliate-links': direct(commerce),
   '/api/v1/carts': direct(commerce),
   '/api/v1/checkout': direct(commerce),
+  '/api/v1/commerce/files': direct(commerce),
   '/api/v1/orders': direct(commerce),
   '/api/v1/quotes': direct(commerce),
   '/api/v1/distributor-applications': direct(commerce),
