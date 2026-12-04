@@ -12,7 +12,7 @@ import { RouterLink } from '@angular/router';
     <lib-admin-heading title="Inventory" subtitle="Monitor available-to-sell quantities across warehouse balances."></lib-admin-heading>
 
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <lib-stat-card label="Total products" [value]="admin.products().length" [icon]="true">
+      <lib-stat-card label="Total products" [value]="admin.activeProducts().length" [icon]="true">
         <svg lucideBoxes class="h-5 w-5"></svg>
       </lib-stat-card>
       <lib-stat-card label="In stock" [value]="inStock()" [icon]="true">
@@ -155,9 +155,9 @@ export class InventoryDashboardComponent implements OnInit {
   }
   admin = inject(AdminService);
 
-  inStock = computed(() => this.admin.products().filter((p) => (p.available ?? 0) > 10).length);
-  lowStock = computed(() => this.admin.products().filter((p) => (p.available ?? 0) > 0 && (p.available ?? 0) <= 10));
-  outOfStock = computed(() => this.admin.products().filter((p) => (p.available ?? 0) <= 0).length);
+  inStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) > 10).length);
+  lowStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) > 0 && (p.available ?? 0) <= 10));
+  outOfStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) <= 0).length);
 
   // Live inventory activity sourced from AdminService stockLog
   movements = computed(() => {
@@ -172,7 +172,7 @@ export class InventoryDashboardComponent implements OnInit {
   });
 
   categories = computed(() => {
-    const prods = this.admin.products();
+    const prods = this.admin.activeProducts();
     const cats = Array.from(new Set(prods.map((p) => p.category)));
     return cats.map((c) => {
       const items = prods.filter((p) => p.category === c);

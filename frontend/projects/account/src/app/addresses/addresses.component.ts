@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AccountService, AddressDTO, AddressInput } from 'shared-ui';
+import { AccountService, AddressDTO, AddressInput, PhoneInputComponent, normalizePhoneNumber } from 'shared-ui';
 import { 
   LucideMapPin, LucidePlus, LucidePencil, LucideTrash2, LucideCheck, 
   LucideX, LucideLoader2, LucideStar
@@ -11,7 +11,7 @@ import {
   selector: 'app-addresses',
   standalone: true,
   imports: [
-    CommonModule, FormsModule,
+    CommonModule, FormsModule, PhoneInputComponent,
     LucideMapPin, LucidePlus, LucidePencil, LucideTrash2, LucideCheck,
     LucideX, LucideLoader2, LucideStar
   ],
@@ -66,13 +66,7 @@ import {
               <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
                 Phone Number <span class="text-brand">*</span>
               </label>
-              <input
-                required
-                [(ngModel)]="formData.phone"
-                name="phone"
-                placeholder="+234 ..."
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
-              />
+              <ui-phone-input [(ngModel)]="formData.phone" name="phone"></ui-phone-input>
             </div>
           </div>
 
@@ -358,10 +352,12 @@ export class AddressesComponent implements OnInit {
     event.preventDefault();
     this.formError.set(null);
 
-    if (!this.formData.recipient || !this.formData.phone || !this.formData.line1 || !this.formData.city) {
+    const phone = normalizePhoneNumber(this.formData.phone);
+    if (!this.formData.recipient || !phone || !this.formData.line1 || !this.formData.city) {
       this.formError.set('Please fill in all required fields.');
       return;
     }
+    this.formData.phone = phone;
     const latitude = this.formData.latitude;
     const longitude = this.formData.longitude;
     if ((latitude == null) !== (longitude == null) ||
