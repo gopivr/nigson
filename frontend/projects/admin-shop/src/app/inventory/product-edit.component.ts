@@ -72,6 +72,7 @@ export interface CustomSpec {
 
       <!-- Success Notification Banner -->
       <div *ngIf="uploadError()" role="alert" class="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{{uploadError()}}</div>
+      <div *ngIf="uploadNotice()" role="status" class="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-800">{{uploadNotice()}}</div>
       <div *ngIf="saveSuccess()" class="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-xs font-bold text-emerald-800 animate-fade-in shadow-sm">
         <div class="flex items-center gap-2">
           <svg class="h-4 w-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -104,6 +105,9 @@ export interface CustomSpec {
           <p *ngIf="!imageRequired()" class="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">Local testing: images are optional for publishing. Products without an image use the storefront placeholder.</p>
           <div *ngIf="uploadError()" class="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs font-semibold text-red-700">
             {{ uploadError() }}
+          </div>
+          <div *ngIf="uploadNotice()" class="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-700">
+            {{ uploadNotice() }}
           </div>
 
           <!-- Slot 1: Primary Main Image (Large View) -->
@@ -575,6 +579,7 @@ export class ProductEditComponent implements OnInit {
   readonly saveSuccess = signal(false);
   readonly uploadingSlot = signal<number | null>(null);
   readonly uploadError = signal<string | null>(null);
+  readonly uploadNotice = signal<string | null>(null);
   readonly activeTab = signal<'description' | 'specifications' | 'packaging' | 'availability'>('description');
 
   readonly tabs = [
@@ -978,6 +983,7 @@ export class ProductEditComponent implements OnInit {
   async onFileChange(event: any, index: number) {
     const file: File | undefined = event.target.files?.[0]; if (!file) return;
     this.uploadError.set(null);
+    this.uploadNotice.set(null);
     if (!this.product.id || this.isNew()) { this.uploadError.set('Save the product draft before uploading an image.'); return; }
     this.uploadingSlot.set(index);
     try {
@@ -987,7 +993,14 @@ export class ProductEditComponent implements OnInit {
       const transfer = await fetch(upload.uploadUrl, { method: 'PUT', headers: upload.requiredHeaders, body: file });
       if (!transfer.ok) throw new Error('Image storage rejected the upload (HTTP ' + transfer.status + ').');
       const completed = await firstValueFrom(this.http.post<any>('/api/v1/commerce/files/' + upload.assetId + '/completion', { checksumSha256: checksum }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID(), 'If-Match': '"0"' }) }));
-      this.uploadError.set('Image uploaded. It must pass the security scan before publication. Current state: ' + completed.state + '.');
+    // A CLEAN result means the scan passed. Keep a local preview until the
+    // explicit product publish below turns the asset into a public gallery URL.
+    if (completed.state === 'CLEAN') {
+      this.product.images[index] = URL.createObjectURL(file);
+      this.uploadNotice.set('Image uploaded and security scan passed. Click Save Changes to publish it to the gallery.');
+    } else {
+      this.uploadNotice.set('Image uploaded. Security scan state: ' + completed.state + '. It will be available after the scan passes.');
+    }
     } catch (error: any) { this.uploadError.set(this.admin.message(error)); } finally { this.uploadingSlot.set(null); }
   }
 
@@ -1005,6 +1018,7 @@ export class ProductEditComponent implements OnInit {
     this.isSaving.set(true);
     this.saveSuccess.set(false);
     this.uploadError.set(null);
+    this.uploadNotice.set(null);
     let payload: any = null;
     try {
       this.productPrices.validate(this.product);
@@ -1149,7 +1163,8 @@ export class ProductEditComponent implements OnInit {
         if(this.productPrices.changed(view,desired)){this.commercialPrices=await this.productPrices.save(this.product.skuId,desired);retailApplied=true;this.originalRetail=requestedRetail;}
       }
 
-      if (desiredStatus === 'Active' && saved.status !== 'ACTIVE') {
+      const hasCleanAssets = (saved.assets || []).some((asset: any) => asset.state === 'CLEAN');
+      if (desiredStatus === 'Active' && (saved.status !== 'ACTIVE' || hasCleanAssets)) {
         const hasImages = this.activeImageCount() > 0 || (saved.assets && saved.assets.length > 0);
         if (!hasImages && this.imageRequired()) {
           throw new Error('A product must have at least one uploaded image before it can be published in Nigeria. Please upload a primary image in Slot 1, or change Catalog Status to "Draft" to save without publishing.');
@@ -1165,6 +1180,9 @@ export class ProductEditComponent implements OnInit {
 
       const fresh = await firstValueFrom(this.http.get<any>('/api/v1/staff/products/' + this.product.id));
       this.populateProduct(fresh);
+      if (hasCleanAssets) {
+        this.uploadNotice.set('Image published to the product gallery.');
+      }
       if (this.product.skuId) await this.loadRetailPrice(this.product.skuId);
       this.product.version = fresh.version;
       this.originalState = fresh.status;

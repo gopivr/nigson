@@ -14,7 +14,7 @@ public final class LeadValues {
     public static final Set<String> STATES=Set.of("NEW","ASSIGNED","IN_PROGRESS","RESOLVED","CLOSED");
     public static final Set<String> PRIORITIES=Set.of("NORMAL","HIGH");
     public static final Pattern EMAIL=Pattern.compile("(?i)^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$");
-    public record Enquiry(String type,String name,String email,String phone,String subject,String message,String antiSpamToken) {}
+    public record Enquiry(String type,String name,String email,String phone,String subject,String message) {}
     public record Created(UUID id,String state,java.time.Instant receivedAt) {}
     public record RequestedItem(UUID skuId,String quantity) {}
     public record Lead(UUID id,String type,String subject,String name,String email,String phone,String message,String state,
@@ -35,10 +35,10 @@ public final class LeadValues {
     public record NotificationContext(UUID leadId,String type,String subject,String recipientGroup,String adminLink) {}
 
     public static Enquiry enquiry(JsonNode body) {
-        fields(body,Set.of("type","name","email","subject","message","antiSpamToken"),Set.of("phone"));
+        fields(body,Set.of("type","name","email","subject","message"),Set.of("phone"));
         String phone=null;if(body.has("phone")&&!body.get("phone").isNull())phone=text(body,"phone",32,false);
         return new Enquiry(text(body,"type",20,false),text(body,"name",160,false),text(body,"email",254,false),phone,
-            text(body,"subject",200,false),text(body,"message",10000,false),text(body,"antiSpamToken",4096,false));
+            text(body,"subject",200,false),text(body,"message",10000,false));
     }
     public static Patch patch(JsonNode body) {
         fields(body,Set.of("note"),Set.of("state","assignedTo","priority","followUpAt"));
@@ -59,7 +59,7 @@ public final class LeadValues {
     public static UUID uuid(JsonNode n) {if(n==null||!n.isString())throw ApiValues.invalid();return ApiValues.uuid(n.asString());}
     public static void fields(JsonNode n,Set<String> required,Set<String> optional){var allowed=new HashSet<>(required);allowed.addAll(optional);if(n==null||!n.isObject()||!n.propertyNames().containsAll(required)||!allowed.containsAll(n.propertyNames()))throw ApiValues.invalid();}
     public static void validate(Enquiry x) {
-        if(!TYPES.contains(x.type())||!EMAIL.matcher(x.email()).matches()||x.phone()!=null&&!x.phone().matches("\\+[1-9][0-9]{7,14}")||x.message().isBlank()||x.antiSpamToken().isBlank())throw ApiValues.invalid();
+        if(!TYPES.contains(x.type())||!EMAIL.matcher(x.email()).matches()||x.phone()!=null&&!x.phone().matches("\\+[1-9][0-9]{7,14}")||x.message().isBlank())throw ApiValues.invalid();
     }
     public static Problem.Failure denied(){return new Problem.Failure(ProblemCode.ACCESS_DENIED);}
 }

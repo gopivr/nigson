@@ -1333,7 +1333,7 @@ Implemented API-013–025/149 catalogue behavior, current-role policy, publicati
 - **Headers:** section12; CSRF on cookie mutations, If-Match on versioned commands, Idempotency-Key on creates/external side effects; provider callback uses its signature header and exact content type.
 - **Path parameters:** None; section13 common UUID/identifier types.
 - **Query:** None; reject unknown parameters.
-- **Request:** `{type:CONTACT|COMPLAINT,name:string,email:Email,phone?:string,subject:string,message:string[1..10000],antiSpamToken:string}`.
+- **Request:** `{type:CONTACT|COMPLAINT,name:string,email:Email,phone?:string,subject:string,message:string[1..10000]}`. No anti-spam token: abuse is bounded by the per-source database rate limit.
 - **Response:** `{id:UUID,state:NEW,receivedAt:Instant}`.
 - **Statuses:** 201 success; common section13 errors;202 for explicitly uncertain/queued external actions.
 - **Validation / business rules:** Rate limit and anti-spam; store primary record before notification; no unapproved marketing subscription.

@@ -8,6 +8,9 @@ memory = 1024
 settings = {
   NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES = "CAC_CERTIFICATE"
   NIGSON_DISTRIBUTOR_RECIPIENT_GROUP         = "distributor-onboarding"
+  # Quote requests (and contact leads) are routed to this staff group; unset, quote
+  # submissions return FEATURE_DISABLED.
+  NIGSON_LEAD_RECIPIENT_GROUP = "sales-triage"
 }
 
 # Provider secrets: SSM SecureString /nigson/stage/experience/<NAME>.

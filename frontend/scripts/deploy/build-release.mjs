@@ -12,8 +12,6 @@ const outputIndex = process.argv.indexOf('--output');
 if (outputIndex < 0 || !process.argv[outputIndex + 1]) fail('Usage: build-release.mjs --output <new directory>');
 const target = resolve(process.argv[outputIndex + 1]);
 
-const siteKey = (process.env.NIGSON_GOOGLE_RECAPTCHA_SITE_KEY ?? '').trim();
-if (!/^[A-Za-z0-9_-]{20,100}$/.test(siteKey)) fail('NIGSON_GOOGLE_RECAPTCHA_SITE_KEY must be configured for a production release.');
 if (existsSync(target)) fail('Output already exists; choose a new release directory.');
 
 const manifest = JSON.parse(readFileSync(join(root, 'projects/shell/public/federation.manifest.json'), 'utf8'));
@@ -38,12 +36,6 @@ try {
   }
   writeFileSync(join(site, 'federation.manifest.json'),
     JSON.stringify(Object.fromEntries(remotes.map((name) => [name, `/remotes/${name}/remoteEntry.json`])), null, 2) + '\n');
-
-  const index = join(site, 'index.html');
-  const pattern = /<meta name="google-recaptcha-site-key" content="[^"]*"\s*\/?>/g;
-  const html = readFileSync(index, 'utf8');
-  if ((html.match(pattern) ?? []).length !== 1) fail('Shell index must contain exactly one Google reCAPTCHA site-key meta tag.');
-  writeFileSync(index, html.replace(pattern, `<meta name="google-recaptcha-site-key" content="${siteKey}" />`));
 
   // Local account fixtures are never deployment assets.
   const removeFixtures = (directory) => {

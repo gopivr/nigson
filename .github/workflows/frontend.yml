@@ -20,8 +20,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      NIGSON_GOOGLE_RECAPTCHA_SITE_KEY: ${{ vars.NIGSON_GOOGLE_RECAPTCHA_SITE_KEY }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -31,7 +29,6 @@ jobs:
           node-version: 24.15.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: test -n "$NIGSON_GOOGLE_RECAPTCHA_SITE_KEY" || { echo 'Set the public NIGSON_GOOGLE_RECAPTCHA_SITE_KEY Actions variable.' >&2; exit 1; }
       - run: npm ci
       - name: Checkout and order regression tests
         run: |

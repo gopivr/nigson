@@ -112,3 +112,17 @@ run "documents_use_the_foundation_buckets_and_scanner" {
     error_message = "Distributor proof and content uploads use the foundation buckets, KMS key and scanner."
   }
 }
+
+run "quote_requests_are_routed_to_staff_with_a_site_admin_link" {
+  command = plan
+  variables {
+    settings = { NIGSON_LEAD_RECIPIENT_GROUP = "sales-triage" }
+  }
+  assert {
+    condition = alltrue([for c in jsondecode(module.experience.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_LEAD_RECIPIENT_GROUP=sales-triage"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_LEAD_ADMIN_BASE_URL=https://stage.synthetic.test"),
+    ]) if c.name == "experience"])
+    error_message = "Quote requests need a staff recipient group and an https admin link on this site."
+  }
+}
