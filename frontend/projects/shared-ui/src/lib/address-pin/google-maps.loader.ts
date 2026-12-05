@@ -9,7 +9,8 @@ let loading: Promise<any | null> | null = null;
 
 export function googleMapsBrowserKey(doc: Document = document): string | null {
   const value = doc.querySelector('meta[name="google-maps-browser-key"]')?.getAttribute('content')?.trim() ?? '';
-  return KEY_PATTERN.test(value) ? value : null;
+  // The unreplaced build placeholder (local and dev builds) is not a key.
+  return KEY_PATTERN.test(value) && !value.startsWith('__') ? value : null;
 }
 
 export function loadGoogleMaps(doc: Document = document): Promise<any | null> {

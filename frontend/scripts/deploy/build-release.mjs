@@ -43,7 +43,8 @@ try {
     JSON.stringify(Object.fromEntries(remotes.map((name) => [name, `/remotes/${name}/remoteEntry.json`])), null, 2) + '\n');
 
   const index = join(site, 'index.html');
-  const mapsMeta = /<meta name="google-maps-browser-key" content="[^"]*"\s*\/?>/g;
+  // The production HTML optimiser may drop quotes or an empty value, so accept every form.
+  const mapsMeta = /<meta\s+name="?google-maps-browser-key"?\s+content(?:=(?:"[^"]*"|[^\s>]*))?\s*\/?>/g;
   const html = readFileSync(index, 'utf8');
   if ((html.match(mapsMeta) ?? []).length !== 1) fail('Shell index must contain exactly one google-maps-browser-key meta tag.');
   writeFileSync(index, html.replace(mapsMeta, `<meta name="google-maps-browser-key" content="${mapsKey}" />`));

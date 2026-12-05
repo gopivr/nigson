@@ -36,6 +36,11 @@ describe('google maps loader', () => {
     expect(document.head.querySelector('script[src*="maps.googleapis.com"]')).toBeNull();
   });
 
+  it('treats the unreplaced build placeholder as no key', () => {
+    meta('__NIGSON_GOOGLE_MAPS_BROWSER_KEY__');
+    expect(googleMapsBrowserKey()).toBeNull();
+  });
+
   it('rejects a malformed key', () => {
     meta('not a key"><script>');
     expect(googleMapsBrowserKey()).toBeNull();
