@@ -36,6 +36,9 @@ jobs:
           npx vitest run --config vitest.cancellation.config.mjs
       - run: node ../infrastructure/terraform/aws/services/frontend/tests/routes.test.cjs
       - run: npm run build:release -- --output "$GITHUB_WORKSPACE/frontend/.build/site"
+        env:
+          # Public browser key, restricted by HTTP referrer to the site domains. Optional.
+          NIGSON_GOOGLE_MAPS_BROWSER_KEY: ${{ vars.NIGSON_GOOGLE_MAPS_BROWSER_KEY }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: site-${{ github.sha }}

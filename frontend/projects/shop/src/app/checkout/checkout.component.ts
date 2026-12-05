@@ -8,7 +8,7 @@ import {
   LucideArrowLeft, LucideArrowRight, LucideBuilding2, 
   LucideCreditCard, LucideLoader2, LucideLock, LucideWallet, LucideCheck 
 } from '@lucide/angular';
-import { CartService, CatalogService, ShopService, AccountService, SessionService } from 'shared-ui';
+import { CartService, CatalogService, ShopService, AccountService, SessionService, AddressPinComponent, PinnedPoint, PlaceAddress, coverageLabel } from 'shared-ui';
 import { firstValueFrom } from 'rxjs';
 
 type Step = 0 | 1 | 2;
@@ -55,7 +55,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
 @Component({
   selector: 'app-checkout',
   standalone: true,
-  imports: [PhoneInputComponent,
+  imports: [PhoneInputComponent, AddressPinComponent,
     CommonModule, FormsModule,
     LucideArrowLeft, LucideArrowRight, LucideBuilding2, 
     LucideCreditCard, LucideLoader2, LucideLock, LucideWallet, LucideCheck
@@ -171,6 +171,19 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                     <input [(ngModel)]="address.postal" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
                   </div>
                 </div>
+                <nigson-address-pin *ngIf="!selectedAddressId"
+                  [latitude]="address.latitude"
+                  [longitude]="address.longitude"
+                  [required]="mapAvailable()"
+                  (pinChange)="pinMoved($event)"
+                  (placeSelected)="placeChosen($event)"
+                  (availability)="mapAvailable.set($event)">
+                </nigson-address-pin>
+                <p *ngIf="selectedAddressId && selectedCoverage() as coverage" role="status"
+                   class="rounded-xl px-4 py-3 text-xs font-semibold"
+                   [class]="coverage === 'DELIVERABLE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">
+                  {{ coverageText(coverage) }}
+                </p>
                 <label *ngIf="!selectedAddressId" class="flex cursor-pointer items-center gap-3 rounded-xl border border-hairline p-4 text-sm">
                   <input type="checkbox" [(ngModel)]="saveNewAddress" (ngModelChange)="saveAddressChoiceChanged()" class="h-4 w-4 accent-brand" />
                   <span>
@@ -515,7 +528,10 @@ export class CheckoutComponent implements OnInit {
     phone: "",
   };
   private phoneEdited = false;
-  address = { street: "", instructions: "", city: "", state: "Lagos", country: "Nigeria", postal: "" };
+  address: { street: string; instructions: string; city: string; state: string; country: string; postal: string; latitude: number | null; longitude: number | null } =
+    { street: "", instructions: "", city: "", state: "Lagos", country: "Nigeria", postal: "", latitude: null, longitude: null };
+  /** Whether the Google map loaded for a new address; when it did, a pin is required. */
+  mapAvailable = signal(false);
   card = { name: "", number: "", expiry: "", cvv: "" };
   netbank = { bank: BANKS[0], userId: "", pin: "" };
 
@@ -555,14 +571,44 @@ export class CheckoutComponent implements OnInit {
           this.address.postal = a.postalCode || '';
           if (a.recipient && !this.customer.fullName) this.customer.fullName = a.recipient;
           if (a.phone && !this.phoneEdited) this.customer.phone = a.phone;
+          this.address.latitude = a.latitude ?? null;
+          this.address.longitude = a.longitude ?? null;
+          this.account.checkAddressCoverage(a.id).subscribe();
     } else if (!id) {
-      this.address = { street: '', instructions: '', city: '', state: 'Lagos', country: 'Nigeria', postal: '' };
+      this.address = { street: '', instructions: '', city: '', state: 'Lagos', country: 'Nigeria', postal: '', latitude: null, longitude: null };
     }
   }
 
   phoneChanged(value: string) {
     this.customer.phone = value;
     this.phoneEdited = true;
+    this.addressChanged();
+  }
+
+  /** Coverage for the selected saved address at its current version only. */
+  selectedCoverage() {
+    const address = this.savedAddresses.find(a => a.id === this.selectedAddressId);
+    const result = address ? this.account.addressCoverage()[address.id] : undefined;
+    return result && address && result.addressVersion === address.version ? result.status : null;
+  }
+
+  coverageText(status: 'DELIVERABLE' | 'NOT_SERVICEABLE' | 'NOT_LOCATED') {
+    if (status === 'NOT_SERVICEABLE') return 'This address is outside our delivery area. Choose another address or contact us.';
+    if (status === 'NOT_LOCATED') return 'We could not find this address on the map. Edit it in your account and drop a pin on your door.';
+    return coverageLabel(status) + '.';
+  }
+
+  pinMoved(point: PinnedPoint) {
+    this.address.latitude = point.latitude;
+    this.address.longitude = point.longitude;
+    this.addressChanged();
+  }
+
+  placeChosen(place: PlaceAddress) {
+    if (place.line1) this.address.street = place.line1;
+    if (place.city) this.address.city = place.city;
+    if (place.region) this.address.state = place.region;
+    if (place.postalCode) this.address.postal = place.postalCode;
     this.addressChanged();
   }
 
@@ -655,6 +701,9 @@ export class CheckoutComponent implements OnInit {
       if ((this.address.instructions?.trim().length ?? 0) > 200) return "Floor, door and delivery instructions must be 200 characters or fewer.";
       if (!this.address.city.trim()) return "City is required.";
       if (!this.address.state.trim()) return "State is required to locate your delivery address.";
+      if (!this.selectedAddressId && this.mapAvailable() && (this.address.latitude == null || this.address.longitude == null)) {
+        return "Drop the pin on your delivery location: search for the street, then drag the map so the pin sits on your door.";
+      }
       if (this.deliveryMode() === 'SCHEDULED') {
         const scheduled = this.selectedScheduledFor();
         if (!scheduled) return "Choose a delivery date and time.";
@@ -749,6 +798,9 @@ export class CheckoutComponent implements OnInit {
       region: this.address.state,
       postalCode: this.address.postal || null,
       countryCode: 'NG',
+      // Only a customer-placed pin is sent; otherwise Integration geocodes the typed address.
+      ...(this.address.latitude != null && this.address.longitude != null
+        ? { latitude: this.address.latitude, longitude: this.address.longitude } : {}),
       organizationId: null,
       isDefault: false
     }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));

@@ -148,6 +148,18 @@ export interface ReferralDTO {
   qualifiedReferralCount: number;
 }
 
+import { DeliveryCoverageStatus } from './address-pin/address-fields';
+export { coverageLabel } from './address-pin/address-fields';
+export type { DeliveryCoverageStatus } from './address-pin/address-fields';
+
+/** API-249 result: whether PandaGo can deliver to a saved address. */
+export interface AddressCoverageDTO {
+  addressId: string;
+  addressVersion: number;
+  status: DeliveryCoverageStatus;
+  checkedAt: string;
+}
+
 @Injectable({ providedIn: "root" })
 export class AccountService {
   private http = inject(HttpClient);
@@ -161,6 +173,8 @@ export class AccountService {
   /** User-facing failure for referral code creation; the card renders it inline. */
   readonly referralError = signal<string | null>(null);
 
+  /** Last coverage result per address id; absent while unknown or unavailable. */
+  readonly addressCoverage = signal<Record<string, AddressCoverageDTO>>({});
   readonly loadingProfile = signal(false);
   readonly loadingAddresses = signal(false);
   readonly loadingRewards = signal(false);
@@ -283,6 +297,21 @@ export class AccountService {
       catchError(err => {
         console.error("[AccountService] deleteAddress failed:", err);
         return of(false);
+      })
+    );
+  }
+
+  /**
+   * API-249: ask whether PandaGo delivers to a saved address. Commerce reuses a
+   * result for the same address version, so calling this on every list load is
+   * cheap. Failures (feature off, provider outage) leave the address unbadged.
+   */
+  checkAddressCoverage(id: string): Observable<AddressCoverageDTO | null> {
+    return this.http.post<AddressCoverageDTO>(`/api/v1/me/addresses/${encodeURIComponent(id)}/delivery-coverage`, null).pipe(
+      tap(result => this.addressCoverage.update(all => ({ ...all, [id]: result }))),
+      catchError(() => {
+        this.addressCoverage.update(all => { const next = { ...all }; delete next[id]; return next; });
+        return of(null);
       })
     );
   }

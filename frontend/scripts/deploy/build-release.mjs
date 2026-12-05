@@ -14,6 +14,11 @@ const target = resolve(process.argv[outputIndex + 1]);
 
 if (existsSync(target)) fail('Output already exists; choose a new release directory.');
 
+// Public, referrer-restricted Maps JavaScript key for the address map pin.
+// Optional: without it the address form keeps typed addresses only.
+const mapsKey = (process.env.NIGSON_GOOGLE_MAPS_BROWSER_KEY ?? '').trim();
+if (mapsKey && !/^[A-Za-z0-9_-]{20,100}$/.test(mapsKey)) fail('NIGSON_GOOGLE_MAPS_BROWSER_KEY is not a valid Google API key.');
+
 const manifest = JSON.parse(readFileSync(join(root, 'projects/shell/public/federation.manifest.json'), 'utf8'));
 const projects = JSON.parse(readFileSync(join(root, 'angular.json'), 'utf8')).projects;
 const remotes = Object.keys(manifest).sort();
@@ -36,6 +41,13 @@ try {
   }
   writeFileSync(join(site, 'federation.manifest.json'),
     JSON.stringify(Object.fromEntries(remotes.map((name) => [name, `/remotes/${name}/remoteEntry.json`])), null, 2) + '\n');
+
+  const index = join(site, 'index.html');
+  const mapsMeta = /<meta name="google-maps-browser-key" content="[^"]*"\s*\/?>/g;
+  const html = readFileSync(index, 'utf8');
+  if ((html.match(mapsMeta) ?? []).length !== 1) fail('Shell index must contain exactly one google-maps-browser-key meta tag.');
+  writeFileSync(index, html.replace(mapsMeta, `<meta name="google-maps-browser-key" content="${mapsKey}" />`));
+  console.log(mapsKey ? 'Address map pin enabled.' : 'NIGSON_GOOGLE_MAPS_BROWSER_KEY not set; address map pin disabled.');
 
   // Local account fixtures are never deployment assets.
   const removeFixtures = (directory) => {
