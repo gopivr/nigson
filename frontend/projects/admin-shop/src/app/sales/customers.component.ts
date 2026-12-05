@@ -67,7 +67,7 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
             </tr>
           </thead>
           <tbody class="divide-y divide-hairline">
-            <tr *ngFor="let c of filteredCustomers()" class="transition-colors hover:bg-surface-alt/30">
+            <tr *ngFor="let c of pagedCustomers()" class="transition-colors hover:bg-surface-alt/30">
               <td class="px-6 py-4">
                 <div class="flex items-center gap-3">
                   <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand/10 font-bold text-xs text-brand uppercase">
@@ -120,6 +120,10 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
             </tr>
           </tbody>
         </table>
+        <div *ngIf="filteredCustomers().length > pageSize" class="flex items-center justify-between border-t border-hairline px-6 py-3 text-sm">
+          <span class="text-muted-ink">Page {{ customerPage() }} of {{ customerPageCount() }}</span>
+          <div class="flex gap-2"><button type="button" (click)="setCustomerPage(customerPage() - 1)" [disabled]="customerPage() <= 1" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Previous</button><button type="button" (click)="setCustomerPage(customerPage() + 1)" [disabled]="customerPage() >= customerPageCount()" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Next</button></div>
+        </div>
       </div>
     </div>
 
@@ -240,6 +244,8 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
   `
 })
 export class AdminCustomersComponent implements OnInit {
+  readonly pageSize = 10;
+  readonly customerPageIndex = signal(1);
   admin = inject(AdminService);
   searchQuery = signal('');
   segmentFilter = signal<'All' | 'Buyers' | 'Wholesale' | 'Prospects'>('All');
@@ -290,6 +296,10 @@ export class AdminCustomersComponent implements OnInit {
 
     return list;
   });
+  customerPageCount = computed(() => Math.max(1, Math.ceil(this.filteredCustomers().length / this.pageSize)));
+  customerPage = computed(() => Math.min(this.customerPageIndex(), this.customerPageCount()));
+  pagedCustomers = computed(() => { const page = this.customerPage(); const start = (page - 1) * this.pageSize; return this.filteredCustomers().slice(start, start + this.pageSize); });
+  setCustomerPage(page: number): void { this.customerPageIndex.set(Math.max(1, Math.min(page, this.customerPageCount()))); }
 
   customerOrders = computed(() => {
     const cust = this.selectedCustomer();

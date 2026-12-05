@@ -36,7 +36,7 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
-            <tr *ngFor="let l of filteredLogs()" class="transition-colors hover:bg-gray-50/50">
+            <tr *ngFor="let l of pagedLogs()" class="transition-colors hover:bg-gray-50/50">
               <td class="px-6 py-4 whitespace-nowrap text-muted-ink">{{ l.date | date:'medium' }}</td>
               <td class="px-6 py-4 font-semibold">{{ l.product }}<br><span class="text-xs font-normal text-muted-ink">{{ l.sku }}</span></td>
               <td class="px-6 py-4">
@@ -68,6 +68,13 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
             </tr>
           </tbody>
         </table>
+      </div>
+      <div *ngIf="filteredLogs().length > pageSize" class="flex items-center justify-between border-t border-gray-100 px-6 py-4 text-sm">
+        <span class="text-muted-ink">Page {{ page() }} of {{ pageCount() }}</span>
+        <div class="flex gap-2">
+          <button type="button" (click)="page.set(page() - 1)" [disabled]="page() === 1" class="rounded-full border px-4 py-2 font-semibold disabled:opacity-40">Previous</button>
+          <button type="button" (click)="page.set(page() + 1)" [disabled]="page() === pageCount()" class="rounded-full border px-4 py-2 font-semibold disabled:opacity-40">Next</button>
+        </div>
       </div>
     </div>
 
@@ -135,6 +142,8 @@ export class StockMovementsComponent implements OnInit {
   searchQuery = signal('');
   typeFilter = signal('All types');
   detail = signal<any>(null);
+  pageSize = 6;
+  page = signal(1);
 
   ngOnInit() {
     this.admin.loadStockMovements().subscribe();
@@ -164,6 +173,14 @@ export class StockMovementsComponent implements OnInit {
 
     return logs;
   });
+
+  pageCount() { return Math.max(1, Math.ceil(this.filteredLogs().length / this.pageSize)); }
+  pagedLogs() {
+    const max = this.pageCount();
+    if (this.page() > max) this.page.set(max);
+    const start = (this.page() - 1) * this.pageSize;
+    return this.filteredLogs().slice(start, start + this.pageSize);
+  }
 
   viewDetail(log: any) {
     this.detail.set(log);

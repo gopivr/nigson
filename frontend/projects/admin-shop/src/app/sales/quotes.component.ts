@@ -48,7 +48,7 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
-            <tr *ngFor="let q of filteredList()" class="transition-colors hover:bg-gray-50/50">
+            <tr *ngFor="let q of pagedQuotes()" class="transition-colors hover:bg-gray-50/50">
               <td class="px-6 py-4 whitespace-nowrap font-semibold">{{ q.number }}</td>
               <td class="px-6 py-4">{{ q.customer }}<br><span class="text-xs text-muted-ink">{{ q.email }}</span></td>
               <td class="px-6 py-4">{{ q.product }}<br><span class="text-xs text-muted-ink">{{ q.sku }}</span></td>
@@ -66,6 +66,10 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
             </tr>
           </tbody>
         </table>
+        <div *ngIf="filteredList().length > pageSize" class="flex items-center justify-between border-t border-hairline px-6 py-3 text-sm">
+          <span class="text-muted-ink">Page {{ quotePage() }} of {{ quotePageCount() }}</span>
+          <div class="flex gap-2"><button type="button" (click)="setQuotePage(quotePage() - 1)" [disabled]="quotePage() <= 1" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Previous</button><button type="button" (click)="setQuotePage(quotePage() + 1)" [disabled]="quotePage() >= quotePageCount()" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Next</button></div>
+        </div>
       </div>
     </div>
 
@@ -139,6 +143,8 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
   `
 })
 export class AdminQuotesComponent implements OnInit {
+  readonly pageSize = 10;
+  readonly quotePageIndex = signal(1);
   ngOnInit() {
     this.admin.loadStaffQuotes().subscribe();
   }
@@ -176,6 +182,10 @@ export class AdminQuotesComponent implements OnInit {
     }
     return list;
   });
+  quotePageCount = computed(() => Math.max(1, Math.ceil(this.filteredList().length / this.pageSize)));
+  quotePage = computed(() => Math.min(this.quotePageIndex(), this.quotePageCount()));
+  pagedQuotes = computed(() => { const page = this.quotePage(); const start = (page - 1) * this.pageSize; return this.filteredList().slice(start, start + this.pageSize); });
+  setQuotePage(page: number): void { this.quotePageIndex.set(Math.max(1, Math.min(page, this.quotePageCount()))); }
 
   viewDetail(quote: any) {
     this.view.set({ ...quote });

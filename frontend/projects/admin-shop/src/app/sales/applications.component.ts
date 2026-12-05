@@ -30,10 +30,14 @@ import type { AdminApplication } from 'shared-ui';
    <table class="w-full min-w-[720px] text-left text-sm">
     <thead class="border-b border-hairline text-xs uppercase text-muted-ink"><tr><th class="p-4">Reference</th><th class="p-4">Business</th><th class="p-4">Contact</th><th class="p-4">Submitted</th><th class="p-4">Status</th><th class="p-4">Action</th></tr></thead>
     <tbody class="divide-y divide-hairline">
-     <tr *ngFor="let application of filteredList()"><td class="p-4">{{ application.number }}</td><td class="p-4 font-semibold">{{ application.businessName }}</td><td class="p-4">{{ application.contactPerson }}<br><span class="text-xs text-muted-ink">{{ application.email }}</span></td><td class="p-4">{{ application.date | date:'mediumDate' }}</td><td class="p-4"><lib-badge [tone]="getTone(application.status)">{{ application.status }}</lib-badge></td><td class="p-4"><button type="button" (click)="viewDetail(application)" [disabled]="!!busy()" class="rounded-full border border-hairline px-4 py-2 font-semibold disabled:opacity-50">Open {{ application.source==='lead' ? 'request' : 'application' }}</button></td></tr>
+     <tr *ngFor="let application of pagedApplications()"><td class="p-4">{{ application.number }}</td><td class="p-4 font-semibold">{{ application.businessName }}</td><td class="p-4">{{ application.contactPerson }}<br><span class="text-xs text-muted-ink">{{ application.email }}</span></td><td class="p-4">{{ application.date | date:'mediumDate' }}</td><td class="p-4"><lib-badge [tone]="getTone(application.status)">{{ application.status }}</lib-badge></td><td class="p-4"><button type="button" (click)="viewDetail(application)" [disabled]="!!busy()" class="rounded-full border border-hairline px-4 py-2 font-semibold disabled:opacity-50">Open {{ application.source==='lead' ? 'request' : 'application' }}</button></td></tr>
      <tr *ngIf="!filteredList().length"><td colspan="6" class="p-10 text-center text-muted-ink">{{ admin.loadingApplications() ? 'Loading partner requests...' : 'No records match your filters.' }}</td></tr>
     </tbody>
    </table>
+  </div>
+  <div *ngIf="filteredList().length > pageSize" class="flex items-center justify-between border-t border-hairline px-4 py-3 text-sm">
+   <span class="text-muted-ink">Page {{ applicationPage() }} of {{ applicationPageCount() }}</span>
+   <div class="flex gap-2"><button type="button" (click)="setApplicationPage(applicationPage() - 1)" [disabled]="applicationPage() <= 1" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Previous</button><button type="button" (click)="setApplicationPage(applicationPage() + 1)" [disabled]="applicationPage() >= applicationPageCount()" class="rounded-full border border-hairline px-3 py-1.5 disabled:opacity-40">Next</button></div>
   </div>
 
   <div *ngIf="view(); let record" class="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4">
@@ -81,6 +85,8 @@ import type { AdminApplication } from 'shared-ui';
  `
 })
 export class AdminApplicationsComponent implements OnInit, OnDestroy {
+  readonly pageSize = 10;
+  readonly applicationPageIndex = signal(1);
   private detailRequest?: Subscription;
   readonly detailReady = signal(false);
   readonly admin = inject(AdminService);
@@ -98,6 +104,10 @@ export class AdminApplicationsComponent implements OnInit, OnDestroy {
     return [{ label: 'Applications', value: rows.length }, { label: 'Awaiting review', value: count(['SUBMITTED']) }, { label: 'Under review', value: count(['UNDER_REVIEW']) }, { label: 'Processing', value: count(['ACTIVATION_PENDING', 'SUSPENSION_PENDING']) }, { label: 'Approved', value: count(['APPROVED']) }, { label: 'Rejected', value: count(['REJECTED']) }];
   });
   readonly filteredList = computed(() => { const query = this.searchQuery().toLowerCase(); return this.tabRows().filter(row => (this.statusFilter() === 'All' || row.status === this.statusFilter()) && (this.catFilter() === 'All categories' || row.category === this.catFilter()) && [row.businessName, row.contactPerson, row.email, row.phone, row.location, row.number, row.businessReference ?? ''].join(' ').toLowerCase().includes(query)); });
+  applicationPageCount = computed(() => Math.max(1, Math.ceil(this.filteredList().length / this.pageSize)));
+  applicationPage = computed(() => Math.min(this.applicationPageIndex(), this.applicationPageCount()));
+  pagedApplications = computed(() => { const page = this.applicationPage(); const start = (page - 1) * this.pageSize; return this.filteredList().slice(start, start + this.pageSize); });
+  setApplicationPage(page: number): void { this.applicationPageIndex.set(Math.max(1, Math.min(page, this.applicationPageCount()))); }
   ngOnInit(): void { this.refresh(); }
   ngOnDestroy(): void { this.detailRequest?.unsubscribe(); }
   changeTab(tab: string): void { if (this.busy()) return; this.tab.set(tab); this.statusFilter.set('All'); this.catFilter.set('All categories'); }
