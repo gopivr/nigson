@@ -62,6 +62,6 @@ describe('coverageLabel', () => {
   it('gives customer text for each coverage result', () => {
     expect(coverageLabel('DELIVERABLE')).toBe('PandaGo delivers here');
     expect(coverageLabel('NOT_SERVICEABLE')).toBe('Outside our delivery area');
-    expect(coverageLabel('NOT_LOCATED')).toContain('drop a pin');
+    expect(coverageLabel('NOT_LOCATED')).toContain('address search');
   });
 });

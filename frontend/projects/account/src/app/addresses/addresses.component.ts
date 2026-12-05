@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AccountService, AddressDTO, AddressInput, AddressPinComponent, PinnedPoint, PlaceAddress, coverageLabel, PhoneInputComponent, normalizePhoneNumber } from 'shared-ui';
+import { AccountService, AddressDTO, AddressInput, AddressAutocompleteComponent, PinnedPoint, PlaceAddress, coverageLabel, PhoneInputComponent, normalizePhoneNumber } from 'shared-ui';
 import { 
   LucideMapPin, LucidePlus, LucidePencil, LucideTrash2, LucideCheck, 
   LucideX, LucideLoader2, LucideStar
@@ -11,7 +11,7 @@ import {
   selector: 'app-addresses',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, AddressPinComponent, PhoneInputComponent,
+    CommonModule, FormsModule, AddressAutocompleteComponent, PhoneInputComponent,
     LucideMapPin, LucidePlus, LucidePencil, LucideTrash2, LucideCheck,
     LucideX, LucideLoader2, LucideStar
   ],
@@ -82,6 +82,15 @@ import {
             />
           </div>
 
+          <nigson-address-autocomplete
+            [latitude]="formData.latitude"
+            [longitude]="formData.longitude"
+            [required]="mapAvailable()"
+            (pinChange)="pinMoved($event)"
+            (placeSelected)="placeChosen($event)"
+            (availability)="mapAvailable.set($event)">
+          </nigson-address-autocomplete>
+
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
               Street Address <span class="text-brand">*</span>
@@ -146,14 +155,6 @@ import {
             </div>
           </div>
 
-          <nigson-address-pin
-            [latitude]="formData.latitude"
-            [longitude]="formData.longitude"
-            [required]="mapAvailable()"
-            (pinChange)="pinMoved($event)"
-            (placeSelected)="placeChosen($event)"
-            (availability)="mapAvailable.set($event)">
-          </nigson-address-pin>
 
           <details *ngIf="!mapAvailable()" class="rounded-xl border border-hairline p-4 text-sm" [open]="formData.latitude != null">
             <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-muted-ink">Delivery coordinates (optional)</summary>
@@ -274,7 +275,7 @@ export class AddressesComponent implements OnInit {
   editingId = signal<string | null>(null);
   saving = signal(false);
   formError = signal<string | null>(null);
-  /** Whether the Google map loaded; when it did, a pin is required. */
+  /** Whether Google address search loaded; when it did, a picked suggestion is required. */
   mapAvailable = signal(false);
   readonly label = coverageLabel;
 
@@ -371,7 +372,7 @@ export class AddressesComponent implements OnInit {
       return;
     }
     if (this.mapAvailable() && (this.formData.latitude == null || this.formData.longitude == null)) {
-      this.formError.set('Drop the pin on your delivery location: search for the street, then drag the map so the pin sits on your door.');
+      this.formError.set('Find your address: start typing it in the search box and pick it from the suggestions, or use your current location.');
       return;
     }
     this.formData.phone = phone;

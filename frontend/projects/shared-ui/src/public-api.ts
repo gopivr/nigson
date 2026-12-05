@@ -82,5 +82,5 @@ export * from './lib/stock-status.component';
 export * from './lib/affiliate.service';
 export * from './lib/affiliate-payout.service';
 
-export * from './lib/address-pin/address-pin.component';
-export * from './lib/address-pin/google-maps.loader';
+export * from './lib/address-autocomplete/address-autocomplete.component';
+export * from './lib/address-autocomplete/google-maps.loader';

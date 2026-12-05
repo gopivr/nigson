@@ -148,9 +148,9 @@ export interface ReferralDTO {
   qualifiedReferralCount: number;
 }
 
-import { DeliveryCoverageStatus } from './address-pin/address-fields';
-export { coverageLabel } from './address-pin/address-fields';
-export type { DeliveryCoverageStatus } from './address-pin/address-fields';
+import { DeliveryCoverageStatus } from './address-autocomplete/address-fields';
+export { coverageLabel } from './address-autocomplete/address-fields';
+export type { DeliveryCoverageStatus } from './address-autocomplete/address-fields';
 
 /** API-249 result: whether PandaGo can deliver to a saved address. */
 export interface AddressCoverageDTO {

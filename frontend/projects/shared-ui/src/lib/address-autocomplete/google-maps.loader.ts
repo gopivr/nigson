@@ -1,7 +1,7 @@
 /**
  * Loads the Google Maps JavaScript API once, using the public browser key the
  * release build writes into <meta name="google-maps-browser-key">. Without a
- * key the map is unavailable and callers fall back to typed addresses; nothing
+ * key address search is unavailable and callers fall back to typed addresses; nothing
  * is faked.
  */
 const KEY_PATTERN = /^[A-Za-z0-9_-]{20,100}$/;
