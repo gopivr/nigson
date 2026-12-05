@@ -214,7 +214,7 @@ import { LucideSearch, LucideX, LucideChevronDown, LucideCheck } from '@lucide/a
               </tr>
             </thead>
             <tbody class="divide-y border-gray-100">
-              <tr *ngFor="let m of receivedLogs()" class="transition-colors hover:bg-gray-50/50">
+              <tr *ngFor="let m of receivedLogsPage()" class="transition-colors hover:bg-gray-50/50">
                 <td class="px-6 py-4 whitespace-nowrap text-muted-ink">{{ m.date | date:'mediumDate' }}</td>
                 <td class="px-6 py-4 font-semibold">{{ m.product }}<br><span class="text-xs font-normal text-muted-ink">{{ m.sku }}</span></td>
                 <td class="px-6 py-4">{{ m.supplier || '—' }}</td>
@@ -228,6 +228,13 @@ import { LucideSearch, LucideX, LucideChevronDown, LucideCheck } from '@lucide/a
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+      <div *ngIf="receivedLogs().length > pageSize" class="flex items-center justify-between border-t border-gray-100 px-6 py-4 text-sm">
+        <span class="text-muted-ink">Page {{ receivedPage() }} of {{ receivedPageCount() }}</span>
+        <div class="flex gap-2">
+          <button type="button" (click)="receivedPage.set(receivedPage() - 1)" [disabled]="receivedPage() === 1" class="rounded-full border px-4 py-2 font-semibold disabled:opacity-40">Previous</button>
+          <button type="button" (click)="receivedPage.set(receivedPage() + 1)" [disabled]="receivedPage() === receivedPageCount()" class="rounded-full border px-4 py-2 font-semibold disabled:opacity-40">Next</button>
         </div>
       </div>
     </ng-container>
@@ -401,7 +408,7 @@ import { LucideSearch, LucideX, LucideChevronDown, LucideCheck } from '@lucide/a
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
-              <tr *ngFor="let m of adjustmentLogs()" class="transition-colors hover:bg-gray-50/50">
+              <tr *ngFor="let m of adjustmentLogsPage()" class="transition-colors hover:bg-gray-50/50">
                 <td class="px-6 py-4 whitespace-nowrap text-muted-ink">{{ m.date | date:'mediumDate' }}</td>
                 <td class="px-6 py-4 font-semibold">{{ m.product }}<br><span class="text-xs font-normal text-muted-ink">{{ m.sku }}</span></td>
                 <td class="px-6 py-4">{{ m.reason || '—' }}</td>
@@ -420,6 +427,13 @@ import { LucideSearch, LucideX, LucideChevronDown, LucideCheck } from '@lucide/a
           </table>
         </div>
       </div>
+      <div *ngIf="adjustmentLogs().length > pageSize" class="flex items-center justify-between border-t border-gray-100 px-6 py-4 text-sm">
+        <span class="text-muted-ink">Page {{ adjustmentPage() }} of {{ adjustmentPageCount() }}</span>
+        <div class="flex gap-2">
+          <button type="button" (click)="adjustmentPage.set(adjustmentPage() - 1)" [disabled]="adjustmentPage() === 1" class="rounded-full border px-4 py-2 font-semibold disabled:opacity-40">Previous</button>
+          <button type="button" (click)="adjustmentPage.set(adjustmentPage() + 1)" [disabled]="adjustmentPage() === adjustmentPageCount()" class="rounded-full border px-4 py-2 font-semibold disabled:opacity-40">Next</button>
+        </div>
+      </div>
     </ng-container>
   `
 })
@@ -429,6 +443,9 @@ export class StockAdjustmentComponent implements OnInit {
 
   isStockIn = false;
   isSubmitting = signal(false);
+  pageSize = 6;
+  receivedPage = signal(1);
+  adjustmentPage = signal(1);
   successMessage = signal('');
   errorMessage = signal('');
 
@@ -477,7 +494,7 @@ export class StockAdjustmentComponent implements OnInit {
 
   filteredProducts = computed(() => {
     const q = this.productSearchQuery().toLowerCase().trim();
-    const list = this.admin.products();
+    const list = this.admin.activeProducts();
     if (!q) return list;
     return list.filter(p =>
       (p.name && p.name.toLowerCase().includes(q)) ||
@@ -519,7 +536,7 @@ export class StockAdjustmentComponent implements OnInit {
     this.productDropdownOpen.set(true);
 
     const clean = query.trim().toLowerCase();
-    const exact = this.admin.products().find(p => p.sku.toLowerCase() === clean);
+    const exact = this.admin.activeProducts().find(p => p.sku.toLowerCase() === clean);
     if (exact) {
       this.sku = exact.sku;
       this.selectedProduct = exact;
@@ -579,7 +596,7 @@ export class StockAdjustmentComponent implements OnInit {
       this.currentStock = null;
       return;
     }
-    const p = this.selectedProduct || this.admin.products().find(x => x.sku === this.sku);
+    const p = this.selectedProduct || this.admin.activeProducts().find(x => x.sku === this.sku);
     this.currentStock = p ? p.stock : null;
   }
 
@@ -742,7 +759,23 @@ export class StockAdjustmentComponent implements OnInit {
     return this.admin.stockLog().filter(l => l.reason === 'Stock Received' || (l.change > 0 && l.reason !== 'Physical Count'));
   }
 
+  receivedPageCount() { return Math.max(1, Math.ceil(this.receivedLogs().length / this.pageSize)); }
+  receivedLogsPage() {
+    const max = this.receivedPageCount();
+    if (this.receivedPage() > max) this.receivedPage.set(max);
+    const start = (this.receivedPage() - 1) * this.pageSize;
+    return this.receivedLogs().slice(start, start + this.pageSize);
+  }
+
   adjustmentLogs() {
     return this.admin.stockLog().filter(l => l.reason !== 'Stock Received');
+  }
+
+  adjustmentPageCount() { return Math.max(1, Math.ceil(this.adjustmentLogs().length / this.pageSize)); }
+  adjustmentLogsPage() {
+    const max = this.adjustmentPageCount();
+    if (this.adjustmentPage() > max) this.adjustmentPage.set(max);
+    const start = (this.adjustmentPage() - 1) * this.pageSize;
+    return this.adjustmentLogs().slice(start, start + this.pageSize);
   }
 }

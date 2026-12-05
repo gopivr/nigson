@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 
 /** Side-effect-free PandaGo rate read. Order confirmation is a separate durable workflow. */
 public final class PandagoQuoteService {
+ private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(PandagoQuoteService.class);
  private final GeocodingProvider geocoder;
  private final PandagoAdapter provider;private final PlatformStore store;private final AuditWriter audit;private final Clock clock;private final String approval;private final Instant approvedUntil;
  public PandagoQuoteService(PandagoAdapter provider,PlatformStore store,AuditWriter audit,Clock clock,String approval,Instant approvedUntil){this(provider,store,audit,clock,approval,approvedUntil,address->{throw new Problem.Failure(ProblemCode.GEOCODING_NOT_CONFIGURED);});
@@ -36,7 +37,7 @@ public final class PandagoQuoteService {
  }
  public CarrierValues.Quote quote(PrivateWorkload.Proof proof,CarrierValues.QuoteInput input,UUID correlation){
   proof(proof);if(input==null||input.shipper()!=null||input.serviceCode()!=null||correlation==null||correlation.equals(new UUID(0,0)))throw ApiValues.invalid();
-  if(!approvedUntil.isAfter(clock.instant()))throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE);
+  if(!approvedUntil.isAfter(clock.instant())){LOG.warn("PANDAGO_QUOTE_UNAVAILABLE reason=approval_expired");throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE);}
   if("SCHEDULED".equals(input.deliveryMode())&&(input.preorderedFor().isBefore(clock.instant().plus(Duration.ofMinutes(45)))||input.preorderedFor().isAfter(clock.instant().plus(Duration.ofDays(7)))))throw new Problem.Failure(ProblemCode.PROVIDER_RULE_VIOLATION);
   var destination=location(input.destination());
   PandagoAdapter.Estimate estimate;PandagoAdapter.Quote quote;
@@ -47,9 +48,10 @@ public final class PandagoQuoteService {
    // A read-only quote the provider refuses (for example an address outside the
    // deliverable range) is a rule outcome, not an outage; retrying cannot help.
    if(!rejected.uncertain&&rejected.status==422)throw new Problem.Failure(ProblemCode.PROVIDER_RULE_VIOLATION);
+   LOG.warn("PANDAGO_QUOTE_UNAVAILABLE reason=provider_http status={} uncertain={}",rejected.status,rejected.uncertain);
    throw rejected;
   }Instant latest=clock.instant().plusSeconds(300);Instant expires=quote.expiresAt().isBefore(approvedUntil)?quote.expiresAt():approvedUntil;if(latest.isBefore(expires))expires=latest;
-  if(!expires.isAfter(clock.instant()))throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE);
+  if(!expires.isAfter(clock.instant())){LOG.warn("PANDAGO_QUOTE_UNAVAILABLE reason=quote_expired");throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE);}
   var result=new CarrierValues.Quote("PANDAGO","PANDAGO","NGN",quote.fee().setScale(2).toPlainString(),expires,quote.id(),
    estimate.fee().setScale(2).toPlainString(),estimate.estimatedPickupTime(),estimate.estimatedDeliveryTime(),estimate.deliveryDuration(),estimate.lowerBound(),estimate.upperBound());
   String principal="nigson-commerce:carrier:"+proof.actor().party();

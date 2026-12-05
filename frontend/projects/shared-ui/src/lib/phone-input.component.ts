@@ -9,7 +9,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
    <select aria-label="Phone country code" [value]="mode" (change)="changeMode($any($event.target).value)" (blur)="touch()" [disabled]="disabled" class="w-36 shrink-0 border-r border-hairline bg-surface-alt px-2 py-2.5 text-sm focus:outline-none disabled:opacity-60">
     <option value="NG">Nigeria (+234)</option><option value="international">International</option>
    </select>
-   <input type="tel" inputmode="tel" aria-label="Phone number" [attr.autocomplete]="mode==='NG'?'tel-national':'tel'" [value]="number" (input)="input($any($event.target).value)" (blur)="touch()" [disabled]="disabled" [placeholder]="mode==='NG'?'8012345678':'+ country code and number'" class="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm focus:outline-none disabled:bg-surface-alt" />
+   <input type="tel" inputmode="numeric" aria-label="Phone number" [attr.autocomplete]="mode==='NG'?'tel-national':'tel'" [attr.maxlength]="mode==='NG'?10:16" [value]="number" (input)="input($any($event.target).value)" (blur)="touch()" [disabled]="disabled" [placeholder]="mode==='NG'?'8012345678':'+ country code and number'" class="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm focus:outline-none disabled:bg-surface-alt" />
   </div>`
 })
 export class PhoneInputComponent implements ControlValueAccessor {
@@ -26,14 +26,15 @@ export class PhoneInputComponent implements ControlValueAccessor {
  }
  input(value:string):void {
   if(this.disabled)return;
-  const compact=value.trim().replace(/[\s()-]/g,'');
+  const compact=value.trim().replace(/\D/g,'');
   if (/^234[1-9][0-9]{9}$/.test(compact)) {this.writeValue('+'+compact);this.onChange('+'+compact);return;}
   if(value.trim().startsWith('+')) {
-   this.writeValue(value);this.onChange(value);
+   const international='+'+compact.replace(/^\+/, '').slice(0,16);
+   this.writeValue(international);this.onChange(international);
   } else {
-   this.number=value;
-   const raw=value.trim();
-   this.onChange(!raw?'':this.mode==='NG'?'+234'+raw.replace(/^0/,''):'+'+raw);
+   const raw=this.mode==='NG' ? compact.replace(/^0/,'').slice(0,10) : compact.slice(0,16);
+   this.number=raw;
+   this.onChange(!raw?'':this.mode==='NG'?'+234'+raw:'+'+raw);
   }
  }
  changeMode(mode:'NG'|'international'):void {

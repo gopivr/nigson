@@ -133,6 +133,16 @@ public final class PandagoAdapter {
         catch (RuntimeException failure) { throw new ProviderHttp.Failure("PANDAGO_RESPONSE_INVALID", uncertain, response.status()); }
     }
     private static Map<String, Object> location(Location location) { return Map.of("address", location.address(), "latitude", location.latitude(), "longitude", location.longitude()); }
+    /**
+     * PandaGo echoes the recipient point it priced, but may serialise it with
+     * float rounding or fewer decimals than we sent. Treat differences up to
+     * 0.00001 degrees (about 1.1 m) as the same point; anything larger means the
+     * quote is for a different location and is rejected.
+     */
+    static final BigDecimal ROUTE_POINT_TOLERANCE = new BigDecimal("0.00001");
+    static boolean sameRoutePoint(BigDecimal echoed, BigDecimal sent) {
+        return echoed != null && sent != null && echoed.subtract(sent).abs().compareTo(ROUTE_POINT_TOLERANCE) <= 0;
+    }
     /** Read-only account qualification; never creates or modifies the registered outlet. */
     public JsonNode outlet() {
         var response = call("GET", "/outlets/" + vendorId, null, false); var body = object(response, false);
@@ -155,7 +165,7 @@ public final class PandagoAdapter {
             String id = identifier(body.path("quote_id").asString());
             if (!Set.of(200, 201).contains(response.status()) || !"NGN".equals(body.path("currency_code").asString()) || !vendorId.equals(body.path("sender").path("client_vendor_id").asString()) || !body.path("estimated_delivery_fee").isNumber()) throw invalid();
             var route = body.path("recipient").path("location");
-            if (!route.path("latitude").isNumber() || !route.path("longitude").isNumber() || new BigDecimal(route.path("latitude").asString()).compareTo(destination.latitude()) != 0 || new BigDecimal(route.path("longitude").asString()).compareTo(destination.longitude()) != 0) throw invalid();
+            if (!route.path("latitude").isNumber() || !route.path("longitude").isNumber() || !sameRoutePoint(route.path("latitude").decimalValue(), destination.latitude()) || !sameRoutePoint(route.path("longitude").decimalValue(), destination.longitude())) throw invalid();
             var fee = money(new BigDecimal(body.path("estimated_delivery_fee").asString()));
             Instant expiry = Instant.parse(body.path("expired_at").asString());
             if (!expiry.isAfter(clock.instant()) || expiry.isAfter(clock.instant().plusSeconds(605))) throw invalid();

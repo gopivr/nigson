@@ -18,7 +18,7 @@ import { RouterLink } from '@angular/router';
     <p *ngIf="admin.session.hasRole('FINANCE') && !admin.session.hasRole('OPERATIONS')" class="mb-4 text-sm text-muted-ink">Finance order access requires recent MFA under the existing backend policy.</p>
     <p *ngIf="admin.session.hasRole('CONTENT_PUBLISHER') && !admin.session.hasRole('CONTENT_EDITOR')" class="mb-4 text-sm text-muted-ink">Your Publisher role can moderate reviews. The current CMS draft API requires Content Editor access to read or edit drafts.</p>
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 mb-6">
-      <lib-stat-card *ngIf="admin.can('products')" label="Total Products" to="/admin/inventory/products" [value]="admin.products().length" [icon]="true">
+      <lib-stat-card *ngIf="admin.can('products')" label="Total Products" to="/admin/inventory/products" [value]="admin.activeProducts().length" [icon]="true">
         <svg lucidePackage class="h-5 w-5"></svg>
       </lib-stat-card>
       <lib-stat-card *ngIf="admin.can('customers')" label="Total Customers" to="/admin/customers" [value]="admin.customers().length" [icon]="true">
