@@ -2769,6 +2769,14 @@ ADR-016: private response includes required accountHash (lowercase SHA256) froze
 
 ADR-016: X-Nigson-Carrier-Account-SHA256 is the actual configured adapter identity, bound to the durable quote command hash. Commerce requires one valid header matching explicit server configuration and freezes it in owned snapshots. Account rotation cannot replay an old fee or overwrite a quote account. Credentials, account numbers and browser account selections are not part of this protocol.
 
+### API-248 POST /internal/v1/carrier/coverage
+
+Private `nigson-commerce` workload with `carrier.quote_WITH_SIGNED_ACTOR` and a signed actor. Body: closed NG destination `{line1, line2?, city, region?, postalCode?, countryCode, latitude?, longitude?}`; no recipient name or phone. Uses saved coordinates or the configured geocoder, then a read-only PandaGo quote from the configured outlet. Returns `{status: DELIVERABLE|NOT_SERVICEABLE, checkedAt}` with the carrier mode and account headers. A definite provider 422 is `NOT_SERVICEABLE`; outages and uncertain responses are 503. Nothing is stored, reserved or booked.
+
+### API-249 POST /api/v1/me/addresses/{id}/delivery-coverage
+
+CUSTOMER, CSRF, no query or body. Owned address in the current organization context. Calls API-248 outside any transaction and stores `{status, checkedAt}` against the exact address version, carrier mode and account; reused for 24 hours and invalidated by any address edit. Returns `{addressId, addressVersion, status: DELIVERABLE|NOT_SERVICEABLE|NOT_LOCATED, checkedAt}`. `NOT_LOCATED` means no pin and geocoding failed. Provider outages return 503 and are never stored.
+
 ### API-183 POST /api/v1/me/communication-destinations
 
 - **Service / module / phase:** experience / consent / BP1.

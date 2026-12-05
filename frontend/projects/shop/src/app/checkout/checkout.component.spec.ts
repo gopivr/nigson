@@ -17,7 +17,8 @@ function setup() {
     payment: () => 'credit',
     modalError: { set: vi.fn() }, processing: { set: vi.fn() },
     cart: { selectedItems: () => [{ lineId: 'line-1', skuId: 'sku', quantity: 2, unitPriceMinorUnits: 700 }], loadCart:()=>of(null) },
-    session: { fullName: () => '' }, http: { post: vi.fn(), patch: vi.fn() }, router: { navigate: vi.fn() }
+    session: { fullName: () => '' }, http: { post: vi.fn(), patch: vi.fn() }, router: { navigate: vi.fn() },
+    mapAvailable: signal(false), account: { checkAddressCoverage: vi.fn(() => of(null)), addressCoverage: () => ({}) }
   });
   component.checkoutItems = computed(() => component.cart.selectedItems());
   return component;
@@ -262,7 +263,7 @@ describe('Checkout automatic delivery location', () => {
 });
 
 function prefillCheckout(){
- const c=setup();c.customer.phone='';c.session={authenticated:()=>true,fullName:()=>'',email:()=>''};c.shop={user:()=>null};c.deliveryQuote=signal(null);const profile=new Subject<any>(),addresses=new Subject<any>();c.account={loadProfile:()=>profile,loadAddresses:()=>addresses};return {c,profile,addresses};
+ const c=setup();c.customer.phone='';c.session={authenticated:()=>true,fullName:()=>'',email:()=>''};c.shop={user:()=>null};c.deliveryQuote=signal(null);const profile=new Subject<any>(),addresses=new Subject<any>();c.account={loadProfile:()=>profile,loadAddresses:()=>addresses,checkAddressCoverage:vi.fn(()=>of(null)),addressCoverage:()=>({})};return {c,profile,addresses};
 }
 describe('Checkout phone prefilling',()=>{
  it('loads the saved profile phone when no address is selected',()=>{const {c,profile,addresses}=prefillCheckout();c.ngOnInit();addresses.next([]);profile.next({displayName:'Customer',email:'test@example.invalid',phone:'+2348012345678'});expect(c.customer.phone).toBe('+2348012345678');});
@@ -271,4 +272,35 @@ describe('Checkout phone prefilling',()=>{
  });
  it('preserves a deliberate phone edit when asynchronous saved data arrives',()=>{const {c,profile,addresses}=prefillCheckout();c.ngOnInit();c.phoneChanged('+2348099999999');profile.next({phone:'+2348012345678'});addresses.next([{id:'address',phone:'+2348098765432'}]);expect(c.customer.phone).toBe('+2348099999999');});
  it('normalizes local and full international inputs before delivery requests',()=>{const c=setup();for(const [input,expected] of [['8012345678','+2348012345678'],['+2348012345678','+2348012345678'],['+447700900123','+447700900123']]){c.customer.phone=input;expect(c.deliveryPhone()).toBe(expected);}});
+
+  it('sends a customer-placed pin with a new checkout address', async () => {
+    const c = setup(); c.pinMoved({ latitude: 6.43547, longitude: 3.48104 });
+    c.http.post.mockReturnValue(of({ id: 'address' }));
+    await c.ensureAddressId();
+    expect(c.http.post.mock.calls[0][1]).toMatchObject({ latitude: 6.43547, longitude: 3.48104 });
+  });
+  it('requires a pin for a new address only when the map is available', () => {
+    const c = setup(); c.mapAvailable.set(true);
+    expect(c.validate()).toContain('Drop the pin');
+    c.pinMoved({ latitude: 6.5, longitude: 3.4 }); expect(c.validate()).toBeNull();
+    const saved = setup(); saved.mapAvailable.set(true); saved.selectedAddressId = 'saved';
+    expect(saved.validate()).toBeNull();
+  });
+  it('fills street, city and state from a chosen place and invalidates the quote', () => {
+    const c = setup(); c.createdAddress = { id: 'old', version: 1 };
+    c.placeChosen({ line1: '12 Admiralty Way', city: 'Lekki', region: 'Lagos', postalCode: '106104' });
+    expect(c.address).toMatchObject({ street: '12 Admiralty Way', city: 'Lekki', state: 'Lagos', postal: '106104' });
+    expect(c.createdAddress).toBeNull();
+  });
+  it('checks coverage for a selected saved address and shows it for that version only', () => {
+    const c = setup(); c.savedAddresses = [{ id: 'saved', line1: 'x', countryCode: 'NG', version: 3, latitude: 6.5, longitude: 3.4 }];
+    c.selectAddress('saved');
+    expect(c.account.checkAddressCoverage).toHaveBeenCalledWith('saved');
+    expect(c.address.latitude).toBe(6.5);
+    c.account.addressCoverage = () => ({ saved: { addressId: 'saved', addressVersion: 3, status: 'NOT_SERVICEABLE', checkedAt: 'now' } });
+    expect(c.selectedCoverage()).toBe('NOT_SERVICEABLE');
+    expect(c.coverageText('NOT_SERVICEABLE')).toContain('outside our delivery area');
+    c.account.addressCoverage = () => ({ saved: { addressId: 'saved', addressVersion: 2, status: 'DELIVERABLE', checkedAt: 'now' } });
+    expect(c.selectedCoverage()).toBeNull();
+  });
 });

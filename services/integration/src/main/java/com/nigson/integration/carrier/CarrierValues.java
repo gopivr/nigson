@@ -33,6 +33,14 @@ public final class CarrierValues {
   public Quote(String provider,String serviceCode,String currency,String amount,Instant expiresAt,String providerReference){this(provider,serviceCode,currency,amount,expiresAt,providerReference,null,null,null,null,null,null);}
   public Quote{if(!Set.of("PANDAGO").contains(provider)||!"NGN".equals(currency)||expiresAt==null)throw rule();service(serviceCode);money(amount);optional(providerReference,160);if(estimatedDeliveryAmount!=null)money(estimatedDeliveryAmount);if((estimatedPickupTime==null)!=(estimatedDeliveryTime==null)||(estimatedDeliveryTime==null)!=(deliveryDuration==null)||(deliveryDuration==null)!=(lowerBound==null)||(lowerBound==null)!=(upperBound==null))throw rule();}
  }
+ /** Destination for a read-only coverage check; no recipient name or phone is accepted or forwarded. */
+ public record CoverageInput(String line1,String line2,String city,String region,String postalCode,String countryCode,BigDecimal latitude,BigDecimal longitude){
+  public CoverageInput{text(line1,200);optional(line2,200);text(city,100);optional(region,100);optional(postalCode,24);if(!"NG".equals(countryCode)||(latitude==null)!=(longitude==null))throw ApiValues.invalid();}
+  @Override public String toString(){return "CarrierCoverageInput[protected]";}
+ }
+ /** DELIVERABLE: the provider priced the point from the configured outlet. NOT_SERVICEABLE: the provider refused it as a rule outcome. */
+ public record Coverage(String status,Instant checkedAt){public Coverage{if(!Set.of("DELIVERABLE","NOT_SERVICEABLE").contains(status)||checkedAt==null)throw rule();}}
+ public static CoverageInput coverageInput(JsonNode node){var fields=Set.of("line1","line2","city","region","postalCode","countryCode","latitude","longitude");closed(node,Set.of("line1","city","countryCode"),fields);return new CoverageInput(str(node,"line1"),nullable(node,"line2"),str(node,"city"),nullable(node,"region"),nullable(node,"postalCode"),str(node,"countryCode"),coordinate(node,"latitude"),coordinate(node,"longitude"));}
  public static Problem.Failure rule(){return new Problem.Failure(ProblemCode.PROVIDER_RULE_VIOLATION);}
  private static void id(UUID id){if(id==null||id.equals(new UUID(0,0)))throw ApiValues.invalid();}
  private static void optional(String value,int max){if(value!=null)text(value,max);}

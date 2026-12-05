@@ -24,16 +24,35 @@ public final class PandagoQuoteService {
  }
  public String mode(){return provider.mode()==ProviderHttp.Mode.TEST?"SANDBOX":provider.mode().name();}
  public String accountHash(){return provider.accountFingerprint();}
- private void proof(PrivateWorkload.Proof proof){
-  var route=PrivateWorkload.ROUTES.stream().filter(r->r.api().equals("API-182")).findFirst().orElseThrow(ActorAssertion::denied);
+ private void proof(PrivateWorkload.Proof proof){proof(proof,"API-182");}
+ private void proof(PrivateWorkload.Proof proof,String api){
+  var route=PrivateWorkload.ROUTES.stream().filter(r->r.api().equals(api)).findFirst().orElseThrow(ActorAssertion::denied);
   if(proof==null||!route.equals(proof.route())||!route.client().equals(proof.client())||proof.subject()==null||!proof.subject().matches("[\\x21-\\x7e]{1,100}")||proof.actor()==null||!proof.actor().scopes().contains(route.scope()))throw ActorAssertion.denied();
  }
- private PandagoAdapter.Location location(CarrierValues.Address address){
-  var point=address.latitude()!=null&&address.longitude()!=null
-   ? new GeocodingProvider.Point(address.latitude(),address.longitude())
-   : geocoder.resolve(new GeocodingProvider.Address(address.line1(),address.line2(),address.city(),address.region(),address.postalCode(),address.countryCode()));
-  var lines=new ArrayList<String>();lines.add(address.line1());if(address.line2()!=null)lines.add(address.line2());lines.add(address.city());if(address.region()!=null)lines.add(address.region());if(address.postalCode()!=null)lines.add(address.postalCode());
+ private PandagoAdapter.Location location(CarrierValues.Address address){return location(address.line1(),address.line2(),address.city(),address.region(),address.postalCode(),address.countryCode(),address.latitude(),address.longitude());}
+ private PandagoAdapter.Location location(String line1,String line2,String city,String region,String postalCode,String countryCode,java.math.BigDecimal latitude,java.math.BigDecimal longitude){
+  var point=latitude!=null&&longitude!=null
+   ? new GeocodingProvider.Point(latitude,longitude)
+   : geocoder.resolve(new GeocodingProvider.Address(line1,line2,city,region,postalCode,countryCode));
+  var lines=new ArrayList<String>();lines.add(line1);if(line2!=null)lines.add(line2);lines.add(city);if(region!=null)lines.add(region);if(postalCode!=null)lines.add(postalCode);
   return new PandagoAdapter.Location(String.join(", ",lines),point.latitude(),point.longitude());
+ }
+ /**
+  * Read-only delivery coverage (API-248). Asks PandaGo to price the destination
+  * from the configured outlet; nothing is stored, reserved or booked. A provider
+  * 422 is the provider's own "cannot deliver here" outcome. Geocoding failures
+  * propagate so the customer can pin the address.
+  */
+ public CarrierValues.Coverage coverage(PrivateWorkload.Proof proof,CarrierValues.CoverageInput input){
+  proof(proof,"API-248");if(input==null)throw ApiValues.invalid();
+  if(!approvedUntil.isAfter(clock.instant())){LOG.warn("PANDAGO_COVERAGE_UNAVAILABLE reason=approval_expired");throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE);}
+  var destination=location(input.line1(),input.line2(),input.city(),input.region(),input.postalCode(),input.countryCode(),input.latitude(),input.longitude());
+  try{provider.quote(destination,null);}
+  catch(ProviderHttp.Failure rejected){
+   if(!rejected.uncertain&&rejected.status==422){LOG.info("PANDAGO_COVERAGE result=NOT_SERVICEABLE");return new CarrierValues.Coverage("NOT_SERVICEABLE",clock.instant());}
+   LOG.warn("PANDAGO_COVERAGE_UNAVAILABLE reason=provider_http status={} uncertain={}",rejected.status,rejected.uncertain);throw rejected;
+  }
+  LOG.info("PANDAGO_COVERAGE result=DELIVERABLE");return new CarrierValues.Coverage("DELIVERABLE",clock.instant());
  }
  public CarrierValues.Quote quote(PrivateWorkload.Proof proof,CarrierValues.QuoteInput input,UUID correlation){
   proof(proof);if(input==null||input.shipper()!=null||input.serviceCode()!=null||correlation==null||correlation.equals(new UUID(0,0)))throw ApiValues.invalid();
