@@ -8,7 +8,7 @@ import {
   LucideArrowLeft, LucideArrowRight, LucideBuilding2, 
   LucideCreditCard, LucideLoader2, LucideLock, LucideWallet, LucideCheck 
 } from '@lucide/angular';
-import { CartService, CatalogService, ShopService, AccountService, SessionService, AddressPinComponent, PinnedPoint, PlaceAddress, coverageLabel } from 'shared-ui';
+import { CartService, CatalogService, ShopService, AccountService, SessionService, AddressAutocompleteComponent, PinnedPoint, PlaceAddress, coverageLabel } from 'shared-ui';
 import { firstValueFrom } from 'rxjs';
 
 type Step = 0 | 1 | 2;
@@ -55,7 +55,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
 @Component({
   selector: 'app-checkout',
   standalone: true,
-  imports: [PhoneInputComponent, AddressPinComponent,
+  imports: [PhoneInputComponent, AddressAutocompleteComponent,
     CommonModule, FormsModule,
     LucideArrowLeft, LucideArrowRight, LucideBuilding2, 
     LucideCreditCard, LucideLoader2, LucideLock, LucideWallet, LucideCheck
@@ -142,6 +142,14 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                     </option>
                   </select>
                 </div>
+                <nigson-address-autocomplete *ngIf="!selectedAddressId"
+                  [latitude]="address.latitude"
+                  [longitude]="address.longitude"
+                  [required]="mapAvailable()"
+                  (pinChange)="pinMoved($event)"
+                  (placeSelected)="placeChosen($event)"
+                  (availability)="mapAvailable.set($event)">
+                </nigson-address-autocomplete>
                 <div class="space-y-1">
                   <label class="text-xs font-semibold uppercase tracking-wider text-muted-ink">Street address</label>
                   <input [(ngModel)]="address.street" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
@@ -171,14 +179,6 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                     <input [(ngModel)]="address.postal" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
                   </div>
                 </div>
-                <nigson-address-pin *ngIf="!selectedAddressId"
-                  [latitude]="address.latitude"
-                  [longitude]="address.longitude"
-                  [required]="mapAvailable()"
-                  (pinChange)="pinMoved($event)"
-                  (placeSelected)="placeChosen($event)"
-                  (availability)="mapAvailable.set($event)">
-                </nigson-address-pin>
                 <p *ngIf="selectedAddressId && selectedCoverage() as coverage" role="status"
                    class="rounded-xl px-4 py-3 text-xs font-semibold"
                    [class]="coverage === 'DELIVERABLE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">
@@ -530,7 +530,7 @@ export class CheckoutComponent implements OnInit {
   private phoneEdited = false;
   address: { street: string; instructions: string; city: string; state: string; country: string; postal: string; latitude: number | null; longitude: number | null } =
     { street: "", instructions: "", city: "", state: "Lagos", country: "Nigeria", postal: "", latitude: null, longitude: null };
-  /** Whether the Google map loaded for a new address; when it did, a pin is required. */
+  /** Whether Google address search loaded for a new address; when it did, a picked suggestion is required. */
   mapAvailable = signal(false);
   card = { name: "", number: "", expiry: "", cvv: "" };
   netbank = { bank: BANKS[0], userId: "", pin: "" };
@@ -594,7 +594,7 @@ export class CheckoutComponent implements OnInit {
 
   coverageText(status: 'DELIVERABLE' | 'NOT_SERVICEABLE' | 'NOT_LOCATED') {
     if (status === 'NOT_SERVICEABLE') return 'This address is outside our delivery area. Choose another address or contact us.';
-    if (status === 'NOT_LOCATED') return 'We could not find this address on the map. Edit it in your account and drop a pin on your door.';
+    if (status === 'NOT_LOCATED') return 'We could not locate this address. Edit it in your account and pick it from the address search.';
     return coverageLabel(status) + '.';
   }
 
@@ -702,7 +702,7 @@ export class CheckoutComponent implements OnInit {
       if (!this.address.city.trim()) return "City is required.";
       if (!this.address.state.trim()) return "State is required to locate your delivery address.";
       if (!this.selectedAddressId && this.mapAvailable() && (this.address.latitude == null || this.address.longitude == null)) {
-        return "Drop the pin on your delivery location: search for the street, then drag the map so the pin sits on your door.";
+        return "Find your address: start typing it in the search box and pick it from the suggestions, or use your current location.";
       }
       if (this.deliveryMode() === 'SCHEDULED') {
         const scheduled = this.selectedScheduledFor();
@@ -798,7 +798,7 @@ export class CheckoutComponent implements OnInit {
       region: this.address.state,
       postalCode: this.address.postal || null,
       countryCode: 'NG',
-      // Only a customer-placed pin is sent; otherwise Integration geocodes the typed address.
+      // Only coordinates from a picked suggestion or current location are sent; otherwise Integration geocodes the typed address.
       ...(this.address.latitude != null && this.address.longitude != null
         ? { latitude: this.address.latitude, longitude: this.address.longitude } : {}),
       organizationId: null,

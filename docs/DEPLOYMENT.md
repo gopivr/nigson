@@ -35,13 +35,14 @@ repository secrets (or copy them into each environment).
 | Secret | `AWS_ACCOUNT_ID` | twelve-digit account ID |
 | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | provisioner credentials |
 | Variable | `AWS_REGION` | e.g. `eu-west-1` (default) |
-| Variable | `NIGSON_GOOGLE_MAPS_BROWSER_KEY` | optional public Maps JavaScript key for the address map pin (see below) |
+| Variable | `NIGSON_GOOGLE_MAPS_BROWSER_KEY` | optional public Maps JavaScript key for address autocomplete (see below) |
 
-**Address map pin.** In Google Cloud, create a separate API key with *Maps JavaScript API*
+**Address autocomplete.** In Google Cloud, create a separate API key with *Maps JavaScript API*
 and *Places API (New)* enabled, restricted by HTTP referrer to `https://stage.nigson.com/*`,
 `https://nigson.com/*` and `https://www.nigson.com/*`. It is public (it ships in the page),
 so store it as a repository variable, not a secret, and re-run the Frontend workflow. Without it the
-address form keeps typed addresses and server-side geocoding only.
+address form keeps typed addresses and server-side geocoding only. (The Maps JavaScript API
+is needed only to load Google's Places search box; no map is shown.)
 
 ## Deploy order
 

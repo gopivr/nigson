@@ -1,9 +1,6 @@
-/** Framework-free helpers for the address map pin. */
+/** Framework-free helpers for address autocomplete. */
 export interface PinnedPoint { latitude: number; longitude: number; }
 export interface PlaceAddress { line1: string; city: string; region: string; postalCode: string; }
-
-/** Map view starting point only; it is never saved as an address location. */
-export const LAGOS = { lat: 6.5244, lng: 3.3792 };
 
 export const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
 
@@ -35,6 +32,6 @@ export function coverageLabel(status: DeliveryCoverageStatus): string {
   switch (status) {
     case 'DELIVERABLE': return 'PandaGo delivers here';
     case 'NOT_SERVICEABLE': return 'Outside our delivery area';
-    case 'NOT_LOCATED': return 'Pin needed: edit and drop a pin on the map';
+    case 'NOT_LOCATED': return 'Location needed: edit and pick it from the address search';
   }
 }

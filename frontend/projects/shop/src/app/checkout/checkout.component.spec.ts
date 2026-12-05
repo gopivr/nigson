@@ -273,15 +273,15 @@ describe('Checkout phone prefilling',()=>{
  it('preserves a deliberate phone edit when asynchronous saved data arrives',()=>{const {c,profile,addresses}=prefillCheckout();c.ngOnInit();c.phoneChanged('+2348099999999');profile.next({phone:'+2348012345678'});addresses.next([{id:'address',phone:'+2348098765432'}]);expect(c.customer.phone).toBe('+2348099999999');});
  it('normalizes local and full international inputs before delivery requests',()=>{const c=setup();for(const [input,expected] of [['8012345678','+2348012345678'],['+2348012345678','+2348012345678'],['+447700900123','+447700900123']]){c.customer.phone=input;expect(c.deliveryPhone()).toBe(expected);}});
 
-  it('sends a customer-placed pin with a new checkout address', async () => {
+  it('sends coordinates from a picked suggestion with a new checkout address', async () => {
     const c = setup(); c.pinMoved({ latitude: 6.43547, longitude: 3.48104 });
     c.http.post.mockReturnValue(of({ id: 'address' }));
     await c.ensureAddressId();
     expect(c.http.post.mock.calls[0][1]).toMatchObject({ latitude: 6.43547, longitude: 3.48104 });
   });
-  it('requires a pin for a new address only when the map is available', () => {
+  it('requires a picked suggestion for a new address only when address search is available', () => {
     const c = setup(); c.mapAvailable.set(true);
-    expect(c.validate()).toContain('Drop the pin');
+    expect(c.validate()).toContain('Find your address');
     c.pinMoved({ latitude: 6.5, longitude: 3.4 }); expect(c.validate()).toBeNull();
     const saved = setup(); saved.mapAvailable.set(true); saved.selectedAddressId = 'saved';
     expect(saved.validate()).toBeNull();

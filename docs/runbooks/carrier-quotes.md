@@ -6,8 +6,8 @@ Local uses official stage endpoints with TEST credentials; production requires L
 
 Automatic shipment booking/tracking/cancellation orchestration is unavailable. Unsupported booking requests fail before creating a shipment or job. Existing order records and approved manual fulfillment remain intact.
 
-## Address coverage and map pin
+## Address autocomplete and coverage
 
-Customers drop a pin on a Google map when they add an address (account page or a new checkout address). The pin coordinates are sent to PandaGo directly, so typed-address geocoding precision no longer decides whether an address can be quoted. The map needs the public `NIGSON_GOOGLE_MAPS_BROWSER_KEY` repository variable (see `docs/DEPLOYMENT.md`); without it the form falls back to typed addresses and server-side geocoding.
+Customers pick their address from Google Places autocomplete (or use their current location) when they add an address on the account page or as a new checkout address. The chosen place's coordinates are saved and sent to PandaGo directly, so typed-address geocoding precision no longer decides whether an address can be quoted. Autocomplete needs the public `NIGSON_GOOGLE_MAPS_BROWSER_KEY` repository variable (see `docs/DEPLOYMENT.md`); without it the form falls back to typed addresses and server-side geocoding.
 
 Saved addresses show a coverage badge from API-249 (Commerce) → API-248 (Integration): a read-only PandaGo quote from the configured outlet. Results are stored per address version for 24 hours. Logs: `PANDAGO_COVERAGE result=…` / `PANDAGO_COVERAGE_UNAVAILABLE reason=…` in Integration and `CARRIER_COVERAGE_UNAVAILABLE reason=…` in Commerce. No coordinates or address text are logged.
