@@ -9,7 +9,7 @@ import {
   LucideZoomIn, LucideZoomOut, LucideRotateCcw, LucideStar,
   LucideFileText, LucideShieldCheck
 } from '@lucide/angular';
-import { CatalogService, ShopService, SessionService, ReviewService, QtyStepperComponent, relativeDate, AffiliateService, affiliateUrl } from 'shared-ui';
+import { CatalogService, ShopService, SessionService, ReviewService, QtyStepperComponent, relativeDate, AffiliateService, affiliateUrl, AnalyticsService, trackedProduct } from 'shared-ui';
 import { ProductCardComponent } from './product-card.component';
 
 @Component({
@@ -365,6 +365,7 @@ export class ProductDetailComponent implements OnInit {
   route = inject(ActivatedRoute);
   location = inject(Location);
   catalog = inject(CatalogService);
+  private analytics = inject(AnalyticsService);
   shop = inject(ShopService);
   reviewSvc = inject(ReviewService);
 
@@ -583,6 +584,7 @@ export class ProductDetailComponent implements OnInit {
 
             this.productLoading.set(false);
             if (p) this.reviewSvc.getProductReviews(p.id).subscribe();
+            if (p) this.analytics?.viewItem(trackedProduct(p, 1));
           },
           error: () => this.productLoading.set(false)
         });

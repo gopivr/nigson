@@ -2,7 +2,7 @@ import { Component, computed, Input, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { CmsService, MarketingService, SessionService } from 'shared-ui';
+import { AnalyticsService, CmsService, MarketingService, SessionService } from 'shared-ui';
 
 export interface FooterLink {
   label: string;
@@ -30,6 +30,7 @@ export class FooterComponent {
   footer = computed(() => this.page.get('footer'));
   private router = inject(Router);
   private session = inject(SessionService);
+  readonly analytics = inject(AnalyticsService);
   /** Approved partners see their dashboard instead of the partner application links. */
   footerColumns = computed(() => {
     const partner = this.session.partnerHome();

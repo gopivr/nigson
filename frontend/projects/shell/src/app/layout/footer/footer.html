@@ -50,7 +50,10 @@
 
   <div class="border-t border-background/10">
     <div class="container-page grid grid-cols-1 items-center justify-between gap-3 py-6 text-xs text-background/50 md:grid-cols-3">
-      <p class="text-center md:text-left">{{ footer().t('copyright') }}</p>
+      <p class="text-center md:text-left">
+        {{ footer().t('copyright') }}
+        <button *ngIf="analytics.enabled" type="button" (click)="analytics.openSettings()" class="ml-2 underline underline-offset-2 transition-colors hover:text-background">Cookie settings</button>
+      </p>
       <p class="text-center">
         <a
           [href]="footer().t('creditLink')"

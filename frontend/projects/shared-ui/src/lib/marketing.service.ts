@@ -2,6 +2,7 @@ import {apiFailureDetail} from './api-errors.service';
 import { Injectable, inject, signal } from "@angular/core";
 import { HttpClient, HttpHeaders, HttpErrorResponse } from "@angular/common/http";
 import { Observable, of, from, tap, catchError, map, switchMap, finalize } from "rxjs";
+import { AnalyticsService } from "./analytics/analytics.service";
 import { SessionService } from "./session.service";
 
 /** Normalize phone input to strict E.164 (+[1-9][0-9]{7,14}). Returns null if empty, '' if invalid. */
@@ -95,6 +96,7 @@ export interface CareerOpportunity {
 export class MarketingService {
   private http = inject(HttpClient);
   private session = inject(SessionService);
+  private analytics = inject(AnalyticsService);
 
   readonly submittingEnquiry = signal(false);
   readonly submittingDistributor = signal(false);
@@ -140,6 +142,7 @@ export class MarketingService {
     return this.http.post<any>("/api/v1/enquiries", body, { headers }).pipe(
       map(res => {
         this.submittingEnquiry.set(false);
+        this.analytics?.generateLead(payload.type === 'QUOTE' ? 'quote' : payload.type === 'DISTRIBUTOR' ? 'partner' : 'contact');
         return { success: true, status: 201, data: res };
       }),
       catchError((err: HttpErrorResponse) => {
@@ -161,7 +164,7 @@ export class MarketingService {
 
     return this.http.post("/api/v1/newsletter-subscriptions", body).pipe(
       map(() => true),
-      tap(() => this.subscribingNewsletter.set(false)),
+      tap(() => { this.subscribingNewsletter.set(false); this.analytics?.generateLead('newsletter'); }),
       catchError(err => {
         console.error("[MarketingService] subscribeNewsletter failed:", err);
         this.subscribingNewsletter.set(false);
@@ -223,6 +226,7 @@ export class MarketingService {
     };
 
     return this.http.post<BackendDistributorApplication>("/api/v1/distributor-applications", body, { headers }).pipe(
+      tap(() => this.analytics?.generateLead('partner')),
       finalize(() => this.submittingDistributor.set(false))
     );
   }

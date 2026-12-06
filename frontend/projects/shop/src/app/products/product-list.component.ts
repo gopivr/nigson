@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LucideSearch, LucideLoader2 } from '@lucide/angular';
-import { CatalogService, Product } from 'shared-ui';
+import { AnalyticsService, CatalogService, Product, trackedProduct } from 'shared-ui';
 import { ProductCardComponent } from './product-card.component';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { Subject, Subscription } from 'rxjs';
@@ -204,6 +204,7 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
 })
 export class ProductListComponent implements OnInit, OnDestroy {
   catalog = inject(CatalogService);
+  private analytics = inject(AnalyticsService);
   route = inject(ActivatedRoute);
   router = inject(Router);
 
@@ -289,6 +290,6 @@ export class ProductListComponent implements OnInit, OnDestroy {
       categoryId: categoryUuid,
       page,
       size: 20,
-    }).subscribe();
+    }).subscribe(result => this.analytics?.viewItemList(this.searchQuery() ? 'Search results' : 'Product list', (result?.content ?? []).map(p => trackedProduct(p))));
   }
 }
