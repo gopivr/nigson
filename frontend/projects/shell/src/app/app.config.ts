@@ -17,22 +17,25 @@ import {
   AccountService,
   CatalogService,
 } from 'shared-ui';
-import { switchMap, of, forkJoin, catchError } from 'rxjs';
+import { of, forkJoin, catchError, map, tap } from 'rxjs';
 
 /**
  * Shell app.config.ts (TASK-01, TASK-05, TASK-07)
  *
- * Registers:
- *   - provideHttpClient with all three interceptors
- *   - APP_INITIALIZER that calls SessionService.loadSession() so the BFF
- *     session (CSRF token, roles, userId) is resolved before any route guard runs
+ * The initializer waits only for the BFF session (CSRF token, roles, userId), which the
+ * SessionService constructor has already requested, so guards and the header see the real
+ * identity on first render. Market, cart and profile load in the background: blocking the
+ * first paint on them cost two extra serial round trips.
  */
 function initApp(session: SessionService, cart: CartService, account: AccountService, catalog: CatalogService) {
-  return () => session.loadSession().pipe(
-    switchMap(() => catalog.validateMarket()),
-    switchMap(() => session.authenticated() ? forkJoin([cart.loadCart(), account.loadProfile()]) : of(null)),
-    catchError(() => of(null))
-  );
+  return () => {
+    catalog.validateMarket().subscribe();
+    return session.loadSession().pipe(
+      tap(() => { if (session.authenticated()) forkJoin([cart.loadCart(), account.loadProfile()]).subscribe({ error: () => {} }); }),
+      map(() => undefined),
+      catchError(() => of(undefined))
+    );
+  };
 }
 
 export const appConfig: ApplicationConfig = {

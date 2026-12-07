@@ -21,6 +21,19 @@ if (mapsKey && !/^[A-Za-z0-9_-]{20,100}$/.test(mapsKey)) fail('NIGSON_GOOGLE_MAP
 const gtmId = (process.env.NIGSON_GTM_CONTAINER_ID ?? '').trim();
 if (gtmId && !/^GTM-[A-Z0-9]{4,12}$/.test(gtmId)) fail('NIGSON_GTM_CONTAINER_ID must look like GTM-XXXXXXX.');
 
+// CloudFront serves assets/*.webp in place of PNG/JPEG to browsers that accept WebP, so every
+// page image needs its sibling (generate with: python3 scripts/assets/webp.py).
+const missingWebp = [];
+const findMissingWebp = (directory) => {
+  for (const entry of readdirSync(directory)) {
+    const path = join(directory, entry);
+    if (statSync(path).isDirectory()) findMissingWebp(path);
+    else if (/\.(png|jpe?g)$/i.test(entry) && !existsSync(path.replace(/\.(png|jpe?g)$/i, '.webp'))) missingWebp.push(relative(root, path));
+  }
+};
+findMissingWebp(join(root, 'projects/shell/public/assets'));
+if (missingWebp.length) fail(`Missing WebP siblings (run python3 scripts/assets/webp.py): ${missingWebp.join(', ')}`);
+
 const manifest = JSON.parse(readFileSync(join(root, 'projects/shell/public/federation.manifest.json'), 'utf8'));
 const projects = JSON.parse(readFileSync(join(root, 'angular.json'), 'utf8')).projects;
 const remotes = Object.keys(manifest).sort();

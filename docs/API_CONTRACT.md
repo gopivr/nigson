@@ -224,7 +224,7 @@ Implemented API-013–025/149 catalogue behavior, current-role policy, publicati
 - **Path parameters:** None; section13 common UUID/identifier types.
 - **Query:** market:code required; q:string<=200; categoryId,brandId:UUID optional; productType:string optional; page,size,sort
 - **Request:** `none`.
-- **Response:** `Page<ProductSummaryDTO{id:UUID,name:string,slug:string,brandName:string|null,imageUrl:HTTPS|null,available:boolean,revision:int64}>`.
+- **Response:** `Page<ProductSummaryDTO{id:UUID,name:string,slug:string,brandName:string|null,imageUrl:HTTPS|null,available:boolean,revision:int64,categories:CatalogueReference[],skus:CatalogueSku[]}>`.
 - **Statuses:** 200 success; common section13 errors;202 for explicitly uncertain/queued external actions.
 - **Validation / business rules:** Only ACTIVE products in enabled market with explicit eligibility; no wholesale prices. A configured but disabled market returns422 MARKET_RULE_VIOLATION; an unknown market returns404.
 - **Events:** None directly; owned audit/history where applicable.
@@ -3132,7 +3132,7 @@ Closed fields below take precedence over shorthand ...request/plus/as API notati
 | PriceDTO | {skuId:UUID,unitAmount:Money,currency:ISO4217,minimumQuantity:Quantity,packMultiple:Quantity,priceBookRevision:int64,validUntil:Instant} |
 | ProductAdminDTO | {ProductDTO fields,status:DRAFT\|ACTIVE\|ARCHIVED,version:int64}; assets include AssetDTO under staff-only policy |
 | ProductDTO | {id:UUID,name:string,slug:string,description:string,specifications:object,brand:{id:UUID,name:string}\|null,categories:[{id:UUID,name:string}],skus:[{id:UUID,code:string,variantName:string,unit:string,packSize:Quantity,available:boolean}],assets:[{id:UUID,purpose:string,url:HTTPS}],revision:int64} |
-| ProductSummaryDTO | {id:UUID,name:string,slug:string,brandName:string\|null,imageUrl:HTTPS\|null,available:boolean,revision:int64} |
+| ProductSummaryDTO | {id:UUID,name:string,slug:string,brandName:string\|null,imageUrl:HTTPS\|null,available:boolean,revision:int64,categories:CatalogueReference[],skus:CatalogueSku[]} |
 | ProfileDTO | {id:UUID,displayName:string,email:string,emailVerified:boolean,phone:string\|null,locale:string,version:int64} |
 | PromotionRuleDTO | {id:UUID,code:string,kind:PromotionKind,marketId:UUID,startsAt:Instant,endsAt:Instant,parameters:PromotionParameters,eligibility:PromotionEligibility,stackingPolicy:EXCLUSIVE\|STACKABLE,enabled:boolean,revision:int64,version:int64} |
 | ProofDTO | {eligible:boolean,reasonCode:string,revision:int64} |

@@ -495,7 +495,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
 export class CheckoutComponent implements OnInit {
   shop = inject(ShopService);
   cart = inject(CartService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
   catalog = inject(CatalogService);
   account = inject(AccountService);
   session = inject(SessionService);

@@ -1,7 +1,8 @@
 import { Injectable, inject, signal, computed, Injector } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Observable, forkJoin, of, throwError } from 'rxjs';
-import { tap, catchError, map, switchMap } from 'rxjs/operators';
+import { tap, catchError, map, switchMap, shareReplay, finalize } from 'rxjs/operators';
+import { SessionService } from './session.service';
 import { CartService } from './cart.service';
 import {stockFromSku} from './stock-status.component';
 
@@ -149,6 +150,8 @@ export const DEFAULT_CATEGORIES: Category[] = [
 @Injectable({ providedIn: 'root' })
 export class CatalogService {
   private http = inject(HttpClient);
+  /** Identical price reads in flight for the same signed-in identity share one request; nothing is kept after it completes. */
+  private readonly priceReads = new Map<string, Observable<PriceResponse>>();
   private injector = inject(Injector);
 
   private syncWithCart(products: Product[]) {
@@ -314,7 +317,9 @@ export class CatalogService {
         size: res?.size ?? 20
       });
     }
-    const requests = rawItems.map(item =>
+    // Current Commerce returns SKUs and categories on each list item; per-product reads remain
+    // only as a fallback for an older backend.
+    const requests = rawItems.map(item => Array.isArray(item?.skus) ? of(this.toProduct(item, item)) :
       this.http.get<any>(`/api/v1/catalogue/products/${item.id}?market=NG`).pipe(
         map(detail => this.toProduct(item, detail)),
         catchError(() => of(this.toProduct(item, null)))
@@ -555,9 +560,17 @@ export class CatalogService {
   }
 
   getPrice(skuId: string, quantity = 1): Observable<PriceResponse> {
-    return this.http.get<any>(`/api/v1/catalogue/skus/${skuId}/price?market=NG&quantity=${quantity}&preview=true`).pipe(
-      map(res => ({ skuId: res.skuId, priceMinorUnits: Math.round(Number(res.unitAmount) * 100), currency: res.currency, minimumQuantity: Number(res.minimumQuantity), packMultiple: Number(res.packMultiple) }))
+    const session = this.injector?.get(SessionService, null, { optional: true });
+    const key = [session?.userId?.() ?? '', session?.partnerOrganizationId?.() ?? '', skuId, quantity].join('|');
+    const inFlight = this.priceReads?.get(key);
+    if (inFlight) return inFlight;
+    const read = this.http.get<any>(`/api/v1/catalogue/skus/${skuId}/price?market=NG&quantity=${quantity}&preview=true`).pipe(
+      map(res => ({ skuId: res.skuId, priceMinorUnits: Math.round(Number(res.unitAmount) * 100), currency: res.currency, minimumQuantity: Number(res.minimumQuantity), packMultiple: Number(res.packMultiple) })),
+      finalize(() => { if (this.priceReads?.get(key) === read) this.priceReads.delete(key); }),
+      shareReplay({ bufferSize: 1, refCount: false })
     );
+    this.priceReads?.set(key, read);
+    return read;
   }
 
   /**

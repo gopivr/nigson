@@ -30,7 +30,7 @@ import { LucideLoader2 } from '@lucide/angular';
 })
 export class BffCallbackComponent implements OnInit {
   private session = inject(SessionService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
   private router = inject(Router);
   private route = inject(ActivatedRoute);
 

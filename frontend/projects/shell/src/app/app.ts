@@ -82,7 +82,7 @@ export class AppComponent {
   isAuthRoute = signal(typeof window !== 'undefined' && window.location.pathname.startsWith('/auth'));
   shop = inject(ShopService);
   apiErrors = inject(ApiErrorsService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
 
   constructor() {
     const router = inject(Router);
@@ -92,7 +92,7 @@ export class AppComponent {
       this.currentPage.set(event.urlAfterRedirects.split(/[?#]/)[0]);
       this.isAdminRoute.set(event.urlAfterRedirects.startsWith('/admin'));
       this.isAuthRoute.set(event.urlAfterRedirects.startsWith('/auth'));
-      this.analytics.pageView(event.urlAfterRedirects);
+      this.analytics?.pageView(event.urlAfterRedirects);
       if (typeof window !== 'undefined' && !event.urlAfterRedirects.includes('#')) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         document.documentElement.scrollTop = 0;

@@ -104,7 +104,7 @@ export class QuoteComponent implements OnInit {
   private cms = inject(CmsService);
   shop = inject(ShopService);
   quoteSvc = inject(QuoteService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
   router = inject(Router);
   route = inject(ActivatedRoute);
   page = this.cms.getPageSections('quote');

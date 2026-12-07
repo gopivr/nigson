@@ -14,6 +14,11 @@ public final class StockAvailability {
 // pack size is a purchase multiple, not a stock-availability gate.
 public static Stock classify(BigDecimal available,BigDecimal low){var qty=available.max(BigDecimal.ZERO);return new Stock(qty.compareTo(BigDecimal.ZERO)<=0?"OUT_OF_STOCK":qty.compareTo(low)<=0?"LOW_STOCK":"IN_STOCK",qty.stripTrailingZeros().toPlainString(),low.stripTrailingZeros().toPlainString());}
  public Map<UUID,Stock> product(UUID product){return read("s.product_id",product);}
+ /** Stock for every active SKU of the given products in one read (list pages). */
+ public Map<UUID,Stock> products(Collection<UUID> products){
+  if(products.isEmpty())return Map.of();String scope=locations==null?"l.active":"l.active AND l.id=ANY(?::uuid[])";
+  String sql="SELECT s.id,COALESCE(MAX(CASE WHEN "+scope+" THEN GREATEST(0,b.on_hand-b.reserved-b.allocated) ELSE 0 END),0) FROM commerce.sku s LEFT JOIN commerce.inventory_balance b ON b.sku_id=s.id LEFT JOIN commerce.stock_location l ON l.id=b.location_id WHERE s.product_id=ANY(?::uuid[]) AND s.active AND s.deleted_at IS NULL GROUP BY s.id";
+  var result=new HashMap<UUID,Stock>();jdbc.query(sql,p->{int index=1;if(locations!=null)p.setArray(index++,p.getConnection().createArrayOf("uuid",locations.toArray()));p.setArray(index,p.getConnection().createArrayOf("uuid",products.toArray()));},(org.springframework.jdbc.core.RowCallbackHandler)r->result.put(r.getObject(1,UUID.class),classify(r.getBigDecimal(2),low)));return result;}
  public Stock sku(UUID sku){return read("s.id",sku).getOrDefault(sku,classify(BigDecimal.ZERO,low));}
  public String locationPredicate(){return locations==null?"l.active":locations.isEmpty()?"FALSE":"l.active AND l.id IN ("+String.join(",",locations.stream().map(id->"'"+id+"'::uuid").toList())+")";}
  private Map<UUID,Stock> read(String column,UUID id){String scope=locations==null?"l.active":"l.active AND l.id=ANY(?::uuid[])";String sql="SELECT s.id,s.pack_size,COALESCE(MAX(CASE WHEN "+scope+" THEN GREATEST(0,b.on_hand-b.reserved-b.allocated) ELSE 0 END),0) FROM commerce.sku s LEFT JOIN commerce.inventory_balance b ON b.sku_id=s.id LEFT JOIN commerce.stock_location l ON l.id=b.location_id WHERE "+column+"=? AND s.active AND s.deleted_at IS NULL GROUP BY s.id,s.pack_size ORDER BY s.id LIMIT 101";

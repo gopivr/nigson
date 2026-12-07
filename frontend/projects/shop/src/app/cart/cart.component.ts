@@ -194,7 +194,7 @@ import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService
   `
 })
 export class CartComponent implements OnInit {
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
   ngOnInit(): void { this.cart.loadCart().subscribe(() => this.analytics?.viewCart(this.cart.items().map(trackedLine))); }
   shop = inject(ShopService);
   cart = inject(CartService);

@@ -30,7 +30,7 @@ export class FooterComponent {
   footer = computed(() => this.page.get('footer'));
   private router = inject(Router);
   private session = inject(SessionService);
-  readonly analytics = inject(AnalyticsService);
+  readonly analytics = inject(AnalyticsService, { optional: true });
   /** Approved partners see their dashboard instead of the partner application links. */
   footerColumns = computed(() => {
     const partner = this.session.partnerHome();

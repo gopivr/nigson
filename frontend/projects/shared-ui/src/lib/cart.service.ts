@@ -66,7 +66,7 @@ export interface SkuMetadata {
 export class CartService {
   private http = inject(HttpClient);
   private session = inject(SessionService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
 
   readonly items = signal<CartLineItem[]>([]);
   readonly savedItems = signal<CartLineItem[]>([]);
