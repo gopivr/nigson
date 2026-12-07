@@ -2,7 +2,7 @@ import {loginDestination} from 'shared-ui';
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
-import { SessionService } from 'shared-ui';
+import { AnalyticsService, SessionService } from 'shared-ui';
 import { LucideLoader2 } from '@lucide/angular';
 
 /**
@@ -30,6 +30,7 @@ import { LucideLoader2 } from '@lucide/angular';
 })
 export class BffCallbackComponent implements OnInit {
   private session = inject(SessionService);
+  private analytics = inject(AnalyticsService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
 
@@ -37,6 +38,7 @@ export class BffCallbackComponent implements OnInit {
     this.session.loadSession().subscribe(() => {
       const returnUrl = this.session.consumeLoginReturn() ?? loginDestination(this.session.roles(), this.route.snapshot.queryParams['redirect']);
       if (this.session.authenticated()) {
+        this.analytics?.login();
         this.router.navigateByUrl(returnUrl);
       } else {
         this.router.navigate(['/auth/login']);

@@ -36,6 +36,7 @@ repository secrets (or copy them into each environment).
 | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | provisioner credentials |
 | Variable | `AWS_REGION` | e.g. `eu-west-1` (default) |
 | Variable | `NIGSON_GOOGLE_MAPS_BROWSER_KEY` | optional public Maps JavaScript key for address autocomplete (see below) |
+| Variable | `NIGSON_GTM_CONTAINER_ID` | optional Google Tag Manager web container, e.g. `GTM-XXXXXXX` (see below) |
 
 **Address autocomplete.** In Google Cloud, create a separate API key with *Maps JavaScript API*
 and *Places API (New)* enabled, restricted by HTTP referrer to `https://stage.nigson.com/*`,
@@ -43,6 +44,31 @@ and *Places API (New)* enabled, restricted by HTTP referrer to `https://stage.ni
 so store it as a repository variable, not a secret, and re-run the Frontend workflow. Without it the
 address form keeps typed addresses and server-side geocoding only. (The Maps JavaScript API
 is needed only to load Google's Places search box; no map is shown.)
+
+**Tag manager and consent.** With `NIGSON_GTM_CONTAINER_ID` set, the shell shows a cookie banner
+(Accept all / Reject optional / Choose, reopened from *Cookie settings* in the footer), sets
+Google Consent Mode v2 defaults to denied before loading GTM, and remembers the choice for 180 days
+in `localStorage` (`nigson.consent`). Unset, nothing loads and no banner shows. Admin pages and the
+sign-in callback are never tracked. The app pushes only these data-layer events, with product SKU,
+name, category, brand, price in naira and quantity, and never names, emails, phones or addresses:
+`page_view` (on every SPA navigation; `page_location` keeps only `utm_*`, `gclid`, `gbraid`,
+`wbraid`, `fbclid`, `ttclid`, `ScCid`), `view_item_list`, `view_item`, `add_to_cart`,
+`remove_from_cart`, `view_cart`, `begin_checkout`, `add_shipping_info`, `add_payment_info`,
+`purchase` (once per order per browser, when paid or placed as cash on delivery; `transaction_id`
+is the order number), `login`, `generate_lead` (`lead_type`: quote, contact, partner, newsletter)
+and `nigson_consent_update`.
+
+Configure the container in GTM (marketing owns it; one container serves stage and prod):
+- GA4: a Google tag with the measurement ID chosen by a *Lookup Table* on `Page Hostname`
+  (stage vs prod properties), `send_page_view` false, plus one GA4 Event tag on the custom events
+  above using the data layer's `ecommerce` object. Fire `page_view` from the custom event, not
+  *History Change* or *All Pages*, or views double count.
+- Meta, TikTok and Snap: their Community Template Gallery tags, mapping `view_item`,
+  `add_to_cart`, `begin_checkout`, `add_payment_info`, `purchase` and `generate_lead` to the
+  platform events, with *Additional consent checks* requiring `ad_storage` and `ad_user_data`.
+  GA4 tags rely on built-in consent (`analytics_storage`).
+- Test in GTM Preview on stage before publishing. Server-side conversion APIs (Meta CAPI, TikTok
+  Events API) are not wired; they would need a new ADR.
 
 ## Deploy order
 

@@ -13,7 +13,7 @@ import { filter } from 'rxjs/operators';
 import { HeaderComponent } from './layout/header/header';
 import { FooterComponent } from './layout/footer/footer';
 import { FloatingActionsComponent } from './layout/floating-actions.component';
-import { LoginRequiredComponent, ShopService, ApiErrorsService } from 'shared-ui';
+import { LoginRequiredComponent, ShopService, ApiErrorsService, AnalyticsService, ConsentBannerComponent } from 'shared-ui';
 import { LucideCheck, LucideX } from '@lucide/angular';
 
 @Component({
@@ -22,7 +22,7 @@ import { LucideCheck, LucideX } from '@lucide/angular';
   imports: [
     CommonModule, RouterOutlet, RouterLink,
     HeaderComponent, FooterComponent, FloatingActionsComponent,
-    LoginRequiredComponent, LucideCheck, LucideX
+    LoginRequiredComponent, ConsentBannerComponent, LucideCheck, LucideX
   ],
   template: `
     <div class="flex min-h-screen flex-col font-sans antialiased text-foreground bg-background relative">
@@ -38,6 +38,7 @@ import { LucideCheck, LucideX } from '@lucide/angular';
       <app-footer *ngIf="!isAdminRoute()" [compactTop]="isAuthRoute()"></app-footer>
       <app-floating-actions *ngIf="!isAdminRoute()"></app-floating-actions>
       <ui-login-required></ui-login-required>
+      <ui-consent-banner *ngIf="!isAdminRoute()"></ui-consent-banner>
 
       <!-- Cart Item Added Toast Notification -->
       <aside
@@ -81,6 +82,7 @@ export class AppComponent {
   isAuthRoute = signal(typeof window !== 'undefined' && window.location.pathname.startsWith('/auth'));
   shop = inject(ShopService);
   apiErrors = inject(ApiErrorsService);
+  private analytics = inject(AnalyticsService);
 
   constructor() {
     const router = inject(Router);
@@ -90,6 +92,7 @@ export class AppComponent {
       this.currentPage.set(event.urlAfterRedirects.split(/[?#]/)[0]);
       this.isAdminRoute.set(event.urlAfterRedirects.startsWith('/admin'));
       this.isAuthRoute.set(event.urlAfterRedirects.startsWith('/auth'));
+      this.analytics.pageView(event.urlAfterRedirects);
       if (typeof window !== 'undefined' && !event.urlAfterRedirects.includes('#')) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         document.documentElement.scrollTop = 0;

@@ -5,7 +5,7 @@ import {
   LucideTrash2, LucideShoppingBag, 
   LucideShieldCheck, LucideTruck, LucideArrowRight, LucideLock 
 } from '@lucide/angular';
-import { CartService, CatalogService, ShopService, SessionService, QtyStepperComponent } from 'shared-ui';
+import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService, SessionService, QtyStepperComponent } from 'shared-ui';
 
 @Component({
   selector: 'app-cart',
@@ -194,7 +194,8 @@ import { CartService, CatalogService, ShopService, SessionService, QtyStepperCom
   `
 })
 export class CartComponent implements OnInit {
-  ngOnInit(): void { this.cart.loadCart().subscribe(); }
+  private analytics = inject(AnalyticsService);
+  ngOnInit(): void { this.cart.loadCart().subscribe(() => this.analytics?.viewCart(this.cart.items().map(trackedLine))); }
   shop = inject(ShopService);
   cart = inject(CartService);
   catalog = inject(CatalogService);

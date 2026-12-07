@@ -39,6 +39,7 @@ jobs:
         env:
           # Public browser key, restricted by HTTP referrer to the site domains. Optional.
           NIGSON_GOOGLE_MAPS_BROWSER_KEY: ${{ vars.NIGSON_GOOGLE_MAPS_BROWSER_KEY }}
+          NIGSON_GTM_CONTAINER_ID: ${{ vars.NIGSON_GTM_CONTAINER_ID }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: site-${{ github.sha }}

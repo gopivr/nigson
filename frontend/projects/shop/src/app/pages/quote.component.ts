@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { forkJoin, of, catchError } from 'rxjs';
-import { CatalogService, CmsService, PageHeaderComponent, Product, QuoteService, ShopService } from 'shared-ui';
+import { AnalyticsService, CatalogService, CmsService, PageHeaderComponent, Product, QuoteService, ShopService } from 'shared-ui';
 import { LucideCheckCircle2 } from '@lucide/angular';
 
 interface QuoteSkuOption {
@@ -104,6 +104,7 @@ export class QuoteComponent implements OnInit {
   private cms = inject(CmsService);
   shop = inject(ShopService);
   quoteSvc = inject(QuoteService);
+  private analytics = inject(AnalyticsService);
   router = inject(Router);
   route = inject(ActivatedRoute);
   page = this.cms.getPageSections('quote');
@@ -246,6 +247,7 @@ export class QuoteComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.submitted.set(true);
+        this.analytics?.generateLead('quote');
         const destination = this.shop.user() ? '/account/quotes' : '/shop';
         setTimeout(() => this.router.navigate([destination]), 1500);
       },

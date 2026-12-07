@@ -8,7 +8,7 @@ import {
   LucideArrowLeft, LucideArrowRight, LucideBuilding2, 
   LucideCreditCard, LucideLoader2, LucideLock, LucideWallet, LucideCheck 
 } from '@lucide/angular';
-import { CartService, CatalogService, ShopService, AccountService, SessionService, AddressAutocompleteComponent, PinnedPoint, PlaceAddress, coverageLabel } from 'shared-ui';
+import { CartService, CatalogService, ShopService, AccountService, SessionService, AddressAutocompleteComponent, PinnedPoint, PlaceAddress, coverageLabel, AnalyticsService, trackedLine } from 'shared-ui';
 import { firstValueFrom } from 'rxjs';
 
 type Step = 0 | 1 | 2;
@@ -495,6 +495,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
 export class CheckoutComponent implements OnInit {
   shop = inject(ShopService);
   cart = inject(CartService);
+  private analytics = inject(AnalyticsService);
   catalog = inject(CatalogService);
   account = inject(AccountService);
   session = inject(SessionService);
@@ -536,7 +537,7 @@ export class CheckoutComponent implements OnInit {
   netbank = { bank: BANKS[0], userId: "", pin: "" };
 
   ngOnInit() {
-    this.cart.loadCart().subscribe();
+    this.cart.loadCart().subscribe(() => this.analytics?.beginCheckout(this.checkoutItems().map(trackedLine)));
     this.syncCustomer();
     if (this.session.authenticated()) {
       this.account.loadProfile().subscribe(profile => {
@@ -727,6 +728,7 @@ export class CheckoutComponent implements OnInit {
     if (this.step() === 1) {
       try {
         await this.requestDeliveryQuote();
+        this.analytics?.addShippingInfo(this.checkoutItems().map(trackedLine), 'PandaGo');
       } catch (error: any) {
         this.deliveryQuote.set(null);
         this.deliveryQuoteAddressId = null;
@@ -962,6 +964,7 @@ export class CheckoutComponent implements OnInit {
       }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));
 
       const orderId = checkout?.order?.id;
+      if (orderId) this.analytics?.addPaymentInfo(displayed.map(trackedLine), cashOnDelivery ? 'Cash on delivery' : 'Paystack');
       if (orderId) await this.removeTemporaryAddressAfterOrder();
       if (cashOnDelivery) {
         this.processing.set(false);

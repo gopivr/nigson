@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { Observable, of, tap, catchError, switchMap, map, forkJoin, finalize, shareReplay } from "rxjs";
 import {stockFromSku} from './stock-status.component';
 import { SessionService } from "./session.service";
+import { AnalyticsService, trackedLine } from "./analytics/analytics.service";
 
 export interface CartLineItem {
   stock?:number;stockStatus?:string;
@@ -65,6 +66,7 @@ export interface SkuMetadata {
 export class CartService {
   private http = inject(HttpClient);
   private session = inject(SessionService);
+  private analytics = inject(AnalyticsService);
 
   readonly items = signal<CartLineItem[]>([]);
   readonly savedItems = signal<CartLineItem[]>([]);
@@ -378,6 +380,8 @@ export class CartService {
             this.cartVersion.set(cart.version);
             this.items.set(mapped);this.pricingError.set(null);
             this.syncing.set(false);
+            const added = mapped.find(line => line.skuId === skuId || line.sku === skuId);
+            this.analytics?.addToCart({ id: skuId, sku: added?.sku || details?.sku, name: added?.name || details?.name, category: added?.categoryName || details?.category, priceMinor: added?.unitPriceMinorUnits ?? details?.priceMinor, quantity });
             return {
               cartId: cart.id,
               items: mapped,
@@ -478,6 +482,7 @@ export class CartService {
       `/api/v1/carts/${this.cartId()}/lines/${targetSkuId}`,
       { headers, observe: 'response' }
     ).pipe(
+      tap(() => this.analytics?.removeFromCart(trackedLine(it))),
       switchMap(() => this.loadCart()),
       catchError(err => {
         console.warn('[CartService] removeItem database error:', err);

@@ -1,10 +1,10 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, ActivatedRoute } from '@angular/router';
 import {
   LucideCheckCircle2, LucideClock, LucidePackage, LucideArrowRight, LucideMail
 } from '@lucide/angular';
-import { CatalogService, OrderPayment, OrderService, ShopService } from 'shared-ui';
+import { AnalyticsService, CatalogService, OrderPayment, OrderService, ShopService, TrackedProduct, trackedLine } from 'shared-ui';
 
 type Phase = 'CHECKING' | 'PAID' | 'PENDING' | 'FAILED' | 'UNVERIFIED' | 'COD';
 
@@ -18,6 +18,8 @@ interface OrderView {
   recipient: string;
   addressLine: string;
   lines: { name: string; quantity: number; totalMinorUnits: number; imageUrl?: string }[];
+  shippingMinorUnits: number | null;
+  tracked: TrackedProduct[];
 }
 
 const POLL_INTERVAL_MS = 3000;
@@ -128,6 +130,14 @@ export class OrderSuccessComponent implements OnInit, OnDestroy {
 
   readonly order = signal<OrderView | null>(null);
   readonly phase = signal<Phase>('CHECKING');
+  private readonly analytics = inject(AnalyticsService);
+  /** Report the purchase once the order is confirmed (paid, or placed as cash on delivery); the service dedupes per order. */
+  private readonly purchaseTracking = effect(() => {
+    const phase = this.phase();
+    const order = this.order();
+    if (!order?.id || (phase !== 'PAID' && phase !== 'COD')) return;
+    this.analytics?.purchase({ id: order.id, orderNumber: order.orderNumber, totalMinor: order.grandTotalMinorUnits, shippingMinor: order.shippingMinorUnits, currency: order.currency }, order.tracked);
+  });
   readonly reference = signal('');
   private orderId = '';
   private cashOnDelivery = false;
@@ -272,7 +282,9 @@ export class OrderSuccessComponent implements OnInit, OnDestroy {
         quantity: Number(line.quantity) || 1,
         totalMinorUnits: (line.unitPriceMinorUnits || 0) * (Number(line.quantity) || 1),
         imageUrl: line.imageUrl
-      }))
+      })),
+      shippingMinorUnits: typeof raw?.shippingMinorUnits === 'number' ? raw.shippingMinorUnits : null,
+      tracked: (raw?.items || []).map((line: any) => trackedLine({ skuId: line.skuId, sku: line.sku, name: line.name, unitPriceMinorUnits: line.unitPriceMinorUnits, quantity: Number(line.quantity) || 1 }))
     };
   }
 
