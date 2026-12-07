@@ -87,3 +87,7 @@ export * from './lib/address-autocomplete/google-maps.loader';
 export type { ConsentChoice, AnalyticsItem } from './lib/analytics/tracking';
 export * from './lib/analytics/analytics.service';
 export * from './lib/analytics/consent-banner.component';
+
+export * from './lib/media/image-prep';
+export * from './lib/media/media-upload.service';
+export * from './lib/media/image-field.component';

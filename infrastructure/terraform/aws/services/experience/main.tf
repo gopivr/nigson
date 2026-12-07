@@ -58,10 +58,12 @@ module "experience" {
     NIGSON_FILES_ENABLED        = "true"
     NIGSON_S3_QUARANTINE_BUCKET = local.p.buckets["quarantine"].name
     NIGSON_S3_PUBLIC_BUCKET     = local.p.buckets["public-media"].name
-    NIGSON_S3_PRIVATE_BUCKET    = local.p.buckets["private-assets"].name
-    NIGSON_S3_KMS_KEY           = local.p.files_kms_key
-    NIGSON_FILES_SCAN_MODE      = local.scanned ? "scan" : "none"
-    NIGSON_FILES_SCAN_ENABLED   = local.scanned ? "true" : "false"
+    # CloudFront /media/* serves the public-media bucket; CMS images get permanent URLs under it.
+    NIGSON_PUBLIC_ASSET_BASE_URL = "https://${local.p.zone_name}/media/"
+    NIGSON_S3_PRIVATE_BUCKET     = local.p.buckets["private-assets"].name
+    NIGSON_S3_KMS_KEY            = local.p.files_kms_key
+    NIGSON_FILES_SCAN_MODE       = local.scanned ? "scan" : "none"
+    NIGSON_FILES_SCAN_ENABLED    = local.scanned ? "true" : "false"
   }
   settings = var.settings
   secrets = merge(
