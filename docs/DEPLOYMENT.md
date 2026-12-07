@@ -316,8 +316,17 @@ or `none` (stage only).
    (`NIGSON_ASSET_SCAN_DEADLINE_HOURS`, e.g. clamd unavailable) → REJECTED. Pending
    uploads are polled every 30 seconds.
 4. Commerce copies clean bytes to **public-media**, served by CloudFront at
-   `https://<zone>/media/<key>` (`/assets/` stays with the site's own images) (origin access control; only Commerce public
-   image/brochure keys are mapped), or to **private-assets**.
+   `https://<zone>/media/<key>` (`/assets/` stays with the site's own images) (origin access control; only Commerce and
+   Experience public image/brochure keys are mapped), or to **private-assets**.
+
+**CMS images.** Content editors (CONTENT_EDITOR or ADMIN) upload images from the page
+and blog editors. The browser downsizes to 2000 px and re-encodes as WebP, then uses
+Experience API-114/115 through the Commerce relay; the bytes go to quarantine and,
+once clean, to **public-media** under `<env>/experience/image/…`. Experience returns
+the permanent URL `NIGSON_PUBLIC_ASSET_BASE_URL + key` (set by its Terraform to
+`https://<zone>/media/`, required in stage/prod) in the completion response and from
+API-116, and the editor stores that URL in the page content. Keys are immutable, so a
+replaced image gets a new URL and CDN caching needs no invalidation.
 
 **Stage without a scanner:** this account's organization SCP denies
 `guardduty:CreateMalwareProtectionPlan`, and stage skips the ClamAV sidecar to stay in

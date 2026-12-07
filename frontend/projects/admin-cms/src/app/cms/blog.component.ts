@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { catchError, of } from 'rxjs';
-import { AdminHeadingComponent, CmsService } from 'shared-ui';
+import { AdminHeadingComponent, CmsService, ImageFieldComponent } from 'shared-ui';
 import {
   LucidePlus,
   LucidePencil,
@@ -109,7 +109,7 @@ export function parseMarkdownToSections(markdown: string): BlogSection[] {
 @Component({
   selector: 'app-admin-blog',
   standalone: true,
-  imports: [
+  imports: [ImageFieldComponent, 
     CommonModule,
     FormsModule,
     AdminHeadingComponent,
@@ -438,23 +438,8 @@ export function parseMarkdownToSections(markdown: string): BlogSection[] {
 
             <!-- Cover Image & Quick Picker -->
             <div>
-              <label class="block text-xs font-bold text-ink mb-1.5 uppercase tracking-wider">Cover Image URL</label>
-              <div class="flex gap-3 items-center">
-                <input
-                  type="text"
-                  [(ngModel)]="editingPost.image"
-                  placeholder="/assets/blog-gan.jpg"
-                  class="flex-1 rounded-xl border border-hairline bg-white px-3.5 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 font-mono"
-                />
-                <div class="h-10 w-16 shrink-0 overflow-hidden rounded-xl border border-hairline bg-surface-alt shadow-2xs">
-                  <img
-                    [src]="editingPost.image || '/assets/blog-market.jpg'"
-                    alt="Preview"
-                    class="h-full w-full object-cover"
-                    (error)="handleImageError($event)"
-                  />
-                </div>
-              </div>
+              <label class="block text-xs font-bold text-ink mb-1.5 uppercase tracking-wider">Cover Image</label>
+              <ui-image-field label="Cover image" [value]="editingPost.image" (valueChange)="editingPost.image = $event"></ui-image-field>
               <!-- Preset image selectors -->
               <div class="flex flex-wrap items-center gap-2 mt-2">
                 <span class="text-xs text-muted-ink">Preset images:</span>
