@@ -130,7 +130,7 @@ export class OrderSuccessComponent implements OnInit, OnDestroy {
 
   readonly order = signal<OrderView | null>(null);
   readonly phase = signal<Phase>('CHECKING');
-  private readonly analytics = inject(AnalyticsService);
+  private readonly analytics = inject(AnalyticsService, { optional: true });
   /** Report the purchase once the order is confirmed (paid, or placed as cash on delivery); the service dedupes per order. */
   private readonly purchaseTracking = effect(() => {
     const phase = this.phase();

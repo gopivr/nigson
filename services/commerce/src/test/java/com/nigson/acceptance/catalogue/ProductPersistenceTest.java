@@ -91,6 +91,9 @@ class ProductPersistenceTest {
         assertThat(reads.product(product.id(),code).assets()).isEmpty();
         assertThat(jdbc.queryForObject("SELECT status FROM commerce.asset_reference WHERE id=?",String.class,quarantined)).isEqualTo("QUARANTINED");
         assertThat(reads.search(search("",0,100)).items()).extracting(CatalogueValues.Summary::id).contains(product.id());
+        // List cards carry the same SKUs and categories as the product read, so storefronts need no per-product reads.
+        var card=reads.search(search("",0,100)).items().stream().filter(v->v.id().equals(product.id())).findFirst().orElseThrow();var detail=reads.product(product.id(),code);
+        assertThat(card.skus()).isEqualTo(detail.skus());assertThat(card.categories()).isEqualTo(detail.categories());
     }
     @Test void publicationRequiresSkuTaxonomyEligibilityAndCleanPublicImageThenArchiveHidesImmediately(){
         var product=create("Synthetic publication");assertThatThrownBy(()->publish(product,0,"PUBLISH","missing")).hasMessage("CATALOGUE_RULE_VIOLATION");

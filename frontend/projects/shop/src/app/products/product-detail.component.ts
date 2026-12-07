@@ -365,7 +365,7 @@ export class ProductDetailComponent implements OnInit {
   route = inject(ActivatedRoute);
   location = inject(Location);
   catalog = inject(CatalogService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
   shop = inject(ShopService);
   reviewSvc = inject(ReviewService);
 

@@ -16,7 +16,7 @@ deployment scripts: workflows only build images, upload the UI and run
 | `services/integration/` | Integration service (private, no ALB route) + owner migration | `nigson/<env>/integration.tfstate` |
 | `services/frontend/` | CloudFront distribution and certificate for the static UI | `nigson/<env>/frontend.tfstate` |
 
-The frontend workflow uploads each release to `releases/<sha>/`: content-hashed `*.js`/`*.css` with `Cache-Control: public, max-age=31536000, immutable`, everything else (`index.html`, `remoteEntry.json`, import maps, federation manifest, assets) with `no-cache`, so browsers never pair a previous release's manifest with the new shell.
+The frontend workflow uploads each release to `releases/<sha>/`: content-hashed `*.js`/`*.css` with `Cache-Control: public, max-age=31536000, immutable`, page images under `assets/` (stable names referenced by CMS content) with `public, max-age=86400, stale-while-revalidate=604800`, everything else (`index.html`, `remoteEntry.json`, import maps, federation manifest) with `no-cache`, so browsers never pair a previous release's manifest with the new shell.
 
 Service roots read the foundation through `terraform_remote_state`. Shared
 building blocks are `modules/fargate-service` (task definition, IAM, ECS service,

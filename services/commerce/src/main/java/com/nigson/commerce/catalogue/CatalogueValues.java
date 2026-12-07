@@ -10,7 +10,8 @@ public final class CatalogueValues {
  public record AdminAsset(UUID id,String state,String purpose,String mimeType,long size,String checksum,String url,long version){}
  public record Product(UUID id,String name,String slug,String description,JsonNode specifications,Reference brand,List<Reference> categories,List<Sku> skus,List<Asset> assets,long revision){}
  public record ProductAdmin(UUID id,String name,String slug,String description,JsonNode specifications,Reference brand,List<Reference> categories,List<Sku> skus,List<AdminAsset> assets,long revision,String status,long version){}
- public record Summary(UUID id,String name,String slug,String brandName,String imageUrl,boolean available,long revision){}
+ /** List card: categories and SKUs (with stock) are included so storefront lists need no per-product reads. */
+ public record Summary(UUID id,String name,String slug,String brandName,String imageUrl,boolean available,long revision,List<Reference> categories,List<Sku> skus){}
  public record Page<T>(List<T> items,int page,int size,long totalElements,long totalPages){}
  public record Taxonomy(UUID id,String name,String slug,UUID parentId,boolean active,long version){}
  public record PublicCategory(UUID id,UUID parentId,String name,String slug,int sortOrder){}

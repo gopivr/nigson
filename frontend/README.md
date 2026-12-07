@@ -13,3 +13,14 @@ requests to the Java services.
 `npm run build:release -- --output /absolute/path/to/new-release` builds all apps
 with same-origin federation URLs; the output directory must not exist.
 The frontend never receives AWS keys or payment secrets.
+
+Load performance:
+- The shell registers only `marketing` and `shop` at start-up (`projects/shell/src/app/remotes.ts`);
+  `auth`, `account` and the admin remotes are registered on first use. Route loaders call
+  `loadRemote(name, exposed)`, not `loadRemoteModule` directly.
+- The app initializer waits only for `/bff/session`; market, cart and profile load in the background.
+- `@lucide/angular` is not shared through federation, so each app bundles only the icons it uses.
+- Every PNG/JPEG in `projects/shell/public/assets` needs a `.webp` sibling
+  (`python3 scripts/assets/webp.py`, Pillow required); `build:release` fails otherwise. CloudFront
+  serves the WebP under the original URL to browsers that accept it, so CMS content keeps `.png`/`.jpg`
+  paths. Page images cache for a day, so give a replaced image a new file name.

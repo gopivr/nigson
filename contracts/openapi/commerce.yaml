@@ -26389,7 +26389,9 @@
           "brandName",
           "imageUrl",
           "available",
-          "revision"
+          "revision",
+          "categories",
+          "skus"
         ],
         "properties": {
           "id": {
@@ -26435,6 +26437,20 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/CatalogueReference"
+            }
+          },
+          "skus": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/CatalogueSku"
+            }
           }
         }
       },

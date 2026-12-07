@@ -96,7 +96,7 @@ export interface CareerOpportunity {
 export class MarketingService {
   private http = inject(HttpClient);
   private session = inject(SessionService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
 
   readonly submittingEnquiry = signal(false);
   readonly submittingDistributor = signal(false);

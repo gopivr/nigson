@@ -204,7 +204,7 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
 })
 export class ProductListComponent implements OnInit, OnDestroy {
   catalog = inject(CatalogService);
-  private analytics = inject(AnalyticsService);
+  private analytics = inject(AnalyticsService, { optional: true });
   route = inject(ActivatedRoute);
   router = inject(Router);
 

@@ -2,7 +2,7 @@ import {safeReturnPath, loginDestination} from './staff-access';
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
-import { catchError, finalize, map, switchMap, tap } from 'rxjs/operators';
+import { catchError, finalize, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import { ApiErrorsService, isAnonymousSessionUnauthorized } from './api-errors.service';
 import { BFF_BASE } from './api.service';
 
@@ -82,7 +82,9 @@ export class SessionService {
 
   /** Load only the session asserted by the Java BFF cookie. */
   loadSession(): Observable<BffSession> {
-    return this.http.get<BffSession>(`${BFF_BASE}/bff/session`, {withCredentials:true}).pipe(
+    // Callers arriving while a read is in flight share it instead of issuing a second request.
+    if (this.sessionRead) return this.sessionRead;
+    const read = this.http.get<BffSession>(`${BFF_BASE}/bff/session`, {withCredentials:true}).pipe(
       tap(session=>this.applySession(session)),
       catchError(error=>{
         this.clearSessionState();
@@ -91,9 +93,14 @@ export class SessionService {
         }
         this.errors.report(this.errors.describe(error,'GET','/bff/session'));
         return throwError(()=>error);
-      })
+      }),
+      finalize(()=>{ if (this.sessionRead === read) this.sessionRead = null; }),
+      shareReplay({bufferSize:1, refCount:false})
     );
+    this.sessionRead = read;
+    return read;
   }
+  private sessionRead: Observable<BffSession> | null = null;
 
   /** Activate local admin developer session fixture on localhost */
   
