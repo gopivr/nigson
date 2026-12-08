@@ -1,4 +1,5 @@
-# Keycloak verification email through Amazon SES SMTP (STARTTLS on 587).
+# Keycloak verification email through Amazon SES SMTP (STARTTLS on 587), and ADR-038 order
+# emails sent by Integration through the SES API with its task role (no SMTP password).
 locals {
   email_domain = split("@", var.email_from)[1]
   dkim_tokens = var.manage_email_identity ? aws_sesv2_email_identity.sender[0].dkim_signing_attributes[0].tokens : (
@@ -78,6 +79,16 @@ resource "terraform_data" "smtp_credentials" {
     command     = "aws ssm delete-parameters --region \"$REGION\" --names \"$USERNAME_PARAMETER\" \"$PASSWORD_PARAMETER\" >/dev/null || true"
   }
   depends_on = [aws_iam_user_policy.smtp]
+}
+
+# ADR-038 transactional order email: TLS required, reputation metrics on, and addresses that
+# hard-bounce or complain are suppressed by SES before any further send.
+resource "aws_sesv2_configuration_set" "transactional" {
+  configuration_set_name = "${local.prefix}-transactional"
+  delivery_options { tls_policy = "REQUIRE" }
+  reputation_options { reputation_metrics_enabled = true }
+  sending_options { sending_enabled = true }
+  suppression_options { suppressed_reasons = ["BOUNCE", "COMPLAINT"] }
 }
 
 output "email_dkim_records" {

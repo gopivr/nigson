@@ -56,7 +56,13 @@ output "platform" {
       { for name in ["username", "password"] : "identity/smtp_${name}" => "arn:aws:ssm:${var.region}:${var.expected_account_id}:parameter${terraform_data.smtp_credentials.output[name]}" }
     )
     # Keycloak verification email (Amazon SES SMTP, STARTTLS).
-    email                    = { from = var.email_from, smtp_host = "email-smtp.${var.region}.amazonaws.com", smtp_port = "587" }
+    # Order emails (ADR-038): SES API with the Integration task role, scoped to this identity and set.
+    email = {
+      from              = var.email_from, smtp_host = "email-smtp.${var.region}.amazonaws.com", smtp_port = "587"
+      identity_arn      = "arn:aws:ses:${var.region}:${var.expected_account_id}:identity/${local.email_domain}"
+      configuration_set = aws_sesv2_configuration_set.transactional.configuration_set_name
+      configuration_arn = aws_sesv2_configuration_set.transactional.arn
+    }
     session_key_revision     = local.session_key_revision
     payment_receipt_key      = aws_kms_key.payment_receipts.arn
     payment_receipt_revision = local.receipt_key_revision

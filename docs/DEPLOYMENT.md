@@ -86,6 +86,10 @@ Configure the container in GTM (marketing owns it; one container serves stage an
 4. **Frontend — Build and Deploy** (dispatch). Uploads the build to
    `s3://<bucket>/releases/<sha>/`, then points CloudFront at that prefix.
 
+Order and shipping emails (ADR-038) need the foundation applied first: step 1 creates the SES
+configuration set and step 3 grants Integration `ses:SendEmail` as `no-reply@nigson.com`. They reach
+customers only after SES production access is granted (see `runbooks/notifications.md`).
+
 Re-deploying any single service is step 3 with that service selected. Images are tagged
 with a hash of their sources, so a service whose code is unchanged is a no-op. Rollback:
 re-run the workflow from the earlier commit (images and UI prefixes are kept).

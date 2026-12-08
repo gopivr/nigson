@@ -36,8 +36,16 @@ public class EventRuntime implements AutoCloseable {
    }
    // Domain tasks register concrete handlers; no placeholder acknowledgement is installed.
    var registered=new HashMap<String,java.util.function.BiFunction<org.springframework.jdbc.core.JdbcTemplate,tools.jackson.databind.JsonNode,String>>();
-   handlers.forEach(h -> {if(registered.putIfAbsent(h.eventType(),h::handle)!=null) throw new IllegalArgumentException("DUPLICATE_EVENT_HANDLER");});
+   // Several owned effects may consume one event type (e.g. payment reconciliation and the ADR-038 order email);
+   // they run in the same inbox transaction, so one processed_event row covers all of them atomically.
+   var grouped=new LinkedHashMap<String,List<EventHandler>>();
+   handlers.orderedStream().forEach(h -> {var list=grouped.computeIfAbsent(h.eventType(),k->new ArrayList<>());if(list.stream().anyMatch(x->x.getClass().equals(h.getClass()))) throw new IllegalArgumentException("DUPLICATE_EVENT_HANDLER");list.add(h);});
+   grouped.forEach((type,list) -> registered.put(type,composite(List.copyOf(list))));
    pump=new EventPump(store,sns.build(),sqs.build(),topic,queue,dead,Integer.parseInt(release.substring(2)),registered,telemetry);
+ }
+ static java.util.function.BiFunction<org.springframework.jdbc.core.JdbcTemplate,tools.jackson.databind.JsonNode,String> composite(List<EventHandler> list){
+  if(list.size()==1){var only=list.getFirst();return only::handle;}
+  return (jdbc,event)->{boolean applied=false;for(var h:list){String outcome=h.handle(jdbc,event);if(!Set.of("APPLIED","IGNORED").contains(outcome))throw new IllegalArgumentException("EVENT_OUTCOME_INVALID");applied|=outcome.equals("APPLIED");}return applied?"APPLIED":"IGNORED";};
  }
  @EventListener(ApplicationReadyEvent.class) public void start() {
   executor.scheduleWithFixedDelay(() -> { try {pump.relay();} catch(RuntimeException failure) {org.slf4j.LoggerFactory.getLogger(getClass()).warn("OUTBOX_RELAY_UNAVAILABLE");} },0,1,TimeUnit.SECONDS);
