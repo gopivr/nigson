@@ -5,6 +5,18 @@ import {stockFromSku} from './stock-status.component';
 import { SessionService } from "./session.service";
 import { AnalyticsService, trackedLine } from "./analytics/analytics.service";
 
+/**
+ * Whether the shopper must review a line's current server terms. A shown price that differs
+ * triggers review. Minimum and pack are compared only once the cart has loaded them: on a
+ * first add they are still unknown, so the first server terms are not a "change".
+ */
+export function confirmedPriceChanged(old: Pick<CartLineItem, 'unitPriceMinorUnits' | 'minimumQuantity' | 'packMultiple'> | undefined, amount: number, minimum: number, pack: number): boolean {
+  if (!old) return false;
+  if (old.unitPriceMinorUnits > 0 && old.unitPriceMinorUnits !== amount) return true;
+  const termsKnown = Number.isFinite(old.minimumQuantity) && Number.isFinite(old.packMultiple);
+  return termsKnown && (old.minimumQuantity !== minimum || old.packMultiple !== pack);
+}
+
 /** Tab-scoped copy of a guest cart, re-added to the account cart after sign-in. */
 const GUEST_LINES_KEY = "nigson_guest_cart_lines";
 
@@ -588,7 +600,7 @@ export class CartService {
         const minimum = Number(price.minimumQuantity), pack = Number(price.packMultiple);
         if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isFinite(minimum) || !Number.isFinite(pack) || pack <= 0) throw new Error('Invalid current price');
         const old = previous.find(i => i.skuId === line.skuId);
-        if (old && (old.unitPriceMinorUnits !== amount || old.minimumQuantity !== minimum || old.packMultiple !== pack)) this.reviewRequired.set(true);
+        if (confirmedPriceChanged(old, amount, minimum, pack)) this.reviewRequired.set(true);
         const valid = line.quantity >= minimum && Math.abs(line.quantity / pack - Math.round(line.quantity / pack)) < 0.000001;
         return { ...line, unitPriceMinorUnits: amount, minimumQuantity: minimum, packMultiple: pack, purchaseError: valid ? undefined : `Minimum ${minimum} units, in multiples of ${pack}. Update the quantity before checkout.` };
       }),
