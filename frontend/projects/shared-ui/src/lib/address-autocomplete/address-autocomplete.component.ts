@@ -16,11 +16,11 @@ export { placeAddress } from './address-fields';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div *ngIf="state() !== 'unavailable'" class="space-y-2">
+    <div *ngIf="state() !== 'unavailable'" class="w-full min-w-0 max-w-full space-y-2">
       <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink">
         Find your address <span *ngIf="required" class="text-brand">*</span>
       </label>
-      <div #search class="nigson-place-search"></div>
+      <div #search class="nigson-place-search w-full min-w-0 max-w-full"></div>
       <p *ngIf="state() === 'loading'" class="text-xs text-muted-ink">Loading address search…</p>
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <p [class]="located() ? 'text-emerald-700' : 'text-muted-ink'">

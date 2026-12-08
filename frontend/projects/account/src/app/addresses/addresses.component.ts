@@ -16,26 +16,26 @@ import {
     LucideX, LucideLoader2, LucideStar
   ],
   template: `
-    <div class="space-y-6">
-      <div class="rounded-2xl border border-hairline bg-white p-6 md:p-8">
+    <div class="w-full min-w-0 space-y-6">
+      <div class="rounded-2xl border border-hairline bg-white p-4 sm:p-6 md:p-8">
         <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
+          <div class="min-w-0">
             <p class="text-[10px] font-semibold uppercase tracking-widest text-brand">Delivery</p>
-            <h2 class="text-2xl font-extrabold text-ink">Saved Addresses</h2>
+            <h2 class="text-xl font-extrabold text-ink sm:text-2xl">Saved Addresses</h2>
           </div>
           <button
             *ngIf="!showForm()"
             (click)="openAddForm()"
-            class="inline-flex items-center gap-2 rounded-full bg-brand text-white px-5 py-2.5 text-sm font-semibold hover:bg-brand-deep transition-colors shadow-sm"
+            class="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-deep"
           >
-            <svg lucidePlus class="h-4 w-4"></svg> Add New Address
+            <svg lucidePlus class="h-4 w-4 shrink-0"></svg> Add New Address
           </button>
         </div>
       </div>
 
       <!-- Add/Edit Address Form -->
-      <div *ngIf="showForm()" class="rounded-2xl border border-hairline bg-white p-6 md:p-8 shadow-sm">
-        <div class="flex items-center justify-between border-b border-hairline pb-4 mb-6">
+      <div *ngIf="showForm()" class="min-w-0 rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6 md:p-8">
+        <div class="mb-6 flex items-center justify-between border-b border-hairline pb-4">
           <h3 class="text-base font-bold text-ink">
             {{ editingId() ? 'Edit Address' : 'New Address' }}
           </h3>
@@ -44,13 +44,13 @@ import {
           </button>
         </div>
 
-        <div *ngIf="formError()" class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+        <div *ngIf="formError()" class="mb-4 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
           {{ formError() }}
         </div>
 
         <form (submit)="saveAddress($event)" class="space-y-4">
-          <div class="grid gap-4 md:grid-cols-2">
-            <div>
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="min-w-0">
               <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
                 Recipient Name <span class="text-brand">*</span>
               </label>
@@ -59,10 +59,10 @@ import {
                 [(ngModel)]="formData.recipient"
                 name="recipient"
                 placeholder="Full Name"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
+                class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
               />
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
                 Phone Number <span class="text-brand">*</span>
               </label>
@@ -70,7 +70,7 @@ import {
             </div>
           </div>
 
-          <div>
+          <div class="min-w-0">
             <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
               Address Label (optional)
             </label>
@@ -78,7 +78,7 @@ import {
               [(ngModel)]="formData.label"
               name="label"
               placeholder="e.g. Lagos Warehouse, Office, Home"
-              class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
+              class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
             />
           </div>
 
@@ -91,7 +91,7 @@ import {
             (availability)="mapAvailable.set($event)">
           </nigson-address-autocomplete>
 
-          <div>
+          <div class="min-w-0">
             <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
               Street Address <span class="text-brand">*</span>
             </label>
@@ -100,11 +100,11 @@ import {
               [(ngModel)]="formData.line1"
               name="line1"
               placeholder="Plot 123, Industrial Avenue"
-              class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
+              class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
             />
           </div>
 
-          <div>
+          <div class="min-w-0">
             <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
               Floor, door and delivery instructions (optional)
             </label>
@@ -113,13 +113,13 @@ import {
               name="line2"
               maxlength="200"
               placeholder="2nd Floor, Door B – leave at the door"
-              class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
+              class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
             />
             <p class="mt-1 text-xs text-muted-ink">Only floor, door and extra delivery instructions. The rider will see these notes.</p>
           </div>
 
-          <div class="grid gap-4 md:grid-cols-3">
-            <div>
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div class="min-w-0">
               <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
                 City <span class="text-brand">*</span>
               </label>
@@ -128,10 +128,10 @@ import {
                 [(ngModel)]="formData.city"
                 name="city"
                 placeholder="Ikeja"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
+                class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
               />
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
                 State / Region
               </label>
@@ -139,10 +139,10 @@ import {
                 [(ngModel)]="formData.region"
                 name="region"
                 placeholder="Lagos"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
+                class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
               />
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
                 Postal Code
               </label>
@@ -150,7 +150,7 @@ import {
                 [(ngModel)]="formData.postalCode"
                 name="postalCode"
                 placeholder="100001"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
+                class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none"
               />
             </div>
           </div>
@@ -158,11 +158,11 @@ import {
 
           <details *ngIf="!mapAvailable()" class="rounded-xl border border-hairline p-4 text-sm" [open]="formData.latitude != null">
             <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-muted-ink">Delivery coordinates (optional)</summary>
-            <div class="mt-3 grid gap-4 md:grid-cols-2">
+            <div class="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
               <input type="number" step="any" min="-90" max="90" [(ngModel)]="formData.latitude" name="latitude" placeholder="Latitude, e.g. 6.5244" aria-label="Delivery latitude"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none" />
               <input type="number" step="any" min="-180" max="180" [(ngModel)]="formData.longitude" name="longitude" placeholder="Longitude, e.g. 3.3792" aria-label="Delivery longitude"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+                class="w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none" />
             </div>
             <p class="mt-2 text-xs text-muted-ink">Without coordinates we look the address up from the street, city and state.</p>
           </details>
@@ -173,25 +173,25 @@ import {
               id="isDefault"
               [(ngModel)]="formData.isDefault"
               name="isDefault"
-              class="h-4 w-4 rounded border-gray-300 text-brand focus:ring-brand"
+              class="h-4 w-4 shrink-0 rounded border-gray-300 text-brand focus:ring-brand"
             />
-            <label for="isDefault" class="text-sm text-ink cursor-pointer">
+            <label for="isDefault" class="cursor-pointer text-sm text-ink">
               Set as primary delivery address
             </label>
           </div>
 
-          <div class="flex justify-end gap-3 pt-4 border-t border-hairline">
+          <div class="flex flex-wrap justify-end gap-3 border-t border-hairline pt-4">
             <button
               type="button"
               (click)="cancelForm()"
-              class="rounded-full border border-hairline px-5 py-2.5 text-xs font-semibold hover:border-brand hover:text-brand transition-colors"
+              class="min-h-[40px] rounded-full border border-hairline px-5 py-2.5 text-xs font-semibold transition-colors hover:border-brand hover:text-brand"
             >
               Cancel
             </button>
             <button
               type="submit"
               [disabled]="saving()"
-              class="inline-flex items-center gap-1.5 rounded-full bg-brand text-white px-6 py-2.5 text-xs font-semibold hover:bg-brand-deep transition-colors disabled:opacity-50"
+              class="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-brand px-6 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-deep disabled:opacity-50"
             >
               <svg *ngIf="!saving()" lucideCheck class="h-3.5 w-3.5"></svg>
               <svg *ngIf="saving()" lucideLoader2 class="h-3.5 w-3.5 animate-spin"></svg>
@@ -202,63 +202,63 @@ import {
       </div>
 
       <!-- Loading State -->
-      <div *ngIf="accountSvc.loadingAddresses()" class="rounded-2xl border border-hairline bg-white p-16 text-center">
+      <div *ngIf="accountSvc.loadingAddresses()" class="rounded-2xl border border-hairline bg-white p-8 text-center sm:p-16">
         <svg lucideLoader2 class="mx-auto h-8 w-8 animate-spin text-brand"></svg>
         <p class="mt-4 text-sm text-muted-ink">Loading addresses...</p>
       </div>
 
       <!-- Empty State -->
-      <div *ngIf="!accountSvc.loadingAddresses() && accountSvc.addresses().length === 0 && !showForm()" class="rounded-2xl border border-hairline bg-white p-16 text-center">
+      <div *ngIf="!accountSvc.loadingAddresses() && accountSvc.addresses().length === 0 && !showForm()" class="rounded-2xl border border-hairline bg-white p-8 text-center sm:p-16">
         <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-surface-alt">
           <svg lucideMapPin class="h-8 w-8 text-muted-ink"></svg>
         </div>
         <p class="mt-4 text-lg font-bold text-ink">No saved addresses</p>
         <p class="mt-2 text-sm text-muted-ink">Add your warehouse, office, or delivery locations for faster order fulfillment.</p>
-        <button (click)="openAddForm()" class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand text-white px-6 py-3 text-sm font-semibold hover:bg-brand-deep transition-colors shadow-sm">
+        <button (click)="openAddForm()" class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-deep">
           <svg lucidePlus class="h-4 w-4"></svg> Add Address
         </button>
       </div>
 
       <!-- Address Cards Grid -->
-      <div *ngIf="!accountSvc.loadingAddresses() && accountSvc.addresses().length > 0" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div *ngFor="let addr of accountSvc.addresses()" class="rounded-2xl border border-hairline bg-white p-6 flex flex-col justify-between shadow-sm relative">
-          <div>
+      <div *ngIf="!accountSvc.loadingAddresses() && accountSvc.addresses().length > 0" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div *ngFor="let addr of accountSvc.addresses()" class="relative flex min-w-0 flex-col justify-between rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6">
+          <div class="min-w-0">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-sm text-ink truncate">
+              <span class="min-w-0 flex-1 truncate text-sm font-bold text-ink">
                 {{ addr.label || addr.recipient }}
               </span>
-              <span *ngIf="addr.isDefault" class="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2.5 py-0.5 text-[10px] font-bold text-brand">
+              <span *ngIf="addr.isDefault" class="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand/10 px-2.5 py-0.5 text-[10px] font-bold text-brand">
                 <svg lucideStar class="h-3 w-3 fill-brand"></svg> Primary
               </span>
             </div>
 
-            <p class="mt-3 text-sm font-semibold text-ink">{{ addr.recipient }}</p>
-            <p class="mt-1 text-xs text-muted-ink leading-relaxed">
+            <p class="mt-3 break-words text-sm font-semibold text-ink">{{ addr.recipient }}</p>
+            <p class="mt-1 break-words text-xs leading-relaxed text-muted-ink">
               {{ addr.line1 }}<br/>
               <span *ngIf="addr.line2">{{ addr.line2 }}<br/></span>
               {{ addr.city }}<span *ngIf="addr.region">, {{ addr.region }}</span> <span *ngIf="addr.postalCode">{{ addr.postalCode }}</span><br/>
               Nigeria
             </p>
-            <p class="mt-2 text-xs text-muted-ink">
-              Phone: <strong class="text-ink font-mono">{{ addr.phone }}</strong>
+            <p class="mt-2 break-all text-xs text-muted-ink">
+              Phone: <strong class="font-mono text-ink">{{ addr.phone }}</strong>
             </p>
             <p *ngIf="coverageFor(addr) as coverage"
-               class="mt-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+               class="mt-3 inline-flex max-w-full flex-wrap items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                [class]="coverage === 'DELIVERABLE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">
-              <svg lucideMapPin class="h-3 w-3"></svg> {{ label(coverage) }}
+              <svg lucideMapPin class="h-3 w-3 shrink-0"></svg> {{ label(coverage) }}
             </p>
           </div>
 
           <div class="mt-6 flex items-center justify-between border-t border-hairline pt-4">
             <button
               (click)="editAddress(addr)"
-              class="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:text-brand transition-colors"
+              class="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-ink transition-colors hover:text-brand"
             >
               <svg lucidePencil class="h-3.5 w-3.5"></svg> Edit
             </button>
             <button
               (click)="deleteAddress(addr)"
-              class="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 transition-colors"
+              class="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-rose-600 transition-colors hover:text-rose-700"
             >
               <svg lucideTrash2 class="h-3.5 w-3.5"></svg> Delete
             </button>

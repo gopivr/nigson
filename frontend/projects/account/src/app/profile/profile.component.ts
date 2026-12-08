@@ -20,14 +20,14 @@ import {
     LucideGift, LucideShare2, LucideCopy, LucideCheck, LucideAward, LucideLoader2
   ],
   template: `
-    <div class="space-y-6" *ngIf="user()">
+    <div class="w-full min-w-0 space-y-6" *ngIf="user()">
       <!-- Header card -->
-      <div class="rounded-2xl border border-hairline bg-white p-6 md:p-8">
-        <div class="flex flex-wrap items-start justify-between gap-6">
-          <div class="flex items-center gap-5">
-            <div class="relative">
-              <img *ngIf="avatarUrl()" [src]="avatarUrl()" alt="Avatar" class="h-20 w-20 rounded-full object-cover border border-hairline" />
-              <div *ngIf="!avatarUrl()" class="grid h-20 w-20 place-items-center rounded-full text-white text-2xl font-extrabold" [ngStyle]="{'background': avatarBg()}">
+      <div class="rounded-2xl border border-hairline bg-white p-4 sm:p-6 md:p-8">
+        <div class="flex flex-wrap items-start justify-between gap-4 sm:gap-6">
+          <div class="flex min-w-0 flex-1 items-center gap-4 sm:gap-5">
+            <div class="relative shrink-0">
+              <img *ngIf="avatarUrl()" [src]="avatarUrl()" alt="Avatar" class="h-16 w-16 rounded-full border border-hairline object-cover sm:h-20 sm:w-20" />
+              <div *ngIf="!avatarUrl()" class="grid h-16 w-16 place-items-center rounded-full text-xl font-extrabold text-white sm:h-20 sm:w-20 sm:text-2xl" [ngStyle]="{'background': avatarBg()}">
                 {{ initialsOf(form().fullName) }}
               </div>
               
@@ -41,10 +41,10 @@ import {
               <input #fileInput type="file" accept="image/*" hidden (change)="onAvatar($event)" />
             </div>
             
-            <div>
+            <div class="min-w-0 flex-1">
               <p class="text-[10px] font-semibold uppercase tracking-widest text-brand">Profile</p>
-              <h2 class="text-2xl font-extrabold text-ink">{{ form().fullName || 'Customer' }}</h2>
-              <p class="text-sm text-muted-ink">{{ form().email }}</p>
+              <h2 class="break-words text-xl font-extrabold text-ink sm:text-2xl">{{ form().fullName || 'Customer' }}</h2>
+              <p class="break-all text-sm text-muted-ink">{{ form().email }}</p>
               
               <button
                 *ngIf="editing() && avatarUrl()"
@@ -56,16 +56,16 @@ import {
             </div>
           </div>
           
-          <div class="flex gap-2">
-            <button *ngIf="!editing()" (click)="startEditing()" class="inline-flex items-center gap-2 rounded-full bg-ink text-white px-5 py-2.5 text-xs font-semibold hover:bg-brand transition-colors">
+          <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+            <button *ngIf="!editing()" (click)="startEditing()" class="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand">
               <svg lucidePencil class="h-3.5 w-3.5"></svg> Edit Profile
             </button>
             
             <ng-container *ngIf="editing()">
-              <button (click)="cancelEdit()" class="inline-flex items-center gap-2 rounded-full border border-hairline px-5 py-2.5 text-xs font-semibold hover:border-brand hover:text-brand">
+              <button (click)="cancelEdit()" class="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-hairline px-5 py-2.5 text-xs font-semibold hover:border-brand hover:text-brand">
                 <svg lucideX class="h-3.5 w-3.5"></svg> Cancel
               </button>
-              <button (click)="save()" [disabled]="saving()" class="inline-flex items-center gap-2 rounded-full bg-brand text-white px-5 py-2.5 text-xs font-semibold hover:bg-brand-deep disabled:opacity-50">
+              <button (click)="save()" [disabled]="saving()" class="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-50">
                 <svg *ngIf="!saving()" lucideSave class="h-3.5 w-3.5"></svg>
                 <svg *ngIf="saving()" lucideLoader2 class="h-3.5 w-3.5 animate-spin"></svg>
                 {{ saving() ? 'Saving...' : 'Save Changes' }}
@@ -74,49 +74,49 @@ import {
           </div>
         </div>
 
-        <p *ngIf="saveError()" role="alert" class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{{saveError()}}</p>
+        <p *ngIf="saveError()" role="alert" class="mt-4 break-words rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{{saveError()}}</p>
         <div *ngIf="saveSuccess()" class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800">
           Profile updated successfully.
         </div>
       </div>
 
       <!-- Stats / Overview (TASK-47, TASK-50) -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="rounded-2xl border border-hairline bg-white p-4">
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-3.5 sm:p-4">
           <svg lucidePackage class="h-4 w-4 text-brand"></svg>
-          <p class="mt-3 text-2xl font-extrabold text-ink">{{ orderSvc.totalElements() || ordersCount() }}</p>
-          <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink mt-1">Total Orders</p>
+          <p class="mt-3 break-words text-xl font-extrabold text-ink sm:text-2xl">{{ orderSvc.totalElements() || ordersCount() }}</p>
+          <p class="mt-1 text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Total Orders</p>
         </div>
-        <div class="rounded-2xl border border-hairline bg-white p-4">
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-3.5 sm:p-4">
           <svg lucideFileText class="h-4 w-4 text-brand"></svg>
-          <p class="mt-3 text-2xl font-extrabold text-ink">{{ quoteSvc.totalElements() || quoteSvc.quotes().length }}</p>
-          <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink mt-1">Quotes</p>
+          <p class="mt-3 break-words text-xl font-extrabold text-ink sm:text-2xl">{{ quoteSvc.totalElements() || quoteSvc.quotes().length }}</p>
+          <p class="mt-1 text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Quotes</p>
         </div>
-        <div class="rounded-2xl border border-hairline bg-white p-4">
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-3.5 sm:p-4">
           <svg lucideAward class="h-4 w-4 text-brand"></svg>
-          <p class="mt-3 text-2xl font-extrabold text-ink">{{ rewardBalance() }}</p>
-          <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink mt-1">Reward Points</p>
+          <p class="mt-3 break-words text-xl font-extrabold text-ink sm:text-2xl">{{ rewardBalance() }}</p>
+          <p class="mt-1 text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Reward Points</p>
         </div>
-        <div class="rounded-2xl border border-hairline bg-white p-4">
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-3.5 sm:p-4">
           <svg lucideCalendarClock class="h-4 w-4 text-brand"></svg>
-          <p class="mt-3 text-2xl font-extrabold text-ink">{{ memberSince() }}</p>
-          <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink mt-1">Member Since</p>
+          <p class="mt-3 break-words text-xl font-extrabold text-ink sm:text-2xl">{{ memberSince() }}</p>
+          <p class="mt-1 text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Member Since</p>
         </div>
       </div>
 
       <!-- Personal Info Form (TASK-48) - placed under the counts -->
-      <div class="rounded-2xl border border-hairline bg-white p-6 md:p-8">
+      <div class="rounded-2xl border border-hairline bg-white p-4 sm:p-6 md:p-8">
         <h3 class="text-sm font-extrabold uppercase tracking-widest text-ink">Personal Information</h3>
-        <div class="mt-5 grid gap-4 md:grid-cols-2">
-          <label class="block">
+        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <label class="block min-w-0">
             <span class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Full Name</span>
             <input 
               [(ngModel)]="form().fullName" 
               [disabled]="!editing()"
-              class="mt-1.5 w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand disabled:bg-surface-alt" 
+              class="mt-1.5 w-full min-w-0 rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:bg-surface-alt" 
             />
           </label>
-          <label class="block">
+          <label class="block min-w-0">
             <span class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink">
               Email Address
               <span class="ml-1 text-muted-ink font-normal normal-case tracking-normal">(immutable)</span>
@@ -124,10 +124,10 @@ import {
             <input 
               [value]="form().email" 
               disabled
-              class="mt-1.5 w-full rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:outline-none text-muted-ink cursor-not-allowed" 
+              class="mt-1.5 w-full min-w-0 rounded-xl border border-hairline bg-surface-alt px-4 py-2.5 text-sm text-muted-ink cursor-not-allowed focus:outline-none" 
             />
           </label>
-          <div class="block">
+          <div class="block min-w-0 md:col-span-2 lg:col-span-1">
             <span class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Phone Number</span>
             <ui-phone-input [(ngModel)]="form().phone" [disabled]="!editing() || saving()"></ui-phone-input>
           </div>
@@ -135,21 +135,21 @@ import {
       </div>
 
       <!-- Rewards & Referral Widgets (TASK-50, TASK-51) -->
-      <div class="grid gap-6 md:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
         <!-- Rewards Card -->
-        <div class="rounded-2xl border border-hairline bg-white p-6">
-          <div class="flex items-center justify-between border-b border-hairline pb-4">
-            <div class="flex items-center gap-2">
-              <svg lucideGift class="h-5 w-5 text-brand"></svg>
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-4 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
+            <div class="flex min-w-0 items-center gap-2">
+              <svg lucideGift class="h-5 w-5 shrink-0 text-brand"></svg>
               <h3 class="text-sm font-extrabold uppercase tracking-widest text-ink">Nigson Rewards</h3>
             </div>
-            <span class="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
+            <span class="shrink-0 rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">
               {{ currentTier() }} Tier
             </span>
           </div>
           
           <div class="mt-4 space-y-3">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs text-muted-ink">Available Points Balance:</span>
               <span class="text-lg font-black text-ink">{{ rewardBalance() }}</span>
             </div>
@@ -160,13 +160,13 @@ import {
         </div>
 
         <!-- Referral Program Card (TASK-51) -->
-        <div class="rounded-2xl border border-hairline bg-white p-6">
-          <div class="flex items-center justify-between border-b border-hairline pb-4">
-            <div class="flex items-center gap-2">
-              <svg lucideShare2 class="h-5 w-5 text-brand"></svg>
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-4 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
+            <div class="flex min-w-0 items-center gap-2">
+              <svg lucideShare2 class="h-5 w-5 shrink-0 text-brand"></svg>
               <h3 class="text-sm font-extrabold uppercase tracking-widest text-ink">Referral Program</h3>
             </div>
-            <span *ngIf="accountSvc.referral()" class="text-xs font-semibold text-muted-ink">
+            <span *ngIf="accountSvc.referral()" class="shrink-0 text-xs font-semibold text-muted-ink">
               {{ accountSvc.referral()?.qualifiedReferralCount ?? 0 }} Qualified Referrals
             </span>
           </div>
@@ -176,15 +176,15 @@ import {
               Share your personal referral link with other businesses to earn rewards on their first qualifying order.
             </p>
             
-            <div *ngIf="accountSvc.referral()" class="flex items-center gap-2">
+            <div *ngIf="accountSvc.referral()" class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
               <input 
                 [value]="accountSvc.referral()?.link || accountSvc.referral()?.code" 
                 readonly 
-                class="flex-1 rounded-xl border border-hairline bg-surface-alt px-3 py-2 text-xs font-mono text-ink"
+                class="w-full min-w-0 flex-1 rounded-xl border border-hairline bg-surface-alt px-3 py-2 text-xs font-mono text-ink"
               />
               <button 
                 (click)="copyReferral()" 
-                class="inline-flex items-center gap-1 rounded-xl bg-brand text-white px-3 py-2 text-xs font-semibold hover:bg-brand-deep transition-colors"
+                class="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-deep"
               >
                 <svg *ngIf="!copied()" lucideCopy class="h-3.5 w-3.5"></svg>
                 <svg *ngIf="copied()" lucideCheck class="h-3.5 w-3.5"></svg>
@@ -199,12 +199,12 @@ import {
               <button
                 (click)="createReferral()"
                 [disabled]="accountSvc.loadingReferral() || creatingReferral()"
-                class="inline-flex items-center gap-1.5 rounded-xl bg-brand text-white px-3 py-2 text-xs font-semibold hover:bg-brand-deep transition-colors disabled:opacity-50"
+                class="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-deep disabled:opacity-50"
               >
                 <svg *ngIf="creatingReferral()" lucideLoader2 class="h-3.5 w-3.5 animate-spin"></svg>
                 {{ creatingReferral() ? 'Creating…' : 'Create referral code' }}
               </button>
-              <p *ngIf="accountSvc.referralError()" class="text-xs font-semibold text-rose-600">
+              <p *ngIf="accountSvc.referralError()" class="break-words text-xs font-semibold text-rose-600">
                 {{ accountSvc.referralError() }}
               </p>
             </div>

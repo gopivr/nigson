@@ -5,11 +5,11 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
  selector:'ui-phone-input',standalone:true,
  providers:[{provide:NG_VALUE_ACCESSOR,useExisting:forwardRef(()=>PhoneInputComponent),multi:true}],
  template:`
-  <div class="mt-1.5 flex overflow-hidden rounded-xl border border-hairline bg-white focus-within:border-brand">
-   <select aria-label="Phone country code" [value]="mode" (change)="changeMode($any($event.target).value)" (blur)="touch()" [disabled]="disabled" class="w-36 shrink-0 border-r border-hairline bg-surface-alt px-2 py-2.5 text-sm focus:outline-none disabled:opacity-60">
+  <div class="mt-1.5 flex w-full min-w-0 overflow-hidden rounded-xl border border-hairline bg-white focus-within:border-brand">
+   <select aria-label="Phone country code" [value]="mode" (change)="changeMode($any($event.target).value)" (blur)="touch()" [disabled]="disabled" class="w-32 sm:w-36 max-w-[48%] shrink-0 border-r border-hairline bg-surface-alt px-2 py-2.5 text-sm focus:outline-none disabled:opacity-60">
     <option value="NG">Nigeria (+234)</option><option value="international">International</option>
    </select>
-   <input type="tel" inputmode="numeric" aria-label="Phone number" [attr.autocomplete]="mode==='NG'?'tel-national':'tel'" [attr.maxlength]="mode==='NG'?10:16" [value]="number" (input)="input($any($event.target).value)" (blur)="touch()" [disabled]="disabled" [placeholder]="mode==='NG'?'8012345678':'+ country code and number'" class="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm focus:outline-none disabled:bg-surface-alt" />
+   <input type="tel" size="1" inputmode="numeric" aria-label="Phone number" [attr.autocomplete]="mode==='NG'?'tel-national':'tel'" [attr.maxlength]="mode==='NG'?10:16" [value]="number" (input)="input($any($event.target).value)" (blur)="touch()" [disabled]="disabled" [placeholder]="mode==='NG'?'8012345678':'+ country code and number'" class="w-full min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm focus:outline-none disabled:bg-surface-alt" />
   </div>`
 })
 export class PhoneInputComponent implements ControlValueAccessor {

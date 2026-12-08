@@ -37,7 +37,7 @@ import { LucideCheck, LucideX } from '@lucide/angular';
           <span>{{failure.message}}</span><button type="button" (click)="apiErrors.dismissMessage(failure.message, currentPage())" aria-label="Dismiss message" class="-m-2 grid h-11 w-11 shrink-0 place-items-center">✕</button>
         </div>
       </section>
-      <main class="flex-1">
+      <main class="min-w-0 w-full flex-1">
         <router-outlet></router-outlet>
       </main>
       <app-footer *ngIf="!isAdminRoute()" [compactTop]="isAuthRoute()"></app-footer>
