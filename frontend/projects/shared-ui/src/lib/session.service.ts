@@ -1,5 +1,5 @@
 import {safeReturnPath, loginDestination} from './staff-access';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, finalize, map, shareReplay, switchMap, tap } from 'rxjs/operators';
@@ -61,6 +61,8 @@ export interface BffSession {
   organizationMemberships?: Array<{ organizationId: string; role: string; partnerType?: PartnerType | null }>;
   expiresAt?: string | null;
   csrfToken?: string | null;
+  /** Guest-checkout session (ADR-037): not signed in, but may use the cart and check out. */
+  guest?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -69,6 +71,10 @@ export class SessionService {
   private errors = inject(ApiErrorsService);
   readonly csrfToken = signal<string | null>(null);
   readonly authenticated = signal(false);
+  /** A guest-checkout session: cart, checkout and own-order pages only. */
+  readonly guest = signal(false);
+  /** Signed in or a guest: the cart and checkout are available. */
+  readonly canShop = computed(() => this.authenticated() || this.guest());
   readonly userId = signal<string | null>(null);
   readonly fullName = signal<string | null>(null);
   readonly email = signal<string | null>(null);
@@ -102,8 +108,34 @@ export class SessionService {
   }
   private sessionRead: Observable<BffSession> | null = null;
 
-  /** Activate local admin developer session fixture on localhost */
-  
+  /**
+   * Ensure the visitor can use the cart: an existing account or guest session is
+   * reused; otherwise the BFF starts a guest-checkout session (no sign-in needed).
+   */
+  ensureShopper(): Observable<boolean> {
+    if (this.canShop()) return of(true);
+    const ready$ = this.sessionLoaded() ? of(null) : this.loadSession().pipe(catchError(() => of(null)));
+    return ready$.pipe(switchMap(() => this.canShop() ? of(true) : this.startGuest()));
+  }
+
+  private guestStart: Observable<boolean> | null = null;
+  /** API-250: start a guest-checkout session. Concurrent callers share one request. */
+  startGuest(): Observable<boolean> {
+    if (this.guestStart) return this.guestStart;
+    const start = this.http.post<BffSession>(`${BFF_BASE}/bff/guest`, {}, { withCredentials: true }).pipe(
+      tap(session => this.applySession(session)),
+      map(() => this.canShop()),
+      catchError(error => {
+        this.errors.report(this.errors.describe(error, 'POST', '/bff/guest'), undefined, shopperFailure(error, 'POST'));
+        return of(false);
+      }),
+      finalize(() => { if (this.guestStart === start) this.guestStart = null; }),
+      shareReplay({ bufferSize: 1, refCount: false })
+    );
+    this.guestStart = start;
+    return start;
+  }
+
 
   /** Start the Keycloak authorization-code flow through the Java BFF. */
   consumeLoginReturn():string|null {
@@ -145,8 +177,8 @@ export class SessionService {
 
   /** Use the current CSRF proof (loading it if needed), end one server session, then clear local state. */
   logout(): Observable<void> {
-    const session$=this.csrfToken()?of({authenticated:true,csrfToken:this.csrfToken()} as BffSession):this.loadSession();
-    return session$.pipe(switchMap(session=>session.authenticated ? this.http.post<void>(`${BFF_BASE}/bff/logout`,{}, {withCredentials:true,headers:{'X-CSRF-TOKEN':session.csrfToken ?? ''}}) : of(undefined)),tap(()=>this.clearSessionState()));
+    const session$=this.csrfToken()?of({authenticated:this.authenticated(),guest:this.guest(),csrfToken:this.csrfToken()} as BffSession):this.loadSession();
+    return session$.pipe(switchMap(session=>session.authenticated || session.guest ? this.http.post<void>(`${BFF_BASE}/bff/logout`,{}, {withCredentials:true,headers:{'X-CSRF-TOKEN':session.csrfToken ?? ''}}) : of(undefined)),tap(()=>this.clearSessionState()));
   }
 
   clearSessionState(): void {
@@ -156,6 +188,7 @@ export class SessionService {
       }
     } catch { }
     this.authenticated.set(false);
+    this.guest.set(false);
     this.userId.set(null);
     this.fullName.set(null);
     this.email.set(null);
@@ -167,12 +200,14 @@ export class SessionService {
   }
 
   private applySession(session: BffSession): void {
+    const guest = session.authenticated !== true && session.guest === true;
     this.authenticated.set(session.authenticated === true);
+    this.guest.set(guest);
     this.userId.set(session.authenticated ? session.partyId ?? null : null);
-    this.fullName.set(session.authenticated ? session.displayName ?? null : null);
+    this.fullName.set(session.authenticated || guest ? session.displayName ?? null : null);
     this.email.set(null);
     this.roles.set(session.authenticated ? [...(session.roles ?? [])] : []);
-    this.csrfToken.set(session.authenticated ? session.csrfToken ?? null : null);
+    this.csrfToken.set(session.authenticated || guest ? session.csrfToken ?? null : null);
     const partner = session.authenticated ? (session.organizationMemberships ?? []).find(m => m.partnerType === 'DISTRIBUTOR' || m.partnerType === 'WHOLESALE' || m.partnerType === 'AFFILIATE') : undefined;
     this.partnerType.set(partner?.partnerType ?? null);
     this.partnerOrganizationId.set(partner?.organizationId ?? null);

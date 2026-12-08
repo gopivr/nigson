@@ -88,24 +88,19 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
           <div class="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_400px] [&>*]:min-w-0">
             <div class="rounded-2xl border border-hairline bg-white p-6 md:p-8">
 
-              <!-- Authentication Notice for Unsigned Guests -->
-              <div *ngIf="!session.authenticated()" class="mb-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-5 animate-in fade-in">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div class="flex items-center gap-2">
-                      <svg lucideLock class="h-4 w-4 text-amber-800"></svg>
-                      <h3 class="font-bold text-amber-900 text-sm">Sign in to place your order</h3>
-                    </div>
-                    <p class="text-xs text-amber-800 mt-1">
-                      Sign in or create a free account to check out. Your account keeps your warranty, order tracking and receipts in one place.
-                    </p>
-                  </div>
+              <!-- Guest checkout: signing in is optional -->
+              <div *ngIf="!session.authenticated()" class="mb-6 rounded-2xl border border-hairline bg-surface-alt p-4 animate-in fade-in">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p class="text-sm text-ink">
+                    <span class="font-semibold">Checking out as a guest.</span>
+                    <span class="text-muted-ink"> No account needed. Have one? Sign in to use your saved addresses.</span>
+                  </p>
                   <button
                     type="button"
                     (click)="session.signIn('/checkout')"
-                    class="inline-flex items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors shrink-0 shadow-sm"
+                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-hairline bg-white px-5 py-2 text-xs font-semibold text-ink hover:border-brand transition-colors shrink-0"
                   >
-                    <svg lucideLock class="h-3.5 w-3.5"></svg> Sign in to continue
+                    <svg lucideLock class="h-3.5 w-3.5"></svg> Sign in
                   </button>
                 </div>
               </div>
@@ -181,7 +176,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                    [class]="coverage === 'DELIVERABLE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">
                   {{ coverageText(coverage) }}
                 </p>
-                <label *ngIf="!selectedAddressId" class="flex cursor-pointer items-center gap-3 rounded-xl border border-hairline p-4 text-sm">
+                <label *ngIf="!selectedAddressId && session.authenticated()" class="flex cursor-pointer items-center gap-3 rounded-xl border border-hairline p-4 text-sm">
                   <input type="checkbox" [(ngModel)]="saveNewAddress" (ngModelChange)="saveAddressChoiceChanged()" class="h-4 w-4 accent-brand" />
                   <span>
                     <span class="block font-semibold">Save this address for future orders</span>
@@ -716,12 +711,17 @@ export class CheckoutComponent implements OnInit {
 
   async advance() {
     this.errorMsg.set(null);
-    if (!this.session.authenticated()) {
-      this.session.signIn('/checkout');
-      return;
-    }
     const err = this.validate();
     if (err) { this.errorMsg.set(err); return; }
+    if (!(await this.ensureShopper())) return;
+    if (this.step() === 0 && this.session.guest()) {
+      try {
+        await this.saveGuestContact();
+      } catch (error: any) {
+        this.errorMsg.set(this.errorMessage(error, 'Your contact details could not be saved. Please try again.'));
+        return;
+      }
+    }
     if (this.step() === 1) {
       try {
         await this.requestDeliveryQuote();
@@ -767,6 +767,26 @@ export class CheckoutComponent implements OnInit {
     const digits = input.value.replace(/\D/g, '').slice(0, 4);
     input.value = digits;
     this.card.cvv = digits;
+  }
+
+  /** Signed-in shoppers continue; anyone else gets a guest-checkout session (no sign-in wall). */
+  private async ensureShopper(): Promise<boolean> {
+    if (this.session.canShop()) return true;
+    const ready = await firstValueFrom(this.session.ensureShopper());
+    if (!ready) this.errorMsg.set('Checkout could not start. Please try again.');
+    return ready;
+  }
+
+  private savedGuestContact: string | null = null;
+  /** API-251: the receipt name and email for a guest order. Skipped when unchanged. */
+  private async saveGuestContact(): Promise<void> {
+    const contact = { displayName: this.customer.fullName.trim(), email: this.customer.email.trim() };
+    const signature = JSON.stringify(contact);
+    if (this.savedGuestContact === signature) return;
+    await firstValueFrom(this.http.put('/api/v1/me/guest-contact', contact, {
+      headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() })
+    }));
+    this.savedGuestContact = signature;
   }
 
   private deliveryPhone(): string | null {
@@ -920,14 +940,12 @@ export class CheckoutComponent implements OnInit {
       if (err) { this.modalError.set(err); return; }
     }
 
-    if (!this.session.authenticated()) {
-      this.session.signIn('/checkout');
-      return;
-    }
+    if (!(await this.ensureShopper())) { this.modalError.set(this.errorMsg() ?? 'Checkout could not start. Please try again.'); return; }
 
     this.processing.set(true);
 
     try {
+      if (this.session.guest()) await this.saveGuestContact();
       const cartId = this.cart.cartId();
       if (!cartId) throw new Error('Your cart is empty. Add an item to continue.');
       const addressId = await this.ensureAddressId();

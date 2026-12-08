@@ -89,6 +89,12 @@
         "file": "../065-bp1-address-delivery-coverage.yaml",
         "relativeToChangelogFile": true
       }
+    },
+    {
+      "include": {
+        "file": "../066-bp1-guest-checkout.yaml",
+        "relativeToChangelogFile": true
+      }
     }
   ]
 }

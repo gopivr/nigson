@@ -112,9 +112,9 @@ Primary technical references, verified for this specification: [Spring Boot](htt
 
 ### ASSUMPTION-001
 
-- **Description:** Account-only checkout at launch
-- **Reason:** Source leaves guest checkout undecided.
-- **Implementation impact:** All carts/orders require mapped party; guest checkout is deferred, not silently implemented.
+- **Description:** Guest checkout at launch (superseded the original account-only assumption; ADR-037)
+- **Reason:** User-approved after the mobile UX audit: shoppers check out without an account.
+- **Implementation impact:** Every cart/order still has a Commerce party. Guests get a Commerce guest party and tokenless BFF session limited to cart, checkout and own-order routes; wholesale/distributor buying still requires sign-in.
 
 ### ASSUMPTION-002
 

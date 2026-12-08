@@ -5,7 +5,7 @@ import {describe,it,expect,vi} from 'vitest';
 import {CartService} from './cart.service';
 import {QtyStepperComponent} from './qty-stepper/qty-stepper.component';
 
-function cart(){const service:any=Object.create(CartService.prototype);Object.assign(service,{items:signal([]),reviewRequired:signal(false),http:{get:vi.fn()},session:{authenticated:()=>true},cartId:signal('legacy'),cartVersion:signal(0),selectedLineIds:signal(new Set()),skuCache:new Map(),pricingError:signal(null)});return service;}
+function cart(){const service:any=Object.create(CartService.prototype);Object.assign(service,{items:signal([]),reviewRequired:signal(false),http:{get:vi.fn()},session:{authenticated:()=>true,canShop:()=>true,guest:()=>false},cartId:signal('legacy'),cartVersion:signal(0),selectedLineIds:signal(new Set()),skuCache:new Map(),pricingError:signal(null)});return service;}
 const line={productId:'product',skuId:'sku',lineId:'line',quantity:2,unitPriceMinorUnits:1200,name:'Product',sku:'SKU'};
 describe('Automatic customer price refresh',()=>{
  it('shows current business prices with an actionable minimum and requires review',async()=>{const c=cart();c.items.set([line]);c.http.get.mockImplementation((url:string)=>of(url.includes('/products/')?{skus:[{id:'sku',stock:{status:'IN_STOCK',availableQuantity:'100'}}]}:{unitAmount:'7.00',minimumQuantity:'10',packMultiple:'2'}));const [updated]:any=await firstValueFrom(c.loadLinePrices([line]));expect(updated.unitPriceMinorUnits).toBe(700);expect(updated.purchaseError).toContain('Minimum 10');expect(c.reviewRequired()).toBe(true);expect(c.http.get.mock.calls[0][0]).toContain('preview=true');c.acknowledgePrices();expect(c.reviewRequired()).toBe(false);});

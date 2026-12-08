@@ -5,6 +5,9 @@ import {stockFromSku} from './stock-status.component';
 import { SessionService } from "./session.service";
 import { AnalyticsService, trackedLine } from "./analytics/analytics.service";
 
+/** Tab-scoped copy of a guest cart, re-added to the account cart after sign-in. */
+const GUEST_LINES_KEY = "nigson_guest_cart_lines";
+
 export interface CartLineItem {
   stock?:number;stockStatus?:string;
   lineId: string;
@@ -145,11 +148,18 @@ export class CartService {
     effect(() => {
       const isAuth = this.session.authenticated();
       const uid = this.session.userId();
+      const guest = this.session.guest();
       if (isAuth && uid) {
         this.handleUserLogin(uid);
-      } else if (!isAuth) {
+      } else if (guest) {
+        this.loadCart().subscribe();
+      } else if (this.session.sessionLoaded()) {
         this.handleUserLogout();
       }
+    });
+    effect(() => {
+      this.items();
+      if (this.session.guest() && !this.loading()) this.rememberGuestLines();
     });
   }
 
@@ -158,7 +168,33 @@ export class CartService {
   }
 
   private handleUserLogin(userId: string) {
-    this.loadCart().subscribe();
+    this.loadCart().subscribe(() => this.restoreGuestLines());
+  }
+
+  /**
+   * A guest who signs in gets a new account session (the guest session ends at login),
+   * so the guest's cart lines are remembered for this tab and added to the account cart.
+   */
+  private rememberGuestLines() {
+    if (!this.session.guest()) return;
+    const lines = this.items().map(i => ({ skuId: i.skuId, quantity: i.quantity })).filter(l => l.skuId && l.quantity > 0);
+    try {
+      if (lines.length) sessionStorage.setItem(GUEST_LINES_KEY, JSON.stringify(lines.slice(0, 50)));
+      else sessionStorage.removeItem(GUEST_LINES_KEY);
+    } catch { /* storage may be unavailable */ }
+  }
+
+  private restoreGuestLines() {
+    let lines: Array<{ skuId: string; quantity: number }> = [];
+    try {
+      lines = JSON.parse(sessionStorage.getItem(GUEST_LINES_KEY) || '[]');
+      sessionStorage.removeItem(GUEST_LINES_KEY);
+    } catch { return; }
+    if (!Array.isArray(lines)) return;
+    const missing = lines.filter(l => typeof l?.skuId === 'string' && /^[0-9a-fA-F-]{36}$/.test(l.skuId) && Number.isInteger(l.quantity) && l.quantity > 0
+      && !this.items().some(i => i.skuId === l.skuId));
+    // Sequential: every line change needs the cart version returned by the previous one.
+    missing.reduce((chain, line) => chain.pipe(switchMap(() => this.addItem(line.skuId, line.quantity))), of<CartSummary | null>(null)).subscribe();
   }
 
   private handleUserLogout() {
@@ -252,7 +288,7 @@ export class CartService {
   }
 
   ensureCart(): Observable<string | null> {
-    if (!this.session.authenticated()) return of(null);
+    if (!this.session.canShop()) return of(null);
     return this.createNewCart();
   }
 
@@ -283,7 +319,7 @@ export class CartService {
   }
 
   loadCart(): Observable<CartSummary | null> {
-    if (!this.session.authenticated()) {
+    if (!this.session.canShop()) {
       this.items.set([]);
       this.cartId.set(null);
       return of(null);
@@ -335,9 +371,17 @@ export class CartService {
   }
 
   addItem(skuId: string, quantity = 1, details?: { sku?: string; productId?: string; name?: string; category?: string; priceMinor?: number; image?: string }): Observable<CartSummary | null> {
-    if (!this.session.authenticated()) {
-      this.session.signIn(window.location.pathname);
-      return of(null);
+    if (!this.session.canShop()) {
+      // No sign-in wall: start a guest-checkout session, then add the item.
+      this.syncing.set(true);
+      return this.session.ensureShopper().pipe(switchMap(ready => {
+        this.syncing.set(false);
+        if (!ready) {
+          this.pricingError.set('We could not start your cart. Please try again.');
+          return of(null);
+        }
+        return this.addItem(skuId, quantity, details);
+      }));
     }
 
     // Persist rich metadata for this SKU
@@ -402,7 +446,7 @@ export class CartService {
   }
 
   updateQty(lineIdOrSku: string, quantity: number): Observable<CartSummary | null> {
-    if (!this.session.authenticated() || !this.cartId()) {
+    if (!this.session.canShop() || !this.cartId()) {
       return of(null);
     }
     if (quantity <= 0) {
@@ -457,7 +501,7 @@ export class CartService {
   }
 
   removeItem(lineOrSkuId: string): Observable<CartSummary | null> {
-    if (!this.session.authenticated() || !this.cartId()) {
+    if (!this.session.canShop() || !this.cartId()) {
       return of(null);
     }
     const currentItems = this.items();

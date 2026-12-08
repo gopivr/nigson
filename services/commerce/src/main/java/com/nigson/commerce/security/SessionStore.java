@@ -8,6 +8,8 @@ public interface SessionStore {
  Login begin(String returnTo,String remoteHash);
  PendingLogin consume(String sessionId,String state);
  String authenticate(String oldSession,SessionRecord record);
+ /** ADR-037: insert a new tokenless guest session for an already provisioned guest party; joins the caller transaction. */
+ String startGuest(SessionRecord record);
  SessionRecord read(String sessionId,boolean touch);
  boolean replace(String sessionId,SessionRecord expected,SessionRecord updated);
  void csrf(SessionRecord record,String supplied);

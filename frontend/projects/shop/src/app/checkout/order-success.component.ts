@@ -4,7 +4,7 @@ import { RouterLink, ActivatedRoute } from '@angular/router';
 import {
   LucideCheckCircle2, LucideClock, LucidePackage, LucideArrowRight, LucideMail
 } from '@lucide/angular';
-import { AnalyticsService, CatalogService, OrderPayment, OrderService, ShopService, TrackedProduct, trackedLine } from 'shared-ui';
+import { AnalyticsService, CatalogService, OrderPayment, OrderService, SessionService, ShopService, TrackedProduct, signupUrl, trackedLine } from 'shared-ui';
 
 type Phase = 'CHECKING' | 'PAID' | 'PENDING' | 'FAILED' | 'UNVERIFIED' | 'COD';
 
@@ -100,11 +100,22 @@ const MAX_POLLS = 20;
             <a routerLink="/products" class="inline-flex items-center gap-2 rounded-full bg-brand text-white px-6 py-3 text-sm font-semibold hover:bg-brand-deep">
               Continue shopping <svg lucideArrowRight class="h-4 w-4"></svg>
             </a>
-            <a *ngIf="order()" [routerLink]="['/account/orders', order()!.id]" class="inline-flex items-center gap-2 rounded-full border border-ink text-ink px-6 py-3 text-sm font-semibold hover:bg-ink hover:text-white">
+            <a *ngIf="order() && !session.guest()" [routerLink]="['/account/orders', order()!.id]" class="inline-flex items-center gap-2 rounded-full border border-ink text-ink px-6 py-3 text-sm font-semibold hover:bg-ink hover:text-white">
               View Order
             </a>
-            <a *ngIf="!order()" routerLink="/account/orders" class="inline-flex items-center gap-2 rounded-full border border-ink text-ink px-6 py-3 text-sm font-semibold hover:bg-ink hover:text-white">
+            <a *ngIf="!order() && !session.guest()" routerLink="/account/orders" class="inline-flex items-center gap-2 rounded-full border border-ink text-ink px-6 py-3 text-sm font-semibold hover:bg-ink hover:text-white">
               View my orders
+            </a>
+          </div>
+
+          <div *ngIf="session.guest()" class="mx-auto mt-8 max-w-md rounded-2xl border border-hairline bg-surface-alt p-5 text-left">
+            <h2 class="text-sm font-bold text-ink">Want faster checkout next time?</h2>
+            <p class="mt-1 text-xs text-muted-ink">
+              Create a free account to save your addresses and see future orders in one place. Optional: this order's
+              receipt and updates go to the email you entered{{ order() ? ' (order ' + order()!.orderNumber + ')' : '' }}.
+            </p>
+            <a [href]="createAccountUrl" class="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink px-5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-white">
+              Create an account
             </a>
           </div>
 
@@ -124,6 +135,8 @@ const MAX_POLLS = 20;
 })
 export class OrderSuccessComponent implements OnInit, OnDestroy {
   private orderSvc = inject(OrderService);
+  session = inject(SessionService);
+  readonly createAccountUrl = signupUrl('/account');
   shop = inject(ShopService);
   catalog = inject(CatalogService);
   route = inject(ActivatedRoute);

@@ -97,10 +97,13 @@ public final class TrustFilter extends OncePerRequestFilter {
                     LOG.warn("BFF_REQUEST_WITHOUT_SESSION cookieHeader={} method={}", req.getHeader("Cookie") != null, req.getMethod());
                 // Login/callback/session public controllers (next task) explicitly invoke their
                 // own typed flow.
-                if (id != null && (!publicRead || personalizedPrice) && !Set.of("/bff/login", "/bff/callback", "/bff/session", "/bff/register")
+                if (id != null && (!publicRead || personalizedPrice) && !Set.of("/bff/login", "/bff/callback", "/bff/session", "/bff/register", "/bff/guest")
                         .contains(req.getRequestURI())) {
                     stage = "session_authority";
                     var record = sessions.read(id, true);
+                    // ADR-037: a guest-checkout session reaches only the shopping and checkout routes.
+                    if (record.guest() && !guestRoute(req.getMethod(), req.getRequestURI()))
+                        throw ActorAssertion.denied();
                     if (Set.of("POST", "PUT", "PATCH", "DELETE").contains(req.getMethod()))
                         sessions.csrf(record, single(req, "X-CSRF-TOKEN"));
                     proof = authority.resolve(record, null, Set.of());
@@ -124,6 +127,38 @@ public final class TrustFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(forwarded, res);
+    }
+
+    private static final String ID = "[a-fA-F0-9-]{36}";
+    private static final List<Map.Entry<String, String>> GUEST_ROUTES = List.of(
+            Map.entry("POST", "/api/v1/carts"),
+            Map.entry("GET", "/api/v1/carts/" + ID),
+            Map.entry("PUT", "/api/v1/carts/" + ID + "/lines/" + ID),
+            Map.entry("DELETE", "/api/v1/carts/" + ID + "/lines/" + ID),
+            Map.entry("POST", "/api/v1/carts/" + ID + "/delivery-quotes"),
+            Map.entry("GET", "/api/v1/catalogue/skus/" + ID + "/price"),
+            Map.entry("GET", "/api/v1/me/addresses"),
+            Map.entry("POST", "/api/v1/me/addresses"),
+            Map.entry("PATCH", "/api/v1/me/addresses/" + ID),
+            Map.entry("DELETE", "/api/v1/me/addresses/" + ID),
+            Map.entry("POST", "/api/v1/me/addresses/" + ID + "/delivery-coverage"),
+            Map.entry("PUT", "/api/v1/me/guest-contact"),
+            Map.entry("POST", "/api/v1/checkout/quotes"),
+            Map.entry("POST", "/api/v1/checkout/attempts"),
+            Map.entry("GET", "/api/v1/orders/" + ID),
+            Map.entry("GET", "/api/v1/orders/" + ID + "/payment"),
+            Map.entry("GET", "/api/v1/orders/" + ID + "/tracking"),
+            Map.entry("POST", "/api/v1/orders/" + ID + "/cancellation"),
+            Map.entry("POST", "/bff/logout"));
+
+    /** Deny by default: everything else (account, returns, wishlist, reviews, partner, staff) requires sign-in. */
+    static boolean guestRoute(String method, String path) {
+        if (path == null || path.length() > 200)
+            return false;
+        for (var route : GUEST_ROUTES)
+            if (route.getKey().equals(method) && path.matches(route.getValue()))
+                return true;
+        return false;
     }
 
     private static String single(HttpServletRequest req, String name) {
