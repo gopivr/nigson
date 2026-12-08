@@ -10,8 +10,8 @@ import { ReviewService, OwnReview } from './review.service';
   imports: [CommonModule, FormsModule, LucideStar],
   template: `
     <div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" (click)="close.emit()">
-      <form class="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl" (click)="$event.stopPropagation()" (submit)="submit($event)">
-        <h3 class="text-xl font-extrabold text-ink">Review {{ productName }}</h3>
+      <form class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl sm:p-8" (click)="$event.stopPropagation()" (submit)="submit($event)">
+        <h3 class="break-words text-xl font-extrabold text-ink">Review {{ productName }}</h3>
         <p class="mt-1 text-sm text-muted-ink">Your review will appear after moderation.</p>
 
         <div class="mt-5">

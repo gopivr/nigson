@@ -56,10 +56,10 @@ import { RouterLink } from '@angular/router';
             <span class="font-extrabold text-lg tracking-tight text-ink">NIGSON</span>
           </a>
         </div>
-        <div class="flex-1 flex items-center justify-center px-6 py-8 md:py-10">
+        <div class="flex-1 flex items-center justify-center px-4 py-7 sm:px-6 sm:py-8 md:py-10">
           <div class="w-full max-w-md">
             <p *ngIf="eyebrow" class="text-[11px] font-semibold uppercase tracking-[0.25em] text-brand">{{ eyebrow }}</p>
-            <h1 class="mt-2 text-3xl md:text-4xl font-extrabold leading-tight tracking-[-0.02em] text-ink">
+            <h1 class="mt-2 break-words text-2xl font-extrabold leading-tight tracking-[-0.02em] text-ink sm:text-3xl md:text-4xl">
               {{ title }}
             </h1>
             <p *ngIf="subtitle" class="mt-3 text-sm text-muted-ink leading-relaxed">{{ subtitle }}</p>

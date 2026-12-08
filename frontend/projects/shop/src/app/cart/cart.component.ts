@@ -17,7 +17,7 @@ import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService
   template: `
     <div class="min-h-[70vh] bg-background">
       <section class="pt-6 pb-16 md:pt-8 md:pb-20">
-        <div class="mx-auto max-w-7xl px-6">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6">
           <div class="mb-6 md:mb-8">
             <p class="text-[11px] font-semibold uppercase tracking-[0.25em] text-brand">Shopping</p>
             <h1 class="mt-2 text-4xl md:text-5xl font-extrabold tracking-[-0.02em]">Your Cart</h1>
@@ -46,10 +46,10 @@ import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService
               </a>
             </div>
 
-            <div *ngIf="cart.items().length > 0" class="grid gap-10 lg:grid-cols-[1fr_400px]">
-              <div class="space-y-4">
+            <div *ngIf="cart.items().length > 0" class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-10">
+              <div class="min-w-0 space-y-4">
                 <!-- Selection Header Bar -->
-                <div class="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-hairline shadow-sm">
+                <div class="flex min-w-0 flex-wrap items-center justify-between gap-2 p-3 sm:p-3.5 rounded-2xl bg-white border border-hairline shadow-sm">
                   <label class="flex items-center gap-2.5 cursor-pointer text-sm font-semibold text-ink select-none">
                     <input
                       type="checkbox"
@@ -66,7 +66,7 @@ import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService
 
                 <article
                   *ngFor="let item of cart.items()"
-                  class="flex items-start gap-3 md:gap-4 rounded-2xl border border-hairline bg-white p-4 md:p-5 transition-all shadow-sm"
+                  class="grid min-w-0 grid-cols-[1rem_4.5rem_minmax(0,1fr)] gap-x-2 gap-y-3 rounded-2xl border border-hairline bg-white p-3 sm:grid-cols-[1rem_7rem_minmax(0,1fr)] sm:gap-x-4 sm:p-5 transition-all shadow-sm"
                 >
                   <!-- Selection Checkbox -->
                   <div class="pt-2">
@@ -83,36 +83,37 @@ import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService
                   <a
                     [routerLink]="['/products', item.productId || item.sku || item.skuId]"
                     [attr.title]="'View ' + item.name + ' details'"
-                    class="group/thumb h-24 w-24 md:h-28 md:w-28 shrink-0 rounded-xl overflow-hidden bg-surface-alt border border-hairline block cursor-pointer transition-opacity hover:opacity-90"
+                    class="group/thumb h-[4.5rem] w-[4.5rem] sm:h-28 sm:w-28 rounded-xl overflow-hidden bg-surface-alt border border-hairline block cursor-pointer transition-opacity hover:opacity-90"
                   >
                     <img *ngIf="item.imageUrl" [src]="item.imageUrl" [alt]="item.name" class="h-full w-full object-cover transition-transform duration-300 group-hover/thumb:scale-105" />
                     <div *ngIf="!item.imageUrl" class="h-full w-full grid place-items-center text-muted-ink">
                       <svg lucideShoppingBag class="h-8 w-8"></svg>
                     </div>
                   </a>
-                  <div class="flex-1 min-w-0 flex flex-col self-stretch">
-                    <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                       <div class="min-w-0">
                         <a
                           [routerLink]="['/products', item.productId || item.sku || item.skuId]"
-                          class="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-ink hover:text-brand transition-colors block"
+                          class="block break-words text-[10px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.2em] text-muted-ink hover:text-brand transition-colors"
                         >
                           {{ item.sku }} • {{ item.categoryName }}
                         </a>
                         <a
                           [routerLink]="['/products', item.productId || item.sku || item.skuId]"
                           [attr.title]="'View ' + item.name + ' details'"
-                          class="mt-1 block text-base md:text-lg font-semibold truncate text-ink hover:text-brand transition-colors cursor-pointer"
+                          class="mt-1 block break-words text-base md:text-lg font-semibold text-ink hover:text-brand transition-colors cursor-pointer"
                         >
                           {{ item.name }}
                         </a>
                         <p class="mt-1 text-sm text-muted-ink">Unit price {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits) : 'Price at checkout' }}</p>
                       </div>
-                      <p class="text-lg font-bold text-[#D62828] whitespace-nowrap">
+                      <p class="break-words text-base sm:text-lg font-bold text-[#D62828]">
                         {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits * item.quantity) : 'Quote required' }}
                       </p>
                     </div>
-                    <div class="mt-auto pt-4 flex items-center justify-between">
+                  </div>
+                  <div class="col-start-2 col-span-2 flex min-w-0 flex-wrap items-center justify-between gap-3 sm:col-start-3 sm:col-span-1">
                       <p *ngIf="item.purchaseError" role="alert" class="mb-2 text-sm text-red-600">{{ item.purchaseError }}</p>
                       <ui-qty-stepper [product]="item" [image]="item.imageUrl"></ui-qty-stepper>
                       <button
@@ -123,36 +124,35 @@ import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService
                       >
                         <svg lucideTrash2 class="h-3.5 w-3.5"></svg> Remove
                       </button>
-                    </div>
                   </div>
                 </article>
               </div>
 
-              <aside class="lg:sticky lg:top-28 h-fit rounded-2xl border border-hairline bg-white p-6 md:p-7">
+              <aside class="min-w-0 lg:sticky lg:top-28 h-fit rounded-2xl border border-hairline bg-white p-4 sm:p-6 md:p-7">
                 <h2 class="text-lg font-bold">Order summary</h2>
                 <dl class="mt-5 space-y-3 text-sm">
-                  <div class="flex items-center justify-between">
+                  <div class="flex items-center justify-between gap-3">
                     <dt class="text-muted-ink">Selected Items</dt>
-                    <dd class="font-semibold">{{ cart.selectedItems().length }} of {{ cart.items().length }}</dd>
+                    <dd class="text-right font-semibold">{{ cart.selectedItems().length }} of {{ cart.items().length }}</dd>
                   </div>
-                  <div class="flex items-center justify-between">
+                  <div class="flex items-center justify-between gap-3">
                     <dt class="text-muted-ink">Subtotal</dt>
-                    <dd class="font-semibold">{{ cart.selectedSubtotalDisplay() }}</dd>
+                    <dd class="min-w-0 break-words text-right font-semibold">{{ cart.selectedSubtotalDisplay() }}</dd>
                   </div>
-                  <div class="flex items-center justify-between">
+                  <div class="flex items-center justify-between gap-3">
                     <dt class="text-muted-ink">Shipping</dt>
-                    <dd class="font-semibold">At checkout</dd>
+                    <dd class="text-right font-semibold">At checkout</dd>
                   </div>
-                  <div class="flex items-center justify-between">
+                  <div class="flex items-center justify-between gap-3">
                     <dt class="text-muted-ink">Tax</dt>
-                    <dd class="font-semibold">At checkout</dd>
+                    <dd class="text-right font-semibold">At checkout</dd>
                   </div>
                   
                   <div class="h-px bg-hairline my-2"></div>
                   
-                  <div class="flex items-center justify-between">
+                  <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                     <dt class="text-base font-bold">Estimated total</dt>
-                    <dd class="text-lg font-extrabold text-[#D62828]">{{ cart.selectedSubtotalDisplay() }}</dd>
+                    <dd class="break-words text-lg font-extrabold text-[#D62828] sm:text-right">{{ cart.selectedSubtotalDisplay() }}</dd>
                   </div>
                 </dl>
                 <p class="mt-3 text-xs text-muted-ink">Shipping and tax will be added at checkout.</p>

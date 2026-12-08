@@ -12,36 +12,36 @@ interface MyOrganization { id: string; name: string; membershipRole: string; ent
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-  <section class="space-y-6">
+  <section class="w-full min-w-0 space-y-6">
     <header>
       <h1 class="text-2xl font-bold text-ink">Business account</h1>
       <p class="mt-1 text-sm text-muted-ink">Your approved partner access with Nigson.</p>
     </header>
 
-    <div *ngIf="!session.isBusinessPartner()" class="rounded-2xl border border-hairline bg-white p-6 text-sm">
+    <div *ngIf="!session.isBusinessPartner()" class="rounded-2xl border border-hairline bg-white p-4 text-sm sm:p-6">
       <p>Business access is for approved distributors and wholesalers.</p>
       <a routerLink="/distributor" class="mt-3 inline-block font-semibold text-brand">Apply or check your application</a>
     </div>
 
     <ng-container *ngIf="session.isBusinessPartner()">
-      <div class="rounded-2xl border border-hairline bg-white p-6">
+      <div class="rounded-2xl border border-hairline bg-white p-4 sm:p-6">
         <div class="flex flex-wrap items-center gap-3">
           <span class="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-brand">{{ session.partnerLabel() }}</span>
           <span class="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800">Active</span>
         </div>
-        <p *ngIf="organization()?.name as name" class="mt-3 text-lg font-semibold text-ink">{{ name }}</p>
+        <p *ngIf="organization()?.name as name" class="mt-3 break-words text-lg font-semibold text-ink">{{ name }}</p>
         <p *ngIf="loading()" role="status" class="mt-2 text-sm text-muted-ink">Loading business details…</p>
-        <p *ngIf="error()" role="alert" class="mt-2 text-sm text-red-700">{{ error() }}</p>
+        <p *ngIf="error()" role="alert" class="mt-2 break-words text-sm text-red-700">{{ error() }}</p>
       </div>
 
-      <div class="grid gap-4 md:grid-cols-2">
-        <div class="rounded-2xl border border-hairline bg-white p-6">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-4 sm:p-6">
           <h2 class="font-bold text-ink">Your {{ priceName() }}</h2>
           <p class="mt-2 text-sm text-muted-ink">While you are signed in, the shop shows your {{ priceName() }} automatically, labelled on each product. Minimum order quantities for business buying are shown with the price.</p>
           <p class="mt-2 text-sm text-muted-ink">Products without a {{ priceName() }} show <em>Price on request</em> — ask us for a quote.</p>
           <a routerLink="/products" class="mt-4 inline-block rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white">Shop with {{ priceName() }}</a>
         </div>
-        <div class="rounded-2xl border border-hairline bg-white p-6">
+        <div class="min-w-0 rounded-2xl border border-hairline bg-white p-4 sm:p-6">
           <h2 class="font-bold text-ink">Bulk orders and quotes</h2>
           <p class="mt-2 text-sm text-muted-ink">For large or recurring orders, request a quote. Accepted quotes check out like a normal order.</p>
           <div class="mt-4 flex flex-wrap gap-3">

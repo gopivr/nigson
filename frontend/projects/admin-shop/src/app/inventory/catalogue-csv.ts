@@ -1,8 +1,7 @@
 export const DESCRIPTION_COLUMNS=['overview','features','highlights','warranty','connectors','power_rating','compatibility','build_material','certification','importer','packaging','carton_specs','warehouse_status','dispatch_turnaround','nationwide_shipping','min_wholesale_order','price_subtitle'] as const;
 export const PACKAGE_COLUMNS=['maximum_units_per_package','unit_weight_kg','tare_weight_kg','length_cm','width_cm','height_cm'] as const;
 /** The everyday template deliberately excludes metadata/JSON fields. */
-export const BASIC_CSV_COLUMNS=['sku','name','category','description','retail_price','wholesale_price','wholesale_minimum','distributor_price','distributor_minimum','unit','pack_size',...PACKAGE_COLUMNS] as const;
-/** The advanced template exposes every supported importer field. */
+/** The single catalogue template exposes every supported importer field. */
 export const CSV_COLUMNS=['sku','name','slug','category','description','retail_price','wholesale_price','wholesale_minimum','distributor_price','distributor_minimum','unit','quantity_scale','pack_size','division_code',...PACKAGE_COLUMNS,...DESCRIPTION_COLUMNS,'specifications_json'] as const;
 export type CsvRecord=Record<string,string>;
 // RFC-style comma-separated cells, including escaped quotes and multiline descriptions.

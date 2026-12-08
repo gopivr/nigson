@@ -26,53 +26,81 @@ import {
     LucideAlertCircle
   ],
   template: `
-    <div class="space-y-6">
-      <div class="rounded-2xl border border-hairline bg-white p-6 md:p-8">
+    <div class="w-full min-w-0 space-y-6">
+      <div class="rounded-2xl border border-hairline bg-white p-4 sm:p-6 md:p-8">
         <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
+          <div class="min-w-0">
             <p class="text-[10px] font-semibold uppercase tracking-widest text-brand">Wholesale</p>
-            <h2 class="text-2xl font-extrabold text-ink">My Quote Requests</h2>
+            <h2 class="text-xl font-extrabold text-ink sm:text-2xl">My Quote Requests</h2>
           </div>
           <a
             routerLink="/quote"
-            class="inline-flex items-center gap-2 rounded-full bg-brand text-white px-5 py-2.5 text-sm font-semibold hover:bg-brand-deep transition-colors shadow-sm"
+            class="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-deep"
           >
-            <svg lucidePlus class="h-4 w-4"></svg> New Quote Request
+            <svg lucidePlus class="h-4 w-4 shrink-0"></svg> New Quote Request
           </a>
         </div>
       </div>
 
-      <div *ngIf="quoteSvc.loadError()" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <svg lucideAlertCircle class="h-5 w-5 text-red-600"></svg>
-          <span>{{ quoteSvc.loadError() }}</span>
+      <div *ngIf="quoteSvc.loadError()" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          <svg lucideAlertCircle class="h-5 w-5 shrink-0 text-red-600"></svg>
+          <span class="min-w-0 break-words">{{ quoteSvc.loadError() }}</span>
         </div>
-        <button (click)="quoteSvc.loadQuotes().subscribe()" class="font-semibold text-red-600 hover:text-red-800">
+        <button (click)="quoteSvc.loadQuotes().subscribe()" class="shrink-0 font-semibold text-red-600 hover:text-red-800">
           Try again
         </button>
       </div>
 
       <!-- Loading State -->
-      <div *ngIf="quoteSvc.loading()" class="rounded-2xl border border-hairline bg-white p-16 text-center">
+      <div *ngIf="quoteSvc.loading()" class="rounded-2xl border border-hairline bg-white p-8 text-center sm:p-16">
         <svg lucideLoader2 class="mx-auto h-8 w-8 animate-spin text-brand"></svg>
         <p class="mt-4 text-sm text-muted-ink">Loading your quote requests...</p>
       </div>
 
       <!-- Empty state -->
-      <div *ngIf="!quoteSvc.loading() && !quoteSvc.loadError() && quotes().length === 0" class="rounded-2xl border border-hairline bg-white p-16 text-center">
+      <div *ngIf="!quoteSvc.loading() && !quoteSvc.loadError() && quotes().length === 0" class="rounded-2xl border border-hairline bg-white p-8 text-center sm:p-16">
         <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-surface-alt">
           <svg lucideClipboardList class="h-8 w-8 text-muted-ink"></svg>
         </div>
         <p class="mt-4 text-lg font-bold text-ink">No quote requests yet</p>
         <p class="mt-2 text-sm text-muted-ink">Submit a wholesale quote request and track pricing or negotiations here.</p>
-        <a routerLink="/quote" class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand text-white px-6 py-3 text-sm font-semibold hover:bg-brand-deep transition-colors shadow-sm">
+        <a routerLink="/quote" class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-deep">
           Request a Quote <svg lucideArrowRight class="h-4 w-4"></svg>
         </a>
       </div>
 
       <!-- Quotes list -->
-      <div *ngIf="!quoteSvc.loading() && quotes().length > 0" class="rounded-2xl border border-hairline bg-white overflow-hidden shadow-sm">
-        <div class="overflow-x-auto">
+      <div *ngIf="!quoteSvc.loading() && quotes().length > 0" class="min-w-0 overflow-hidden rounded-2xl border border-hairline bg-white shadow-sm">
+        <!-- Mobile Card List -->
+        <div class="divide-y divide-hairline md:hidden">
+          <div *ngFor="let q of quotes()" class="space-y-3 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <p class="min-w-0 flex-1 break-words font-bold text-ink">{{ q.subject }}</p>
+              <span class="shrink-0 rounded-full px-3 py-1 text-[11px] font-bold" [ngClass]="quoteSvc.statusClass(q.state)">
+                {{ quoteSvc.statusLabel(q.state) }}
+              </span>
+            </div>
+            <p class="break-words text-xs text-muted-ink">{{ productsLabel(q) }}</p>
+            <p *ngIf="q.message" class="line-clamp-2 break-words text-xs text-muted-ink">{{ q.message }}</p>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              <span class="text-muted-ink">{{ formatDate(q.createdAt) }}</span>
+              <span class="font-semibold text-ink">
+                <ng-container *ngIf="offer(q) as offer; else mobileWaiting">
+                  <span *ngIf="offer.state === 'OFFERED'">{{ offer.total | currency:'NGN':'symbol':'1.2-2' }}</span>
+                  <span *ngIf="offer.state !== 'OFFERED'">{{ offer.state }}</span>
+                </ng-container>
+                <ng-template #mobileWaiting>{{ q.quoteId ? 'Quote linked' : 'Awaiting response' }}</ng-template>
+              </span>
+            </div>
+            <div *ngIf="offer(q)?.state === 'OFFERED'" class="pt-1">
+              <button (click)="openAccept(q)" class="inline-flex min-h-[40px] w-full items-center justify-center gap-1 rounded-full bg-brand px-4 py-2 text-xs font-bold text-white"><svg lucideCheck class="h-3.5 w-3.5"></svg> Accept</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="hidden overflow-x-auto md:block">
           <table class="w-full text-left text-sm">
             <thead class="border-b border-hairline bg-surface-alt/50 text-[10px] font-bold uppercase tracking-widest text-muted-ink">
               <tr>
@@ -86,18 +114,18 @@ import {
               </tr>
             </thead>
             <tbody class="divide-y divide-hairline">
-              <tr *ngFor="let q of quotes()" class="hover:bg-surface-alt/30 transition-colors">
+              <tr *ngFor="let q of quotes()" class="transition-colors hover:bg-surface-alt/30">
                 <td class="px-6 py-4 font-bold text-ink">{{ q.subject }}</td>
-                <td class="px-6 py-4 text-muted-ink max-w-xs">
+                <td class="max-w-xs px-6 py-4 text-muted-ink">
                   {{ productsLabel(q) }}
                 </td>
-                <td class="px-6 py-4 text-muted-ink max-w-sm truncate" [title]="q.message">{{ q.message }}</td>
-                <td class="px-6 py-4 whitespace-nowrap">
+                <td class="max-w-sm truncate px-6 py-4 text-muted-ink" [title]="q.message">{{ q.message }}</td>
+                <td class="whitespace-nowrap px-6 py-4">
                   <span class="rounded-full px-3 py-1 text-[11px] font-bold" [ngClass]="quoteSvc.statusClass(q.state)">
                     {{ quoteSvc.statusLabel(q.state) }}
                   </span>
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap text-xs text-muted-ink">{{ formatDate(q.createdAt) }}</td>
+                <td class="whitespace-nowrap px-6 py-4 text-xs text-muted-ink">{{ formatDate(q.createdAt) }}</td>
                 <td class="px-6 py-4 text-xs text-muted-ink">
                   <ng-container *ngIf="offer(q) as offer; else waiting">
                     <span *ngIf="offer.state === 'OFFERED'">{{ offer.total | currency:'NGN':'symbol':'1.2-2' }}</span>
@@ -115,21 +143,21 @@ import {
       </div>
 
       <div *ngIf="accepting()" class="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4">
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-          <div class="flex items-center justify-between"><h3 class="text-lg font-extrabold">{{ reviewing() ? 'Review checkout' : 'Accept quote' }}</h3><button (click)="accepting.set(null); reviewing.set(false)" class="text-muted-ink">×</button></div>
+        <div class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+          <div class="flex items-center justify-between gap-3"><h3 class="text-lg font-extrabold">{{ reviewing() ? 'Review checkout' : 'Accept quote' }}</h3><button (click)="accepting.set(null); reviewing.set(false)" class="h-9 w-9 text-xl text-muted-ink">×</button></div>
           <p *ngIf="!reviewing()" class="mt-2 text-sm text-muted-ink">Review the quoted items and delivery address before accepting.</p>
           <label class="mt-5 block text-xs font-bold uppercase tracking-widest text-muted-ink">Delivery address</label>
-          <select [(ngModel)]="selectedAddressId" class="mt-2 w-full rounded-xl border border-hairline px-3 py-3 text-sm">
+          <select [(ngModel)]="selectedAddressId" class="mt-2 w-full min-w-0 rounded-xl border border-hairline px-3 py-3 text-sm">
             <option value="">Select an address</option>
             <option *ngFor="let address of accountSvc.addresses()" [value]="address.id">{{ address.label || address.line1 }} — {{ address.city }}</option>
           </select>
           <div *ngIf="reviewing()" class="mt-5 rounded-xl border border-hairline bg-surface-alt/40 p-4 text-sm">
-            <div class="flex justify-between gap-4"><span class="text-muted-ink">Product</span><strong>{{ currentOffer()?.productName || currentOffer()?.subject || 'Quoted product' }}</strong></div>
-            <div class="mt-2 flex justify-between gap-4"><span class="text-muted-ink">Quantity</span><strong>{{ currentOffer()?.quantity || currentOffer()?.products?.[0]?.quantity || 1 }}</strong></div>
-            <div class="mt-2 flex justify-between gap-4"><span class="text-muted-ink">Quoted total</span><strong>{{ currentOffer()?.total | currency:'NGN':'symbol':'1.2-2' }}</strong></div>
+            <div class="flex flex-wrap justify-between gap-2"><span class="text-muted-ink">Product</span><strong class="break-words text-right">{{ currentOffer()?.productName || currentOffer()?.subject || 'Quoted product' }}</strong></div>
+            <div class="mt-2 flex flex-wrap justify-between gap-2"><span class="text-muted-ink">Quantity</span><strong>{{ currentOffer()?.quantity || currentOffer()?.products?.[0]?.quantity || 1 }}</strong></div>
+            <div class="mt-2 flex flex-wrap justify-between gap-2"><span class="text-muted-ink">Quoted total</span><strong>{{ currentOffer()?.total | currency:'NGN':'symbol':'1.2-2' }}</strong></div>
             <p class="mt-3 text-xs text-muted-ink">Shipping and tax, if applicable, will be shown before payment.</p>
           </div>
-          <p *ngIf="acceptError()" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ acceptError() }}</p>
+          <p *ngIf="acceptError()" class="mt-3 break-words rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ acceptError() }}</p>
           <button *ngIf="!reviewing()" (click)="reviewCheckout()" [disabled]="!selectedAddressId" class="mt-5 w-full rounded-full bg-brand py-3 text-sm font-bold text-white disabled:opacity-50">Review checkout</button>
           <button *ngIf="reviewing()" (click)="confirmAccept()" [disabled]="!selectedAddressId || acceptingBusy()" class="mt-5 w-full rounded-full bg-brand py-3 text-sm font-bold text-white disabled:opacity-50">{{ acceptingBusy() ? 'Preparing payment…' : 'Confirm and continue to payment' }}</button>
         </div>

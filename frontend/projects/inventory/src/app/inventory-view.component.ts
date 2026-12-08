@@ -19,7 +19,7 @@ interface InventoryItem {
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="max-w-7xl mx-auto px-4 py-8">
+    <div class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
           <h1 class="text-2xl font-bold text-gray-900 tracking-tight">Warehouse Inventory Management</h1>

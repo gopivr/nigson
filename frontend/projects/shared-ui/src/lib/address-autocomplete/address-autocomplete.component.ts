@@ -16,11 +16,11 @@ export { placeAddress } from './address-fields';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div *ngIf="state() !== 'unavailable'" class="space-y-2">
+    <div *ngIf="state() !== 'unavailable'" class="w-full min-w-0 max-w-full space-y-2">
       <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink">
         Find your address <span *ngIf="required" class="text-brand">*</span>
       </label>
-      <div #search class="nigson-place-search"></div>
+      <div #search class="nigson-place-search w-full min-w-0 max-w-full rounded-md"></div>
       <p *ngIf="state() === 'loading'" class="text-xs text-muted-ink">Loading address search…</p>
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <p [class]="located() ? 'text-emerald-700' : 'text-muted-ink'">
@@ -63,7 +63,19 @@ export class AddressAutocompleteComponent implements AfterViewInit, OnDestroy {
       if (!places?.PlaceAutocompleteElement || !this.searchEl || this.destroyed) { this.unavailable(); return; }
       const element = new places.PlaceAutocompleteElement({ includedRegionCodes: ['ng'] });
       element.setAttribute('placeholder', 'Search street, estate or landmark');
+      element.className = 'checkout-address-search';
       element.style.width = '100%';
+      element.style.height = '48px';
+      element.style.border = '1px solid var(--hairline, #e5e7eb)';
+      element.style.borderRadius = '0.375rem';
+      element.style.background = 'var(--surface-alt, #f8f8f8)';
+      element.style.color = 'var(--ink, #171717)';
+      element.style.fontFamily = 'inherit';
+      element.style.fontSize = '0.875rem';
+      element.style.setProperty('--gmpx-color-surface', 'var(--surface-alt, #f8f8f8)');
+      element.style.setProperty('--gmpx-color-on-surface', 'var(--ink, #171717)');
+      element.style.setProperty('--gmpx-font-family', 'inherit');
+      element.style.setProperty('--gmpx-font-size', '0.875rem');
       this.searchEl.nativeElement.appendChild(element);
       // Newer API versions emit gmp-select with a prediction, older ones gmp-placeselect with a place.
       element.addEventListener('gmp-select', (event: any) => this.select(event.placePrediction?.toPlace?.()));

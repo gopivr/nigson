@@ -54,7 +54,7 @@ export class HeaderComponent {
   handleSearch(term: string) {
     const query = term.trim();
     if (query) {
-      this.router.navigate(['/search'], { queryParams: { q: query } });
+      this.router.navigate(['/products'], { queryParams: { q: query } });
     }
   }
   /** Deterministic avatar background from user's name initials (replaces avatarColor field) */

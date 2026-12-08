@@ -17,36 +17,36 @@ import {
     LucideRotateCcw, LucideTruck, LucideEye
   ],
   template: `
-    <div *ngIf="!orders().length" class="rounded-2xl border border-hairline bg-surface-alt p-12 text-center">
+    <div *ngIf="!orders().length" class="rounded-2xl border border-hairline bg-surface-alt p-6 text-center sm:p-12">
       <div class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white">
         <svg lucidePackage class="h-7 w-7 text-brand"></svg>
       </div>
       <h2 class="mt-5 text-2xl font-extrabold">No orders yet</h2>
       <p class="mt-2 text-sm text-muted-ink">Your placed orders will appear here.</p>
-      <a routerLink="/products" class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand text-white px-5 py-2.5 text-sm font-semibold hover:bg-brand-deep">
+      <a routerLink="/products" class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-deep">
         Shop products <svg lucideArrowRight class="h-4 w-4"></svg>
       </a>
     </div>
 
-    <div *ngIf="orders().length" class="space-y-4">
-      <div *ngFor="let o of orders()" class="rounded-2xl border border-hairline bg-white p-5">
-        <div class="grid gap-4 lg:grid-cols-[1.5fr_2fr_1fr_auto] items-center">
-          <div>
+    <div *ngIf="orders().length" class="w-full min-w-0 space-y-4">
+      <div *ngFor="let o of orders()" class="min-w-0 rounded-2xl border border-hairline bg-white p-4 sm:p-5">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_2fr_1fr_auto] lg:items-center">
+          <div class="min-w-0">
             <p class="text-[10px] font-semibold uppercase tracking-widest text-muted-ink">Order</p>
-            <p class="font-bold">{{ o.orderNumber }}</p>
-            <p class="text-xs text-muted-ink mt-1">{{ formatDate(o.createdAt) }}</p>
+            <p class="break-all font-bold text-ink">{{ o.orderNumber }}</p>
+            <p class="mt-1 text-xs text-muted-ink">{{ formatDate(o.createdAt) }}</p>
           </div>
-          <div class="flex items-center gap-3">
-            <img *ngIf="o.items[0]?.imageUrl" [src]="o.items[0].imageUrl" alt="" class="h-14 w-14 rounded-lg object-cover border border-hairline" />
-            <div>
-              <p class="text-sm font-semibold line-clamp-1">
+          <div class="flex min-w-0 items-center gap-3">
+            <img *ngIf="o.items[0]?.imageUrl" [src]="o.items[0].imageUrl" alt="" class="h-14 w-14 shrink-0 rounded-lg border border-hairline object-cover" />
+            <div class="min-w-0 flex-1">
+              <p class="break-words text-sm font-semibold line-clamp-2 sm:line-clamp-1">
                 {{ o.items[0]?.name }}
                 <span *ngIf="o.items?.length > 1"> +{{ o.items?.length - 1 }} more</span>
               </p>
               <p class="text-xs text-muted-ink">Qty: {{ getTotalQty(o) }} &bull; {{ formatPrice(o.totalMinorUnits) }}</p>
             </div>
           </div>
-          <div class="space-y-1.5">
+          <div class="min-w-0 space-y-1.5">
             <span 
               class="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
               [ngClass]="getStatusColor(o.status)"
@@ -57,18 +57,18 @@ import {
               {{ o.paymentMethod === 'CASH_ON_DELIVERY' && o.paymentStatus === 'UNPAID' ? 'Cash on delivery · Due' : 'Payment: ' + o.paymentStatus }}
             </span>
           </div>
-          <div class="flex flex-wrap gap-2 justify-end">
-            <a [routerLink]="['/account/orders', o.orderId]" class="inline-flex items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
-              <svg lucideEye class="h-3.5 w-3.5"></svg> Details
+          <div class="flex flex-wrap justify-start gap-2 lg:justify-end">
+            <a [routerLink]="['/account/orders', o.orderId]" class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
+              <svg lucideEye class="h-3.5 w-3.5 shrink-0"></svg> Details
             </a>
-            <a [routerLink]="['/account/orders', o.orderId]" fragment="tracking" class="inline-flex items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
-              <svg lucideTruck class="h-3.5 w-3.5"></svg> Track
+            <a [routerLink]="['/account/orders', o.orderId]" fragment="tracking" class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
+              <svg lucideTruck class="h-3.5 w-3.5 shrink-0"></svg> Track
             </a>
-            <button (click)="downloadInvoice(o)" class="inline-flex items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
-              <svg lucideDownload class="h-3.5 w-3.5"></svg> Invoice
+            <button (click)="downloadInvoice(o)" class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
+              <svg lucideDownload class="h-3.5 w-3.5 shrink-0"></svg> Invoice
             </button>
-            <button (click)="buyAgain(o)" class="inline-flex items-center gap-1.5 rounded-full bg-brand text-white px-3 py-2 text-xs font-semibold hover:bg-brand-deep">
-              <svg lucideRotateCcw class="h-3.5 w-3.5"></svg> Buy Again
+            <button (click)="buyAgain(o)" class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-deep">
+              <svg lucideRotateCcw class="h-3.5 w-3.5 shrink-0"></svg> Buy Again
             </button>
           </div>
         </div>
@@ -78,21 +78,21 @@ import {
         <p class="text-sm text-muted-ink">
           Showing {{ firstOrderNumber() }}–{{ lastOrderNumber() }} of {{ totalOrders() }} orders
         </p>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             (click)="previousPage()"
             [disabled]="currentPage() === 0 || loading()"
-            class="rounded-full border border-hairline px-4 py-2 text-xs font-semibold transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+            class="min-h-[38px] rounded-full border border-hairline px-4 py-2 text-xs font-semibold transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
           >
             Previous
           </button>
-          <span class="min-w-24 text-center text-xs font-semibold text-muted-ink">Page {{ currentPage() + 1 }} of {{ totalPages() }}</span>
+          <span class="min-w-0 px-2 text-center text-xs font-semibold text-muted-ink">Page {{ currentPage() + 1 }} of {{ totalPages() }}</span>
           <button
             type="button"
             (click)="nextPage()"
             [disabled]="currentPage() >= totalPages() - 1 || loading()"
-            class="rounded-full border border-hairline px-4 py-2 text-xs font-semibold transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
+            class="min-h-[38px] rounded-full border border-hairline px-4 py-2 text-xs font-semibold transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next
           </button>

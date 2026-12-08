@@ -3,10 +3,23 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LucideSearch, LucideLoader2 } from '@lucide/angular';
-import { AnalyticsService, CatalogService, Product, trackedProduct } from 'shared-ui';
+import { AnalyticsService, CatalogService, Product, trackedProduct, normalizeSearchTerm, searchTermAliases } from 'shared-ui';
 import { ProductCardComponent } from './product-card.component';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { Subject, Subscription } from 'rxjs';
+
+function querySort(value: string): string | undefined {
+  switch (value) {
+    case 'newest': return 'createdAt,desc';
+    // Catalogue API does not expose price as an allowed server sort field.
+    // Price sorting is applied after the price-enriched response arrives.
+    default: return undefined;
+  }
+}
+
+function normalizeSort(value: string): string {
+  return ['recommended', 'newest', 'price_asc', 'price_desc'].includes(value) ? value : 'recommended';
+}
 
 /**
  * Robust category resolver that matches UUIDs, exact category names/slugs,
@@ -129,32 +142,41 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
         </div>
       </header>
 
-      <section class="container-page py-12">
+      <section class="container-page py-6 sm:py-12">
         <!-- Search bar -->
-        <div class="flex flex-col md:flex-row md:items-center gap-3 mb-8">
+        <div class="flex flex-col md:flex-row md:items-center gap-3 mb-4 sm:mb-8">
           <div class="relative flex-1">
             <svg lucideSearch class="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"></svg>
             <input
               [ngModel]="searchQuery()"
               (ngModelChange)="onSearch($event)"
               placeholder="Search by name, SKU or feature..."
-              class="w-full rounded-full border border-border bg-background pl-11 pr-4 py-3 text-sm focus:outline-none focus:border-brand"
+              class="w-full rounded-full border border-border bg-background pl-11 pr-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:border-brand"
             />
           </div>
+          <label class="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink">
+            <span class="sr-only sm:not-sr-only">Sort by</span>
+            <select [ngModel]="sortOrder()" (ngModelChange)="selectSort($event)" aria-label="Sort products" class="min-h-[44px] rounded-full border border-border bg-background px-4 py-2 text-sm focus:border-brand focus:outline-none">
+              <option value="recommended">Recommended</option>
+              <option value="newest">Newest</option>
+              <option value="price_asc">Price: low to high</option>
+              <option value="price_desc">Price: high to low</option>
+            </select>
+          </label>
         </div>
 
         <!-- Category chips from backend (all available categories) -->
-        <div class="flex flex-wrap gap-2 mb-10">
+        <div class="flex flex-wrap gap-1.5 sm:gap-2 mb-6 sm:mb-10">
           <button
             (click)="selectCategory(null)"
             [ngClass]="activeCategory() === null ? 'bg-ink text-background border-ink' : 'border-border text-muted-foreground hover:border-brand hover:text-brand'"
-            class="rounded-full border px-4 py-1.5 text-sm font-medium transition-colors"
+            class="min-h-[44px] rounded-full border px-3 sm:px-4 text-xs sm:text-sm font-medium transition-colors"
           >All</button>
           <button
             *ngFor="let c of catalog.categories()"
             (click)="selectCategory(c.id)"
             [ngClass]="activeCategory() === c.id ? 'bg-ink text-background border-ink' : 'border-border text-muted-foreground hover:border-brand hover:text-brand'"
-            class="rounded-full border px-4 py-1.5 text-sm font-medium transition-colors"
+            class="min-h-[44px] rounded-full border px-3 sm:px-4 text-xs sm:text-sm font-medium transition-colors"
           >{{ c.name }}</button>
         </div>
 
@@ -181,10 +203,11 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
             <button *ngFor="let c of catalog.categories().slice(0, 4)" type="button" (click)="clearSearchInto(c.id)" class="min-h-[44px] rounded-full border border-border px-4 text-sm font-medium hover:border-brand hover:text-brand">{{ c.name }}</button>
           </div>
           <p class="mt-6 text-sm text-muted-foreground">Can't find it? <a routerLink="/contact" class="font-semibold text-brand">Contact us</a> and we'll help.</p>
+          <a href="https://wa.me/2348073467809" target="_blank" rel="noopener noreferrer" class="mt-3 inline-flex min-h-[44px] items-center rounded-full border border-brand px-4 py-2 text-sm font-semibold text-brand hover:bg-brand hover:text-white">Ask on WhatsApp</a>
         </div>
 
         <!-- Product grid -->
-        <div *ngIf="!catalog.loading() && catalog.products().length > 0" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div *ngIf="!catalog.loading() && catalog.products().length > 0" class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:gap-6 xl:grid-cols-4">
           <app-product-card *ngFor="let p of catalog.products()" [p]="p"></app-product-card>
         </div>
 
@@ -216,14 +239,16 @@ export class ProductListComponent implements OnInit, OnDestroy {
 
   readonly searchQuery = signal('');
   readonly activeCategory = signal<string | null>(null);
+  readonly sortOrder = signal('recommended');
   private searchSubject = new Subject<string>();
   private subs = new Subscription();
 
   ngOnInit() {
     // Header search lands here as /products?q=…; apply it like the listing's own search box.
-    const initialQuery = String(this.route.snapshot.queryParams['q'] ?? '').trim().slice(0, 100);
+    const initialQuery = normalizeSearchTerm(String(this.route.snapshot.queryParams['q'] ?? '').slice(0, 100));
     this.searchQuery.set(initialQuery);
     const initialParam = this.route.snapshot.queryParams['categoryId'] || this.route.snapshot.queryParams['category'] || null;
+    this.sortOrder.set(normalizeSort(String(this.route.snapshot.queryParams['sort'] || 'recommended')));
 
     // 1. Always fetch all real categories from backend on initialization
     this.catalog.loadCategories().subscribe(cats => {
@@ -245,7 +270,10 @@ export class ProductListComponent implements OnInit, OnDestroy {
       this.route.queryParams.subscribe(params => {
         const catParam = params['categoryId'] || params['category'] || null;
         const currentCats = this.catalog.categories();
-        const q = String(params['q'] ?? '').trim().slice(0, 100);
+        const q = normalizeSearchTerm(String(params['q'] ?? '').slice(0, 100));
+        const sort = normalizeSort(String(params['sort'] || 'recommended'));
+        const sortChanged = sort !== this.sortOrder();
+        if (sortChanged) this.sortOrder.set(sort);
         if (q !== this.searchQuery().trim()) {
           this.searchQuery.set(q);
           if (!currentCats?.length || (catParam ? resolveCategory(catParam, currentCats) : null) === this.activeCategory()) this.loadProducts(0);
@@ -258,6 +286,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
             this.loadProducts(0);
           }
         }
+        if (sortChanged) this.loadProducts(0);
       })
     );
 
@@ -270,7 +299,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
         this.searchQuery.set(q);
         this.loadProducts(0);
         // Keep the URL shareable and in step with the box (the query-param listener sees no change).
-        this.router.navigate([], { relativeTo: this.route, queryParams: { q: q.trim() || null }, queryParamsHandling: 'merge', replaceUrl: true });
+        this.router.navigate([], { relativeTo: this.route, queryParams: { q: q.trim() || null, sort: this.sortOrder() === 'recommended' ? null : this.sortOrder() }, queryParamsHandling: 'merge', replaceUrl: true });
       })
     );
   }
@@ -280,7 +309,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
   }
 
   onSearch(q: string) {
-    this.searchSubject.next(q);
+    this.searchSubject.next(normalizeSearchTerm(q));
   }
 
   clearFilters() {
@@ -297,7 +326,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
     this.activeCategory.set(categoryId);
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { ...(categoryId ? { categoryId } : {}), ...(this.searchQuery() ? { q: this.searchQuery() } : {}) },
+      queryParams: { ...(categoryId ? { categoryId } : {}), ...(this.searchQuery() ? { q: this.searchQuery() } : {}), ...(this.sortOrder() !== 'recommended' ? { sort: this.sortOrder() } : {}) },
       queryParamsHandling: 'replace'
     });
     this.loadProducts(0);
@@ -307,15 +336,51 @@ export class ProductListComponent implements OnInit, OnDestroy {
     this.loadProducts(page);
   }
 
+  selectSort(sort: string) {
+    this.sortOrder.set(normalizeSort(sort || 'recommended'));
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { sort: this.sortOrder() === 'recommended' ? null : this.sortOrder() },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+    this.loadProducts(0);
+  }
+
   private loadProducts(page = 0) {
     const activeCat = this.activeCategory();
     const categoryUuid = (activeCat && /^[0-9a-f-]{36}$/i.test(activeCat)) ? activeCat : undefined;
 
+    const query = normalizeSearchTerm(this.searchQuery());
     this.catalog.loadProducts({
-      q: this.searchQuery() || undefined,
+      q: query || undefined,
       categoryId: categoryUuid,
+      sort: querySort(this.sortOrder()),
       page,
+      // Keep the normal page size so pagination remains available. The
+      // selected price order is applied to the returned price-enriched page.
       size: 20,
-    }).subscribe(result => this.analytics?.viewItemList(this.searchQuery() ? 'Search results' : 'Product list', (result?.content ?? []).map(p => trackedProduct(p))));
+    }).subscribe(result => {
+      if (this.sortOrder() === 'price_asc' || this.sortOrder() === 'price_desc') {
+        const direction = this.sortOrder() === 'price_asc' ? 1 : -1;
+        const sorted = [...this.catalog.products()].sort((a, b) =>
+          ((a.priceMinorUnits ?? a.price ?? 0) - (b.priceMinorUnits ?? b.price ?? 0)) * direction
+        );
+        this.catalog.products.set(sorted);
+      }
+      if (query && !result.totalElements) {
+        this.catalog.loadProducts({ page: 0, size: 100 }).subscribe(all => {
+          const aliases = searchTermAliases(query);
+          const matches = all.content.filter(product => {
+            const fields = [product.name, product.sku, product.categoryName, ...(product.tags || [])].filter(Boolean).map(value => normalizeSearchTerm(String(value)));
+            return aliases.some(alias => fields.some(field => field.includes(alias) || alias.includes(field)));
+          });
+          this.catalog.products.set(matches);
+          this.catalog.totalElements.set(matches.length);
+          this.catalog.totalPages.set(matches.length ? 1 : 0);
+        });
+      }
+      this.analytics?.viewItemList(query ? 'Search results' : 'Product list', (result?.content ?? []).map(p => trackedProduct(p)));
+    });
   }
 }

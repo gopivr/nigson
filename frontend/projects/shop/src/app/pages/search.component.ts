@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { CatalogService, PageHeaderComponent, Product } from 'shared-ui';
+import { CatalogService, PageHeaderComponent, Product, normalizeSearchTerm, searchTermAliases } from 'shared-ui';
 import { ProductCardComponent } from '../products/product-card.component';
 import { LucideLoader2 } from '@lucide/angular';
 
@@ -17,7 +17,7 @@ import { LucideLoader2 } from '@lucide/angular';
     <div class="bg-surface min-h-screen">
       <lib-page-header [title]="headerTitle()" [subtitle]="headerSubtitle()"></lib-page-header>
 
-      <section class="container-page py-12">
+      <section class="container-page py-6 sm:py-12">
         <!-- Loading -->
         <div *ngIf="catalog.loading()" class="flex justify-center py-20">
           <svg lucideLoader2 class="h-8 w-8 text-brand animate-spin"></svg>
@@ -25,7 +25,7 @@ import { LucideLoader2 } from '@lucide/angular';
 
         <!-- Results -->
         <ng-container *ngIf="!catalog.loading() && catalog.products().length > 0">
-          <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:gap-6 xl:grid-cols-4">
             <app-product-card *ngFor="let p of catalog.products()" [p]="p"></app-product-card>
           </div>
         </ng-container>
@@ -64,22 +64,24 @@ export class SearchComponent implements OnInit {
   }
 
   private loadSearch(q: string) {
-    this.term.set(q);
-    if (!q.trim()) {
+    const normalized = normalizeSearchTerm(q);
+    this.term.set(normalized);
+    if (!normalized) {
       this.catalog.products.set([]);
       this.catalog.totalElements.set(0);
       this.catalog.totalPages.set(0);
       return;
     }
 
-    this.catalog.loadProducts({ q, size: 30 }).subscribe(page => {
+    this.catalog.loadProducts({ q: normalized, size: 30 }).subscribe(page => {
       if (!page.totalElements) {
         this.catalog.loadProducts({ size: 100 }).subscribe(all => {
-          const needle = q.trim().toLocaleLowerCase();
+          const aliases = searchTermAliases(normalized);
           const matches = all.content.filter(product =>
             [product.name, product.sku, product.categoryName]
               .filter(Boolean)
-              .some(value => String(value).toLocaleLowerCase().includes(needle))
+              .map(value => normalizeSearchTerm(String(value)))
+              .some(value => aliases.some(alias => value.includes(alias) || alias.includes(value)))
           );
           this.catalog.products.set(matches);
           this.catalog.totalElements.set(matches.length);
