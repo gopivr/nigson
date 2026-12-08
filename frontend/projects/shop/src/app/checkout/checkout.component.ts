@@ -70,45 +70,37 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
           </div>
 
           <!-- Stepper -->
-          <div class="flex items-center gap-2 md:gap-4 overflow-x-auto pb-4">
+          <div class="flex items-center gap-1.5 sm:gap-2 md:gap-4 pb-4">
             <ng-container *ngFor="let s of STEPS; let i = index">
-              <div class="flex items-center gap-2 min-w-fit">
+              <div class="flex items-center gap-1.5 sm:gap-2 min-w-fit">
                 <span class="grid h-6 w-6 place-items-center rounded-full text-xs font-bold transition-colors" [ngClass]="step() >= i ? 'bg-brand text-white' : 'bg-surface-alt text-muted-ink'">
                   <ng-container *ngIf="step() > i"><svg lucideCheck class="h-3.5 w-3.5"></svg></ng-container>
                   <ng-container *ngIf="step() <= i">{{ i + 1 }}</ng-container>
                 </span>
-                <span class="text-sm font-semibold transition-colors" [ngClass]="step() >= i ? 'text-ink' : 'text-muted-ink'">
+                <span class="text-xs sm:text-sm font-semibold transition-colors" [ngClass]="step() >= i ? 'text-ink' : 'text-muted-ink'">
                   {{ s }}
                 </span>
               </div>
-              <div *ngIf="i < 2" class="h-px w-8 md:w-16 bg-hairline"></div>
+              <div *ngIf="i < 2" class="h-px w-4 sm:w-8 md:w-16 shrink bg-hairline"></div>
             </ng-container>
           </div>
 
-          <div class="mt-10 grid gap-10 lg:grid-cols-[1fr_400px]">
+          <div class="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_400px] [&>*]:min-w-0">
             <div class="rounded-2xl border border-hairline bg-white p-6 md:p-8">
 
-              <!-- Authentication Notice for Unsigned Guests -->
-              <div *ngIf="!session.authenticated()" class="mb-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-5 animate-in fade-in">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div class="flex items-center gap-2">
-                      <svg lucideLock class="h-4 w-4 text-amber-800"></svg>
-                      <h3 class="font-bold text-amber-900 text-sm">Sign in required to complete order</h3>
-                    </div>
-                    <p class="text-xs text-amber-800 mt-1">
-                      Nigson requires an authenticated account to bind your official warranty, issue trackable dispatch tokens, and record trade receipts.
-                    </p>
-                    <p class="text-[11px] text-amber-700 mt-1">
-                      Sign-in is handled by the configured local Keycloak and Java BFF session.
-                    </p>
-                  </div>
+              <!-- Guest checkout: signing in is optional -->
+              <div *ngIf="!session.authenticated()" class="mb-6 rounded-2xl border border-hairline bg-surface-alt p-4 animate-in fade-in">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p class="text-sm text-ink">
+                    <span class="font-semibold">Checking out as a guest.</span>
+                    <span class="text-muted-ink"> No account needed. Have one? Sign in to use your saved addresses.</span>
+                  </p>
                   <button
                     type="button"
                     (click)="session.signIn('/checkout')"
-                    class="inline-flex items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-deep transition-colors shrink-0 shadow-sm"
+                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-hairline bg-white px-5 py-2 text-xs font-semibold text-ink hover:border-brand transition-colors shrink-0"
                   >
-                    <svg lucideLock class="h-3.5 w-3.5"></svg> Sign In with Keycloak
+                    <svg lucideLock class="h-3.5 w-3.5"></svg> Sign in
                   </button>
                 </div>
               </div>
@@ -119,7 +111,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                   <label class="text-xs font-semibold uppercase tracking-wider text-muted-ink">Full name</label>
                   <input [(ngModel)]="customer.fullName" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none" />
                 </div>
-                <div class="grid gap-5 md:grid-cols-2">
+                <div class="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-2 [&>*]:min-w-0">
                   <div class="space-y-1">
                     <label class="text-xs font-semibold uppercase tracking-wider text-muted-ink">Email</label>
                     <input type="email" [(ngModel)]="customer.email" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none" />
@@ -159,7 +151,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                   <input id="delivery-instructions" [(ngModel)]="address.instructions" maxlength="200" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" placeholder="2nd Floor, Door B – leave at the door" aria-describedby="delivery-instructions-help" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
                   <p id="delivery-instructions-help" class="text-xs text-muted-ink">Only floor, door and delivery instructions. The rider will see these notes. Edit saved address instructions in your account.</p>
                 </div>
-                <div class="grid gap-5 md:grid-cols-2">
+                <div class="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-2 [&>*]:min-w-0">
                   <div class="space-y-1">
                     <label class="text-xs font-semibold uppercase tracking-wider text-muted-ink">City</label>
                     <input [(ngModel)]="address.city" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
@@ -169,7 +161,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                     <input [(ngModel)]="address.state" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
                   </div>
                 </div>
-                <div class="grid gap-5 md:grid-cols-2">
+                <div class="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-2 [&>*]:min-w-0">
                   <div class="space-y-1">
                     <label class="text-xs font-semibold uppercase tracking-wider text-muted-ink">Country</label>
                     <input [(ngModel)]="address.country" [disabled]="!!selectedAddressId" (ngModelChange)="addressChanged()" class="w-full rounded-md border border-hairline bg-surface-alt px-4 py-2.5 text-sm focus:border-brand focus:outline-none disabled:opacity-70" />
@@ -184,7 +176,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                    [class]="coverage === 'DELIVERABLE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">
                   {{ coverageText(coverage) }}
                 </p>
-                <label *ngIf="!selectedAddressId" class="flex cursor-pointer items-center gap-3 rounded-xl border border-hairline p-4 text-sm">
+                <label *ngIf="!selectedAddressId && session.authenticated()" class="flex cursor-pointer items-center gap-3 rounded-xl border border-hairline p-4 text-sm">
                   <input type="checkbox" [(ngModel)]="saveNewAddress" (ngModelChange)="saveAddressChoiceChanged()" class="h-4 w-4 accent-brand" />
                   <span>
                     <span class="block font-semibold">Save this address for future orders</span>
@@ -359,7 +351,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                     <p class="truncate font-semibold">{{ i.name }}</p>
                     <p class="text-xs text-muted-ink">Qty {{ i.quantity }}</p>
                   </div>
-                  <p class="font-semibold">{{ i.unitPriceMinorUnits > 0 ? catalog.formatPrice(i.unitPriceMinorUnits * i.quantity) : 'Price from Commerce' }}</p>
+                  <p class="font-semibold">{{ i.unitPriceMinorUnits > 0 ? catalog.formatPrice(i.unitPriceMinorUnits * i.quantity) : 'Price at checkout' }}</p>
                 </li>
               </ul>
               
@@ -382,7 +374,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                   <dd class="text-lg font-extrabold text-[#D62828]">{{ catalog.formatPrice(subtotalMinor()) }}</dd>
                 </div>
               </dl>
-              <p class="mt-3 text-xs text-muted-ink">Commerce calculates the authoritative prices, delivery fee, tax, and final total before payment.</p>
+              <p class="mt-3 text-xs text-muted-ink">Your delivery fee and total are confirmed before you pay.</p>
             </aside>
           </div>
         </div>
@@ -393,7 +385,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
         <div class="absolute inset-0 bg-ink/40 backdrop-blur-sm" (click)="payOpen.set(false)"></div>
         <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-elegant animate-scale-in">
           <h2 class="text-xl font-bold">{{ payment() === 'cod' ? 'Place your order' : 'Complete Payment' }}</h2>
-          <p class="mt-1 text-sm text-muted-ink">{{ payment() === 'cod' ? 'Your order will be reserved and the courier will collect cash on delivery.' : 'Commerce will calculate the final total and create a hosted payment attempt.' }}</p>
+          <p class="mt-1 text-sm text-muted-ink">{{ payment() === 'cod' ? 'Your order will be reserved and the courier will collect cash on delivery.' : 'We will confirm your final total and take you to our secure payment page.' }}</p>
 
           <div *ngIf="payment() === 'cod'" class="mt-6 rounded-xl border border-brand/20 bg-brand/5 p-4 text-sm">
             <p class="font-semibold">Cash on delivery</p>
@@ -719,12 +711,17 @@ export class CheckoutComponent implements OnInit {
 
   async advance() {
     this.errorMsg.set(null);
-    if (!this.session.authenticated()) {
-      this.session.signIn('/checkout');
-      return;
-    }
     const err = this.validate();
     if (err) { this.errorMsg.set(err); return; }
+    if (!(await this.ensureShopper())) return;
+    if (this.step() === 0 && this.session.guest()) {
+      try {
+        await this.saveGuestContact();
+      } catch (error: any) {
+        this.errorMsg.set(this.errorMessage(error, 'Your contact details could not be saved. Please try again.'));
+        return;
+      }
+    }
     if (this.step() === 1) {
       try {
         await this.requestDeliveryQuote();
@@ -770,6 +767,26 @@ export class CheckoutComponent implements OnInit {
     const digits = input.value.replace(/\D/g, '').slice(0, 4);
     input.value = digits;
     this.card.cvv = digits;
+  }
+
+  /** Signed-in shoppers continue; anyone else gets a guest-checkout session (no sign-in wall). */
+  private async ensureShopper(): Promise<boolean> {
+    if (this.session.canShop()) return true;
+    const ready = await firstValueFrom(this.session.ensureShopper());
+    if (!ready) this.errorMsg.set('Checkout could not start. Please try again.');
+    return ready;
+  }
+
+  private savedGuestContact: string | null = null;
+  /** API-251: the receipt name and email for a guest order. Skipped when unchanged. */
+  private async saveGuestContact(): Promise<void> {
+    const contact = { displayName: this.customer.fullName.trim(), email: this.customer.email.trim() };
+    const signature = JSON.stringify(contact);
+    if (this.savedGuestContact === signature) return;
+    await firstValueFrom(this.http.put('/api/v1/me/guest-contact', contact, {
+      headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() })
+    }));
+    this.savedGuestContact = signature;
   }
 
   private deliveryPhone(): string | null {
@@ -829,7 +846,7 @@ export class CheckoutComponent implements OnInit {
 
   private async requestDeliveryQuote(): Promise<CarrierQuotePreview> {
     const cartId = this.cart.cartId();
-    if (!cartId) throw new Error('No server-side Commerce cart is available. Add an item after signing in.');
+    if (!cartId) throw new Error('Your cart is empty. Add an item to continue.');
     this.quoteLoading.set(true);
     try {
       const addressId = await this.ensureAddressId();
@@ -923,16 +940,14 @@ export class CheckoutComponent implements OnInit {
       if (err) { this.modalError.set(err); return; }
     }
 
-    if (!this.session.authenticated()) {
-      this.session.signIn('/checkout');
-      return;
-    }
+    if (!(await this.ensureShopper())) { this.modalError.set(this.errorMsg() ?? 'Checkout could not start. Please try again.'); return; }
 
     this.processing.set(true);
 
     try {
+      if (this.session.guest()) await this.saveGuestContact();
       const cartId = this.cart.cartId();
-      if (!cartId) throw new Error('No server-side Commerce cart is available. Add an item after signing in.');
+      if (!cartId) throw new Error('Your cart is empty. Add an item to continue.');
       const addressId = await this.ensureAddressId();
       let carrierQuote = this.deliveryQuote();
       if (!carrierQuote || this.deliveryQuoteAddressId !== addressId || Date.parse(carrierQuote.expiresAt) <= Date.now()) {

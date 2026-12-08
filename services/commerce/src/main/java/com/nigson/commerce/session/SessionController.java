@@ -21,6 +21,6 @@ public class SessionController {
  }
  @GetMapping(value="/bff/session",produces="application/json")public SessionView view(HttpServletRequest r,HttpServletResponse s)throws java.io.IOException{query(r,Set.of());noBody(r);String id=cookies.read(r);var view=service.view(id);
   // An expired/revoked session cookie is dropped so later guest reads (e.g. prices) are not refused.
-  if(id!=null&&!view.authenticated())cookies.clear(r,s);return view;}
+  if(id!=null&&!view.authenticated()&&!view.guest())cookies.clear(r,s);return view;}
  @PostMapping(value="/bff/logout",consumes="application/json")public ResponseEntity<Void> logout(HttpServletRequest r,HttpServletResponse s,@RequestBody JsonNode input){query(r,Set.of());if(!input.isObject()||!input.isEmpty())throw ApiValues.invalid();String id=cookies.read(r);if(id==null)throw new Problem.Failure(ProblemCode.AUTH_REQUIRED);var headers=Collections.list(r.getHeaders("X-CSRF-TOKEN"));if(headers.size()!=1)throw ApiValues.invalid();try{service.logout(id,headers.getFirst());}finally{cookies.clear(r,s);}return ResponseEntity.noContent().build();}
 }

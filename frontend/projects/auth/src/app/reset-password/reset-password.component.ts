@@ -23,7 +23,7 @@ import { SessionService } from 'shared-ui';
     <app-auth-shell
       eyebrow="Reset Password"
       title="Create new password"
-      subtitle="Password recovery is handled by the identity provider."
+      subtitle="Reset your password on our secure sign-in page."
       [hasFooter]="false"
     >
       <div class="flex flex-col items-center gap-6 py-4">
@@ -38,8 +38,8 @@ import { SessionService } from 'shared-ui';
             Secure Password Reset
           </p>
           <p class="mt-2 text-sm text-ink/70">
-            Nigson does not collect your password. Continue to the identity
-            provider sign-in page and use its recovery option if enabled.
+            We never see your password. Continue to the secure sign-in page
+            and choose “Forgot password?”.
           </p>
         </div>
 

@@ -67,6 +67,9 @@ try {
   };
   setMeta('google-maps-browser-key', mapsKey);
   setMeta('gtm-container-id', gtmId);
+  // The inline globals exist for federated dev serving; release bundles are optimised, so mark them production.
+  html = html.replace(/ngDevMode\s*=\s*(?:true|!0)/g, 'ngDevMode=false');
+  if (/ngDevMode\s*=\s*(?:true|!0)/.test(html)) fail('Shell index still enables Angular dev mode.');
   writeFileSync(index, html);
   console.log(mapsKey ? 'Address autocomplete enabled.' : 'NIGSON_GOOGLE_MAPS_BROWSER_KEY not set; address autocomplete disabled.');
   console.log(gtmId ? 'Google Tag Manager enabled.' : 'NIGSON_GTM_CONTAINER_ID not set; tag manager and consent banner disabled.');

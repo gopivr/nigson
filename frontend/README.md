@@ -24,3 +24,16 @@ Load performance:
   (`python3 scripts/assets/webp.py`, Pillow required); `build:release` fails otherwise. CloudFront
   serves the WebP under the original URL to browsers that accept it, so CMS content keeps `.png`/`.jpg`
   paths. Page images cache for a day, so give a replaced image a new file name.
+
+Shopper pages:
+- Guest checkout (ADR-037): Add to Cart starts a guest session through `SessionService.ensureShopper()`
+  (`POST /bff/guest`) instead of redirecting to sign-in. `canShop()` is true for signed-in or guest
+  sessions; `authenticated()` stays account-only. Checkout saves the guest's name and email with
+  `PUT /api/v1/me/guest-contact`; a guest who signs in keeps their cart lines for the tab.
+- The shell sets the document title and meta description on every navigation
+  (`shared-ui` `pageMeta`); product pages refine them with the product name. Unknown URLs
+  render the shell's not-found page with `robots: noindex` (CloudFront still answers 200).
+- Failed API calls on shopper pages show plain wording from `shopperFailure` without paths,
+  codes or references (those go to the console and to staff pages). Failed GET 400/404 reads
+  are left to the page, e.g. "We couldn't find that product".
+- `build:release` sets the inline `ngDevMode` global to `false`; release bundles are optimised.

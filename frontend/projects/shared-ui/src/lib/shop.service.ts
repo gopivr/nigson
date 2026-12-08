@@ -170,11 +170,7 @@ export class ShopService {
   addToCart(item: Omit<CartItem, 'qty'> & { skuId?: string; productId?: string; priceMinorUnits?: number }, qty = 1): boolean {
     const available=(item as any).stock;const already=this.cart().find(line=>line.skuId===item.skuId)?.qty||0;
     if((item as any).stockStatus==='OUT_OF_STOCK'||(item as any).stockStatus==='UNKNOWN'||typeof available==='number'&&qty+already>available)return false;
-    if (!this.session.authenticated()) {
-      this.loginRequired.set({ open: true, reason: 'Please sign in to add products to your cart.' });
-      this.session.signIn(window.location.pathname);
-      return false;
-    }
+    // Guests shop without signing in: CartService starts a guest-checkout session on first add.
     const skuId = item.skuId || (item as any).id || item.sku;
     const priceMinor = item.priceMinorUnits ?? Math.round((item.price ?? 0) * 100);
     this.cartService.addItem(skuId, qty, {

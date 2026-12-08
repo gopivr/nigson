@@ -25,13 +25,13 @@ public final class SessionLifecycle {
         }catch(RuntimeException failed){sessions.logout(id);metrics.counter("nigson.security.denied").increment();throw ActorAssertion.denied();}
     }
     public SessionRecord refresh(String id) {
-        var previous=sessions.read(id,false);var claimed=previous.withState(SessionRecord.TokenState.REFRESHING);
+        var previous=sessions.read(id,false);if(previous.guest())return previous;var claimed=previous.withState(SessionRecord.TokenState.REFRESHING);
         if(!sessions.replace(id,previous,claimed))throw ActorAssertion.denied();
         try {var token=oidc.refresh(previous);var updated=new SessionRecord(1,previous.party(),previous.issuer(),previous.subject(),previous.loginAt(),previous.mfaAt(),token.access(),token.refresh(),token.expires(),previous.csrfToken(),SessionRecord.TokenState.READY);
             if(!sessions.replace(id,claimed,updated))throw ActorAssertion.denied();return updated;
         }catch(RuntimeException failed){sessions.logout(id);metrics.counter("nigson.security.denied").increment();throw ActorAssertion.denied();}
     }
     public void logout(String id,String csrf) {
-        var record=sessions.read(id,false);sessions.csrf(record,csrf);sessions.logout(id);metrics.counter("nigson.security.logout").increment();oidc.revoke(record.refreshToken());
+        var record=sessions.read(id,false);sessions.csrf(record,csrf);sessions.logout(id);metrics.counter("nigson.security.logout").increment();if(!record.guest())oidc.revoke(record.refreshToken());
     }
 }

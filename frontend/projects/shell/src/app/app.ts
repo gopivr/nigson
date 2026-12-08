@@ -13,7 +13,7 @@ import { filter } from 'rxjs/operators';
 import { HeaderComponent } from './layout/header/header';
 import { FooterComponent } from './layout/footer/footer';
 import { FloatingActionsComponent } from './layout/floating-actions.component';
-import { LoginRequiredComponent, ShopService, ApiErrorsService, AnalyticsService, ConsentBannerComponent } from 'shared-ui';
+import { LoginRequiredComponent, ShopService, ApiErrorsService, AnalyticsService, ConsentBannerComponent, PageMetaService } from 'shared-ui';
 import { LucideCheck, LucideX } from '@lucide/angular';
 
 @Component({
@@ -27,9 +27,14 @@ import { LucideCheck, LucideX } from '@lucide/angular';
   template: `
     <div class="flex min-h-screen flex-col font-sans antialiased text-foreground bg-background relative">
       <app-header *ngIf="!isAdminRoute()"></app-header>
-      <section *ngIf="apiErrors.visibleFor(currentPage()).length" aria-label="Backend errors" class="m-4 space-y-2">
-        <div *ngFor="let failure of apiErrors.failures()" role="alert" class="flex justify-between gap-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+      <section *ngIf="isAdminRoute() && apiErrors.visibleFor(currentPage()).length" aria-label="Backend errors" class="m-4 space-y-2">
+        <div *ngFor="let failure of apiErrors.visibleFor(currentPage())" role="alert" class="flex justify-between gap-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">
           <span>{{failure.message}}</span><button type="button" (click)="apiErrors.dismiss(failure.id)" aria-label="Dismiss backend error">✕</button>
+        </div>
+      </section>
+      <section *ngIf="!isAdminRoute() && apiErrors.shopperMessages(currentPage()).length" aria-label="Problems loading this page" class="mx-4 mt-4 space-y-2">
+        <div *ngFor="let failure of apiErrors.shopperMessages(currentPage())" role="alert" class="flex items-start justify-between gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          <span>{{failure.message}}</span><button type="button" (click)="apiErrors.dismissMessage(failure.message, currentPage())" aria-label="Dismiss message" class="-m-2 grid h-11 w-11 shrink-0 place-items-center">✕</button>
         </div>
       </section>
       <main class="flex-1">
@@ -83,6 +88,7 @@ export class AppComponent {
   shop = inject(ShopService);
   apiErrors = inject(ApiErrorsService);
   private analytics = inject(AnalyticsService, { optional: true });
+  private pageMeta = inject(PageMetaService);
 
   constructor() {
     const router = inject(Router);
@@ -92,6 +98,7 @@ export class AppComponent {
       this.currentPage.set(event.urlAfterRedirects.split(/[?#]/)[0]);
       this.isAdminRoute.set(event.urlAfterRedirects.startsWith('/admin'));
       this.isAuthRoute.set(event.urlAfterRedirects.startsWith('/auth'));
+      this.pageMeta.forUrl(event.urlAfterRedirects);
       this.analytics?.pageView(event.urlAfterRedirects);
       if (typeof window !== 'undefined' && !event.urlAfterRedirects.includes('#')) {
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

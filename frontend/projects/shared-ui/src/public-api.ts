@@ -91,3 +91,6 @@ export * from './lib/analytics/consent-banner.component';
 export * from './lib/media/image-prep';
 export * from './lib/media/media-upload.service';
 export * from './lib/media/image-field.component';
+
+export * from './lib/seo/page-meta';
+export * from './lib/seo/page-meta.service';

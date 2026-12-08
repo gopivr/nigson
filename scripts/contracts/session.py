@@ -1,9 +1,9 @@
-"""Implemented BFF API-001–004 and local registration API-207 contracts."""
+"""Implemented BFF API-001–004, local registration API-207 and ADR-037 guest checkout API-250–251 contracts."""
 def extend(spec):
     from authorization import UUID, REF, object_schema, parameter, operation
     null=lambda value: {'anyOf':[value,{'type':'null'}]}
     schemas=spec['components']['schemas']
-    schemas['SessionDTO']=object_schema({'authenticated':{'type':'boolean'},'partyId':null(UUID),'displayName':null({'type':'string','maxLength':160}),'roles':{'type':'array','maxItems':8,'uniqueItems':True,'items':{'type':'string','enum':['CUSTOMER',*schemas['Role']['enum']]}},'organizationMemberships':{'type':'array','maxItems':100,'items':object_schema({'organizationId':UUID,'role':{'type':'string','enum':['OWNER','BUYER']},'partnerType':null({'type':'string','enum':['DISTRIBUTOR','WHOLESALE','AFFILIATE']})})},'expiresAt':null({'type':'string','format':'date-time'}),'csrfToken':null({'type':'string','pattern':'^[A-Za-z0-9_-]{43}$'})})
+    schemas['SessionDTO']=object_schema({'authenticated':{'type':'boolean'},'partyId':null(UUID),'displayName':null({'type':'string','maxLength':160}),'roles':{'type':'array','maxItems':8,'uniqueItems':True,'items':{'type':'string','enum':['CUSTOMER',*schemas['Role']['enum']]}},'organizationMemberships':{'type':'array','maxItems':100,'items':object_schema({'organizationId':UUID,'role':{'type':'string','enum':['OWNER','BUYER']},'partnerType':null({'type':'string','enum':['DISTRIBUTOR','WHOLESALE','AFFILIATE']})})},'expiresAt':null({'type':'string','format':'date-time'}),'csrfToken':null({'type':'string','pattern':'^[A-Za-z0-9_-]{43}$'}),'guest':{'type':'boolean','description':'ADR-037 guest-checkout session: authenticated stays false while csrfToken and expiresAt are returned; partyId and roles stay empty.'}})
     def redirect(api,desc,params):
         op=operation(api,desc,'SessionDTO',params)
         op['security']=[]
@@ -24,5 +24,15 @@ def extend(spec):
     for code,description in [(400,'Invalid registration fields or Keycloak password policy rejection'),(404,'Registration is disabled in this environment'),(429,'Local registration attempt budget exceeded'),(503,'Identity provider unavailable; retry registration')]:
         registration['responses'][str(code)]={'description':description,'content':{'application/problem+json':{'schema':{'$ref':'../problem/problem.schema.json'}}}}
     schemas['RegistrationInput']=object_schema({'firstName':{'type':'string','minLength':1,'maxLength':80},'lastName':{'type':'string','minLength':1,'maxLength':80},'email':{'type':'string','format':'email','minLength':3,'maxLength':254},'password':{'type':'string','format':'password','writeOnly':True,'minLength':12,'maxLength':128}})
+    guest=operation('API-250','ADR-037 guest checkout. Exact empty JSON object; same-origin Origin header required and checked against the BFF allowlist. A current account or guest session is returned unchanged (200). Otherwise provisions a guest Commerce party (guest issuer, subject = party id, no Keycloak identity, empty contact) and a tokenless server-side session with the standard 30-minute idle and 12-hour absolute expiry, then sets the session cookie (201). Twenty admissions per keyed socket-IP fingerprint and 20000 globally per rolling hour, serialized in one owner transaction. A guest session reaches only cart, delivery quote, own address, guest contact, checkout quote/attempt, own order/payment/tracking/cancellation and logout routes; everything else returns 401. No provider HTTP.','SessionDTO',[])
+    guest['security']=[]
+    guest['requestBody']={'required':True,'content':{'application/json':{'schema':{'type':'object','additionalProperties':False,'maxProperties':0}}}}
+    guest['responses']['201']={'description':'Guest session created; Set-Cookie carries the new session','content':{'application/json':{'schema':REF('SessionDTO')}}}
+    guest['responses']['429']={'description':'Guest admission budget exceeded','content':{'application/problem+json':{'schema':{'$ref':'../problem/problem.schema.json'}}}}
+    contact=operation('API-251','ADR-037. Current guest-checkout session only; account parties receive 403. Session CSRF and Idempotency-Key; no query. Sets the guest party receipt name and email (unverified, never merged with an account by address) with durable idempotency and audit in one local transaction. Checkout attempts by a guest without this contact fail with PARTY_RULE_VIOLATION. No provider HTTP or domain event.','ProfileDTO',[parameter('Idempotency-Key','header',{'type':'string','minLength':1,'maxLength':100,'pattern':'^[ -~]+$'},True),parameter('X-CSRF-TOKEN','header',{'type':'string','pattern':'^[A-Za-z0-9_-]{43}$'},True)])
+    contact['requestBody']={'required':True,'content':{'application/json':{'schema':REF('GuestContactInput')}}}
+    contact['responses']['200']['headers']={'ETag':{'schema':{'type':'string'},'description':'Quoted current party revision'}}
+    schemas['GuestContactInput']=object_schema({'displayName':{'type':'string','minLength':2,'maxLength':160},'email':{'type':'string','format':'email','minLength':6,'maxLength':254}})
+    spec['paths']['/bff/guest']={'post':guest};spec['paths']['/api/v1/me/guest-contact']={'put':contact}
     spec['paths']['/bff/login']={'get':login};spec['paths']['/bff/callback']={'get':callback};spec['paths']['/bff/session']={'get':view};spec['paths']['/bff/logout']={'post':logout};spec['paths']['/bff/register']={'post':registration}
     return spec

@@ -2,7 +2,7 @@
 
 API-032 creates or returns the one ACTIVE context for the current customer, optional currently entitled organization and enabled NG/NGN2 market. The nil organization sentinel is an index detail; nil business UUIDs and explicit null optional inputs are rejected. Returning an existing context preserves its version and activity.
 
-API-033 reads current owned state in a bounded repeatable-read transaction. All four routes return `Cache-Control: no-store`; successful responses carry the aggregate ETag. Cart state and private lines never use a shared cache. Guests and browser bearer tokens remain denied by the JDBC BFF security boundary.
+API-033 reads current owned state in a bounded repeatable-read transaction. All four routes return `Cache-Control: no-store`; successful responses carry the aggregate ETag. Cart state and private lines never use a shared cache. Visitors without a session and browser bearer tokens remain denied by the JDBC BFF security boundary; a guest-checkout session (ADR-037, API-250) owns its cart like any customer.
 
 API-034 requires CSRF, an idempotency key and the quoted current ETag. A positive quantity must satisfy current SKU scale, pack, eligibility, effective price and applicable wholesale quantity/pack rules. The line, aggregate version/activity, audit and acknowledgment commit together. A cart has at most100 distinct lines. Whole-order minimums are enforced at checkout so a customer can build a wholesale cart incrementally. Cart edits do not reserve stock or call providers. An edit invalidates older carrier/checkout bindings through its cart version.
 

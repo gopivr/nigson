@@ -357,7 +357,7 @@ def generate():
             path=base/(stem+suffix);files[path]=(ROOT/path).read_text()
         wrapper=base/'releases/BP1.yaml';payload=json.loads(files[wrapper]);payload['databaseChangeLog'].append({'include':{'file':'../'+stem+'.yaml','relativeToChangelogFile':True}});files[wrapper]=json.dumps(payload,indent=2)+'\n'
     # Hand-written additive migrations: kept verbatim (checksums preserved) and included by their release.
-    for owner,stem,phase in [('experience','045-bp3-single-partner-path',3),('commerce','063-bp5-selected-cart-checkout',5),('commerce','064-bp1-return-reason-code',1),('commerce','065-bp1-address-delivery-coverage',1)]:
+    for owner,stem,phase in [('experience','045-bp3-single-partner-path',3),('commerce','063-bp5-selected-cart-checkout',5),('commerce','064-bp1-return-reason-code',1),('commerce','065-bp1-address-delivery-coverage',1),('commerce','066-bp1-guest-checkout',1)]:
         base=Path(f'services/{owner}/src/main/resources/db/changelog')
         for suffix in ('.sql','-rollback.sql','.yaml'):
             path=base/(stem+suffix);files[path]=(ROOT/path).read_text()
