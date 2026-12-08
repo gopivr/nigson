@@ -21,16 +21,15 @@ import tools.jackson.databind.JsonNode;
 
 /** Experience-local durable public intake, staff workflow and Integration context. */
 public final class LeadService {
-    @FunctionalInterface public interface AntiSpamVerifier { boolean verify(String token,String idempotencyKey); }
     @FunctionalInterface public interface RateLimiter { boolean allow(String requestSource); }
     private static final Pattern RECIPIENT=Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,99}");
     private final JdbcTemplate jdbc;private final PlatformStore store;private final AuditWriter audit;private final MeterRegistry metrics;
-    private final Clock clock;private final TransactionTemplate reads;private final AntiSpamVerifier antiSpam;private final RateLimiter rateLimiter;
+    private final Clock clock;private final TransactionTemplate reads;private final RateLimiter rateLimiter;
     private final String recipientGroup,adminBaseUrl;
     public LeadService(JdbcTemplate jdbc,PlatformStore store,AuditWriter audit,MeterRegistry metrics,PlatformTransactionManager manager,
-                       Clock clock,AntiSpamVerifier antiSpam,RateLimiter rateLimiter,String recipientGroup,String adminBaseUrl){
+                       Clock clock,RateLimiter rateLimiter,String recipientGroup,String adminBaseUrl){
         this.jdbc=Objects.requireNonNull(jdbc);this.store=Objects.requireNonNull(store);this.audit=Objects.requireNonNull(audit);this.metrics=Objects.requireNonNull(metrics);this.clock=Objects.requireNonNull(clock);
-        this.antiSpam=antiSpam;this.rateLimiter=rateLimiter;this.recipientGroup=recipientGroup;this.adminBaseUrl=validBase(adminBaseUrl);
+        this.rateLimiter=rateLimiter;this.recipientGroup=recipientGroup;this.adminBaseUrl=validBase(adminBaseUrl);
         reads=new TransactionTemplate(manager);reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);reads.setTimeout(3);
     }
     private static String validBase(String value){if(value==null||value.isBlank())return null;try{URI u=URI.create(value);if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||!Set.of("","/").contains(u.getPath())||value.length()>512)throw new IllegalArgumentException();return u.toASCIIString().replaceAll("/$","");}catch(RuntimeException e){throw new IllegalArgumentException("LEAD_ADMIN_URL_INVALID");}}
@@ -49,14 +48,11 @@ public final class LeadService {
 
     public LeadValues.Created create(LeadValues.Enquiry input,String key,String requestSource,UUID corr){
         if(!recipientReady())throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE,List.of(new Problem.Violation("leadIntake","CONFIGURATION_REQUIRED","Lead intake recipient configuration is missing. Contact the store.")));
-        if(antiSpam==null)throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE,List.of(new Problem.Violation("antiSpamToken","CONFIGURATION_REQUIRED","Google reCAPTCHA verification is not configured. Contact the store.")));
         if(rateLimiter==null)throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE,List.of(new Problem.Violation("leadIntake","CONFIGURATION_REQUIRED","Lead intake rate limiting is not configured. Contact the store.")));
         key=ApiValues.idempotencyKey(key);LeadValues.validate(input);if(corr==null||corr.equals(new UUID(0,0)))throw ApiValues.invalid();
         JsonNode request=EventCodec.JSON.valueToTree(input);var replay=store.replayLocal("public:lead","API-087",key,request);
         if(replay.isPresent())return EventCodec.JSON.treeToValue(replay.get().body(),LeadValues.Created.class);
         if(requestSource==null||requestSource.length()>256||!rateLimiter.allow(requestSource))throw new Problem.Failure(ProblemCode.RATE_LIMITED);
-        boolean verified;try{verified=antiSpam.verify(input.antiSpamToken(),key);}catch(RuntimeException unavailable){throw new Problem.Failure(ProblemCode.PROVIDER_UNAVAILABLE);}
-        if(!verified)throw new Problem.Failure(ProblemCode.BUSINESS_RULE_VIOLATION,List.of(new Problem.Violation("antiSpamToken","VERIFICATION_FAILED","reCAPTCHA verification failed or expired. Refresh the page and submit again.")));
         UUID id=EventCodec.uuid7(clock.instant());String email=input.email().strip().toLowerCase(Locale.ROOT);String phone=input.phone()==null?null:input.phone().strip();
         var saved=store.executeLocal("public:lead","API-087",key,request,db->{Instant now=clock.instant();
             db.update("INSERT INTO experience.lead(id,created_by,updated_by,type,name,email,phone,subject,message,status,priority,source) VALUES (?,?,?,?,?,?,?,?,?,'NEW','NORMAL','WEB_ENQUIRY')",

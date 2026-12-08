@@ -20,8 +20,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      NIGSON_GOOGLE_RECAPTCHA_SITE_KEY: ${{ vars.NIGSON_GOOGLE_RECAPTCHA_SITE_KEY }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -31,7 +29,6 @@ jobs:
           node-version: 24.15.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: test -n "$NIGSON_GOOGLE_RECAPTCHA_SITE_KEY" || { echo 'Set the public NIGSON_GOOGLE_RECAPTCHA_SITE_KEY Actions variable.' >&2; exit 1; }
       - run: npm ci
       - name: Checkout and order regression tests
         run: |
@@ -39,6 +36,10 @@ jobs:
           npx vitest run --config vitest.cancellation.config.mjs
       - run: node ../infrastructure/terraform/aws/services/frontend/tests/routes.test.cjs
       - run: npm run build:release -- --output "$GITHUB_WORKSPACE/frontend/.build/site"
+        env:
+          # Public browser key, restricted by HTTP referrer to the site domains. Optional.
+          NIGSON_GOOGLE_MAPS_BROWSER_KEY: ${{ vars.NIGSON_GOOGLE_MAPS_BROWSER_KEY }}
+          NIGSON_GTM_CONTAINER_ID: ${{ vars.NIGSON_GTM_CONTAINER_ID }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: site-${{ github.sha }}
@@ -92,8 +93,14 @@ jobs:
         run: |
           aws s3 sync "$GITHUB_WORKSPACE/site" "s3://$BUCKET/releases/$RELEASE/" --only-show-errors \
             --exclude '*' --include '*.js' --include '*.css' --cache-control 'public, max-age=31536000, immutable'
+          # Page images keep stable names (CMS content refers to them), so they cache for a day and
+          # may be served stale for a week while revalidating; replace an image under a new name.
           aws s3 sync "$GITHUB_WORKSPACE/site" "s3://$BUCKET/releases/$RELEASE/" --only-show-errors \
-            --exclude '*.js' --exclude '*.css' --cache-control 'no-cache'
+            --exclude '*' --include 'assets/*.webp' --include 'assets/*.png' --include 'assets/*.jpg' --include 'assets/*.jpeg' \
+            --cache-control 'public, max-age=86400, stale-while-revalidate=604800'
+          aws s3 sync "$GITHUB_WORKSPACE/site" "s3://$BUCKET/releases/$RELEASE/" --only-show-errors \
+            --exclude '*.js' --exclude '*.css' --exclude 'assets/*.webp' --exclude 'assets/*.png' --exclude 'assets/*.jpg' --exclude 'assets/*.jpeg' \
+            --cache-control 'no-cache'
       - name: Point CloudFront at the release
         env:
           STATE_BUCKET: ${{ steps.tf.outputs.state-bucket }}

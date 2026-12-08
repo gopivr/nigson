@@ -1803,6 +1803,301 @@
         }
       }
     },
+    "/bff/guest": {
+      "post": {
+        "operationId": "API-250",
+        "description": "ADR-037 guest checkout. Exact empty JSON object; same-origin Origin header required and checked against the BFF allowlist. A current account or guest session is returned unchanged (200). Otherwise provisions a guest Commerce party (guest issuer, subject = party id, no Keycloak identity, empty contact) and a tokenless server-side session with the standard 30-minute idle and 12-hour absolute expiry, then sets the session cookie (201). Twenty admissions per keyed socket-IP fingerprint and 20000 globally per rolling hour, serialized in one owner transaction. A guest session reaches only cart, delivery quote, own address, guest contact, checkout quote/attempt, own order/payment/tracking/cancellation and logout routes; everything else returns 401. No provider HTTP.",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting or in-progress request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Last active administrator protection",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Safe internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Guest session created; Set-Cookie carries the new session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDTO"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Guest admission budget exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "maxProperties": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/guest-contact": {
+      "put": {
+        "operationId": "API-251",
+        "description": "ADR-037. Current guest-checkout session only; account parties receive 403. Session CSRF and Idempotency-Key; no query. Sets the guest party receipt name and email (unverified, never merged with an account by address) with durable idempotency and audit in one local transaction. Checkout attempts by a guest without this contact fail with PARTY_RULE_VIOLATION. No provider HTTP or domain event.",
+        "security": [
+          {
+            "bffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[ -~]+$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileDTO"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted current party revision"
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting or in-progress request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Last active administrator protection",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Safe internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestContactInput"
+              }
+            }
+          }
+        }
+      }
+    },
     "/bff/login": {
       "get": {
         "operationId": "API-001",
@@ -7012,7 +7307,7 @@
     "/internal/v1/notification-context/{orderId}": {
       "get": {
         "operationId": "API-122",
-        "description": "Private exact nigson-integration workload notification.read, no signed user actor. Current active verified email recipient and minimal owned order context. No customer profile or dispatch. Integration validates the allowed job/order and rechecks current experience communication eligibility immediately before actual sending; context is never consent authorization. Unknown query/body rejected.",
+        "description": "Private exact nigson-integration workload notification.read, no signed user actor. Current active recipient (Keycloak-verified account email, or the ADR-038 guest receipt address given at checkout) and minimal owned order context: totals, delivery area, line names/quantities and shipment tracking. No customer profile, address line, phone or dispatch. Integration validates the allowed job/order; transactional order emails are bound by ADR-038 (provider bounce/complaint suppression, no marketing consent), other notifications recheck experience eligibility before sending. Context is never consent authorization. Unknown query/body rejected.",
         "security": [
           {
             "integrationWorkload": [
@@ -14103,6 +14398,158 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/StockReturnInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/addresses/{id}/delivery-coverage": {
+      "post": {
+        "operationId": "API-249",
+        "description": "Current CUSTOMER and owned non-deleted address in the current organization context; CSRF, no query or body. Read-only PandaGo coverage: reads the address, releases the transaction, then calls private signed API-248. DELIVERABLE means PandaGo priced the point from the configured outlet; NOT_SERVICEABLE is the provider refusal; NOT_LOCATED means the address has no pin and could not be geocoded. The result is stored against the exact address version, carrier mode and account and reused for 24 hours; any address edit invalidates it. No fee, reservation or booking; outages return 503 and are never stored or reported as out of area.",
+        "security": [
+          {
+            "bffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 43,
+              "maxLength": 43
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressCoverageDTO"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting or in-progress request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Last active administrator protection",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Safe internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Provider unavailable; coverage unknown",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
               }
             }
           }
@@ -25558,7 +26005,8 @@
           "roles",
           "organizationMemberships",
           "expiresAt",
-          "csrfToken"
+          "csrfToken",
+          "guest"
         ],
         "properties": {
           "authenticated": {
@@ -25668,6 +26116,10 @@
                 "type": "null"
               }
             ]
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "ADR-037 guest-checkout session: authenticated stays false while csrfToken and expiresAt are returned; partyId and roles stay empty."
           }
         }
       },
@@ -25703,6 +26155,27 @@
             "writeOnly": true,
             "minLength": 12,
             "maxLength": 128
+          }
+        }
+      },
+      "GuestContactInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "displayName",
+          "email"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "minLength": 6,
+            "maxLength": 254
           }
         }
       },
@@ -26237,7 +26710,9 @@
           "brandName",
           "imageUrl",
           "available",
-          "revision"
+          "revision",
+          "categories",
+          "skus"
         ],
         "properties": {
           "id": {
@@ -26283,6 +26758,20 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/CatalogueReference"
+            }
+          },
+          "skus": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/CatalogueSku"
+            }
           }
         }
       },
@@ -27465,13 +27954,28 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "orderId",
           "orderNumber",
           "recipient",
+          "status",
+          "paymentMethod",
+          "paymentStatus",
+          "subtotal",
+          "discountTotal",
+          "deliveryTotal",
           "total",
           "currency",
+          "deliveryArea",
+          "lines",
+          "shipments",
           "trackingUrl"
         ],
         "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
+          },
           "orderNumber": {
             "type": "string"
           },
@@ -27480,7 +27984,9 @@
             "additionalProperties": false,
             "required": [
               "partyId",
-              "email"
+              "email",
+              "displayName",
+              "guest"
             ],
             "properties": {
               "partyId": {
@@ -27491,22 +27997,164 @@
               "email": {
                 "type": "string",
                 "format": "email"
+              },
+              "displayName": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "guest": {
+                "type": "boolean"
               }
             }
           },
+          "status": {
+            "enum": [
+              "PENDING",
+              "PAID",
+              "PROCESSING",
+              "SHIPPED",
+              "DELIVERED",
+              "CANCELLED",
+              "PAYMENT_HOLD",
+              "REFUNDING",
+              "REFUNDED"
+            ]
+          },
+          "paymentMethod": {
+            "enum": [
+              "ONLINE",
+              "CASH_ON_DELIVERY"
+            ]
+          },
+          "paymentStatus": {
+            "enum": [
+              "UNPAID",
+              "PENDING",
+              "PAID",
+              "PARTIALLY_REFUNDED",
+              "REFUNDED",
+              "FAILED"
+            ]
+          },
+          "subtotal": {
+            "type": "string",
+            "pattern": "^-?\\d+\\.\\d{2}$"
+          },
+          "discountTotal": {
+            "type": "string",
+            "pattern": "^-?\\d+\\.\\d{2}$"
+          },
+          "deliveryTotal": {
+            "type": "string",
+            "pattern": "^-?\\d+\\.\\d{2}$"
+          },
           "total": {
             "type": "string",
-            "pattern": "^\\d+\\.\\d{2}$"
+            "pattern": "^-?\\d+\\.\\d{2}$"
           },
           "currency": {
             "const": "NGN"
+          },
+          "deliveryArea": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "quantity",
+                "unit",
+                "lineTotal"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^\\d+(\\.\\d{1,3})?$"
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "lineTotal": {
+                  "type": "string",
+                  "pattern": "^-?\\d+\\.\\d{2}$"
+                }
+              }
+            }
+          },
+          "shipments": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "shipmentId",
+                "status",
+                "trackingUrl"
+              ],
+              "properties": {
+                "shipmentId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
+                },
+                "status": {
+                  "enum": [
+                    "CREATED",
+                    "READY",
+                    "SHIPPED",
+                    "DELIVERED",
+                    "CANCELLED",
+                    "EXCEPTION"
+                  ]
+                },
+                "trackingUrl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uri",
+                      "pattern": "^https://",
+                      "maxLength": 1000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
           },
           "trackingUrl": {
             "anyOf": [
               {
                 "type": "string",
                 "format": "uri",
-                "pattern": "^https://"
+                "pattern": "^https://",
+                "maxLength": 1000
               },
               {
                 "type": "null"
@@ -30163,6 +30811,40 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "AddressCoverageDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "addressId",
+          "addressVersion",
+          "status",
+          "checkedAt"
+        ],
+        "properties": {
+          "addressId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$"
+          },
+          "addressVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DELIVERABLE",
+              "NOT_SERVICEABLE",
+              "NOT_LOCATED"
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

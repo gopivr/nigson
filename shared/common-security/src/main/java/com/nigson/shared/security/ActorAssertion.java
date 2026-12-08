@@ -11,6 +11,8 @@ import org.springframework.security.access.AccessDeniedException;
 /** Bounded private wire proof. Domain ownership and current policy are checked by the owner. */
 public final class ActorAssertion {
     public static final String ISSUER="nigson-commerce-bff";
+    /** Identity issuer of a Commerce guest-checkout party (ADR-037). Never a Keycloak issuer; subject is the party id. */
+    public static final String GUEST_ISSUER="urn:nigson:guest";
     private ActorAssertion() {}
     public record Actor(UUID party,String identityIssuer,String identitySubject,UUID organization,
                         Set<String> roles,Set<String> scopes,Instant mfaAt) {

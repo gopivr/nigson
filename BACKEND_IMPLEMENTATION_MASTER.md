@@ -112,9 +112,9 @@ Primary technical references, verified for this specification: [Spring Boot](htt
 
 ### ASSUMPTION-001
 
-- **Description:** Account-only checkout at launch
-- **Reason:** Source leaves guest checkout undecided.
-- **Implementation impact:** All carts/orders require mapped party; guest checkout is deferred, not silently implemented.
+- **Description:** Guest checkout at launch (superseded the original account-only assumption; ADR-037)
+- **Reason:** User-approved after the mobile UX audit: shoppers check out without an account.
+- **Implementation impact:** Every cart/order still has a Commerce party. Guests get a Commerce guest party and tokenless BFF session limited to cart, checkout and own-order routes; wholesale/distributor buying still requires sign-in.
 
 ### ASSUMPTION-002
 
@@ -7636,6 +7636,36 @@ ADR-016: private response includes required accountHash (lowercase SHA256) froze
 - **Errors:** VALIDATION_ERROR, AUTH_REQUIRED, ACCESS_DENIED, NOT_FOUND, VERSION_MISMATCH, INVALID_TRANSITION, PROVIDER_RULE_VIOLATION; PROVIDER_UNAVAILABLE, PROVIDER_OUTCOME_UNKNOWN, PROVIDER_MODE_MISMATCH, FEATURE_DISABLED as applicable.
 
 ADR-016: X-Nigson-Carrier-Account-SHA256 is the actual configured adapter identity, bound to the durable quote command hash. Commerce requires one valid header matching explicit server configuration and freezes it in owned snapshots. Account rotation cannot replay an old fee or overwrite a quote account. Credentials, account numbers and browser account selections are not part of this protocol.
+
+### API-248 POST /internal/v1/carrier/coverage
+
+- **Service / module / phase:** integration / provider / BP1.
+- **Authentication:** Workload JWT with exact client scope and signed actor where specified.
+- **Authorization:** SERVICE_COMMERCE:carrier.quote_WITH_SIGNED_ACTOR
+- **Headers:** section12; X-Correlation-ID required; no Idempotency-Key because the call has no durable effect.
+- **Path parameters:** None.
+- **Query:** None; reject unknown parameters.
+- **Request:** `{line1:string,line2?:string|null,city:string,region?:string|null,postalCode?:string|null,countryCode:NG,latitude?:number|null,longitude?:number|null}`; no recipient name or phone.
+- **Response:** `{status:DELIVERABLE|NOT_SERVICEABLE,checkedAt:Instant}` with the API-182 carrier mode and account headers.
+- **Statuses:** 200 success; common section13 errors.
+- **Validation / business rules:** Saved coordinates or the configured geocoder; PandaGo prices the point from the configured outlet. A definite provider 422 is NOT_SERVICEABLE; outages and uncertain responses are 503 and never reported as out of area. Nothing is stored, reserved or booked. Current provider approval required.
+- **Events:** None.
+- **Errors:** VALIDATION_ERROR, AUTH_REQUIRED, ACCESS_DENIED, ADDRESS_NOT_LOCATED, GEOCODING_NOT_CONFIGURED, GEOCODING_ACCESS_DENIED, GEOCODING_RATE_LIMITED, GEOCODING_UNAVAILABLE, PROVIDER_UNAVAILABLE, PROVIDER_OUTCOME_UNKNOWN, FEATURE_DISABLED as applicable.
+
+### API-249 POST /api/v1/me/addresses/{id}/delivery-coverage
+
+- **Service / module / phase:** commerce / fulfillment / BP1.
+- **Authentication:** Verified session.
+- **Authorization:** CUSTOMER; owned non-deleted address in the current organization context.
+- **Headers:** section12; CSRF required; no body.
+- **Path parameters:** id address UUID.
+- **Query:** None; reject unknown parameters.
+- **Request:** None.
+- **Response:** `{addressId:UUID,addressVersion:int64,status:DELIVERABLE|NOT_SERVICEABLE|NOT_LOCATED,checkedAt:Instant}`.
+- **Statuses:** 200 success; common section13 errors; 503 when coverage is unknown.
+- **Validation / business rules:** Read the address, release the transaction, call API-248, then store the result against the exact address version, carrier mode and account only if the address is unchanged. Reuse a stored result for 24 hours; an address edit invalidates it. NOT_LOCATED means no pin and geocoding failed. Outages are never stored.
+- **Events:** None.
+- **Errors:** VALIDATION_ERROR, AUTH_REQUIRED, ACCESS_DENIED, NOT_FOUND, FULFILLMENT_RULE_VIOLATION, PROVIDER_UNAVAILABLE, PROVIDER_MODE_MISMATCH, FEATURE_DISABLED as applicable.
 
 ### API-183 POST /api/v1/me/communication-destinations
 

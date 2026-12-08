@@ -1,6 +1,6 @@
 import { Injectable, signal, computed, inject, NgZone } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, switchMap, map, catchError, tap, defer, throwError, finalize, forkJoin } from 'rxjs';
+import { Observable, of, switchMap, map, catchError, tap, defer, throwError, finalize } from 'rxjs';
 import { SessionService } from './session.service';
 
 
@@ -139,7 +139,8 @@ export class CmsService {
   readonly drafts=computed(()=>this.state().drafts);
   readonly published=computed(()=>this.state().published);
   private records:any[]=[];
-  constructor(){ this.syncFromDatabase(); }
+  /** Content types fetched (or in flight); a page loads only its own type on first use. */
+  private readonly loadedTypes=new Set<string>();
   message(e:any){return e?.error?.detail || e?.message || 'Content request failed.';}
   private headers(version?:number){
     if(version!==undefined && !Number.isSafeInteger(version)) throw new Error('Reload the content before saving: current version is missing.');
@@ -222,13 +223,18 @@ export class CmsService {
       return null;
     }
   }
-  syncFromDatabase():void {
-    forkJoin([...new Set(PAGES.map(page=>this.type(page.id)))].map(type=>this.list('/api/v1/content?locale=en&type='+type))).pipe(map(pages=>pages.flat())).subscribe({next:rows=>{
-      const next=clone(this.state());for(const r of rows){const page=this.decode(r);if(page&&pageDef(page.id)){next.published[page.id]=page;next.drafts[page.id]=clone(page);}}
-      this.state.set(next);this.hydrated.set(true);
-    },error:e=>{this.error.set(this.message(e));this.hydrated.set(true);}});
+  /** Load published content for the given types (default: every page type), skipping types already loaded. */
+  syncFromDatabase(types:string[]=[...new Set(PAGES.map(page=>this.type(page.id)))]):void {
+    for(const type of types){
+      if(this.loadedTypes.has(type))continue;
+      this.loadedTypes.add(type);
+      this.list('/api/v1/content?locale=en&type='+type).subscribe({next:rows=>{
+        const next=clone(this.state());for(const r of rows){const page=this.decode(r);if(page&&pageDef(page.id)){next.published[page.id]=page;next.drafts[page.id]=clone(page);}}
+        this.state.set(next);this.hydrated.set(true);
+      },error:e=>{this.loadedTypes.delete(type);this.error.set(this.message(e));this.hydrated.set(true);}});
+    }
   }
-  loadDrafts():Observable<any[]> {return this.loadStaffContent().pipe(tap(rows=>{
+  loadDrafts():Observable<any[]> {this.syncFromDatabase();return this.loadStaffContent().pipe(tap(rows=>{
     const next=clone(this.state());for(const r of rows){const page=this.decode(r);if(page&&pageDef(page.id))next.drafts[page.id]=page;}this.state.set(next);
   }));}
   pageDef(id:string){return pageDef(id);}
@@ -264,6 +270,7 @@ export class CmsService {
     }),map(()=>true),catchError(e=>{this.error.set(this.message(e));return throwError(()=>e);}),finalize(()=>this.isPublishing.set(false)));
   }
   getPageSections(id:string){
+    this.syncFromDatabase([this.type(id)]);
     const preview=typeof window!=='undefined'&&window.location.search.includes('preview=true');
     const page=computed(()=>preview?this.drafts()[id]:this.published()[id]);
     return {order:computed(()=>page()?.sections.map(s=>s.id)||[]),get:(sectionId:string):SectionApi=>{

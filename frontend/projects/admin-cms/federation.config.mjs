@@ -36,6 +36,8 @@ export default withNativeFederation({
     'rxjs/fetch',
     'rxjs/testing',
     'rxjs/webSocket',
+    // Not shared: bundling it lets each app tree-shake to the icons it uses (the full set is 400 KB).
+    '@lucide/angular',
     // Add further packages you don't need at runtime
   ],
 

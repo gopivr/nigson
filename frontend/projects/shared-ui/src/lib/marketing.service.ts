@@ -2,8 +2,8 @@ import {apiFailureDetail} from './api-errors.service';
 import { Injectable, inject, signal } from "@angular/core";
 import { HttpClient, HttpHeaders, HttpErrorResponse } from "@angular/common/http";
 import { Observable, of, from, tap, catchError, map, switchMap, finalize } from "rxjs";
+import { AnalyticsService } from "./analytics/analytics.service";
 import { SessionService } from "./session.service";
-import { GoogleRecaptchaService } from "./google-recaptcha.service";
 
 /** Normalize phone input to strict E.164 (+[1-9][0-9]{7,14}). Returns null if empty, '' if invalid. */
 function normalizeInternationalPhone(rawPhone?: string): string | null {
@@ -46,7 +46,6 @@ export interface EnquiryPayload {
   phone?: string;
   subject: string;
   message: string;
-  antiSpamToken?: string;
 }
 
 /**
@@ -97,7 +96,7 @@ export interface CareerOpportunity {
 export class MarketingService {
   private http = inject(HttpClient);
   private session = inject(SessionService);
-  private recaptcha = inject(GoogleRecaptchaService);
+  private analytics = inject(AnalyticsService, { optional: true });
 
   readonly submittingEnquiry = signal(false);
   readonly submittingDistributor = signal(false);
@@ -124,49 +123,32 @@ export class MarketingService {
     // while experience.lead database stores the full structured details in message and subject.
     const intakeType = (payload.type === 'DISTRIBUTOR' || payload.type === 'QUOTE') ? 'CONTACT' : payload.type;
 
-    return from(payload.antiSpamToken ? Promise.resolve(payload.antiSpamToken) : this.recaptcha.execute("lead_submit")).pipe(
-      switchMap(token => {
-        const body: Record<string, any> = {
-          type: intakeType,
-          name: sanitizeSingleLine(payload.name, 160),
-          email: (payload.email || '').trim().toLowerCase().slice(0, 254),
-          subject: sanitizeSingleLine(payload.subject || 'Commercial Partner Enquiry', 200),
-          message: (payload.message || '').trim(),
-          antiSpamToken: token
-        };
+    const body: Record<string, any> = {
+      type: intakeType,
+      name: sanitizeSingleLine(payload.name, 160),
+      email: (payload.email || '').trim().toLowerCase().slice(0, 254),
+      subject: sanitizeSingleLine(payload.subject || 'Commercial Partner Enquiry', 200),
+      message: (payload.message || '').trim()
+    };
+    if (normalizedPhone) {
+      body['phone'] = normalizedPhone;
+    }
 
-        if (normalizedPhone) {
-          body['phone'] = normalizedPhone;
-        }
+    const headers = new HttpHeaders({
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey
+    });
 
-        const headers = new HttpHeaders({
-          'Content-Type': 'application/json',
-          'Idempotency-Key': idempotencyKey
-        });
-
-        return this.http.post<any>("/api/v1/enquiries", body, { headers }).pipe(
-          map(res => {
-            this.submittingEnquiry.set(false);
-            return { success: true, status: 201, data: res };
-          }),
-          catchError((err: HttpErrorResponse) => {
-            console.error("[MarketingService] submitEnquiry failed:", err);
-            this.submittingEnquiry.set(false);
-            const detail = apiFailureDetail(err, 'Submission error');
-            return of({
-              success: false,
-              status: err.status || 500,
-              error: detail
-            });
-          })
-        );
-      })
-    ).pipe(
-      catchError((error: HttpErrorResponse | Error) => {
+    return this.http.post<any>("/api/v1/enquiries", body, { headers }).pipe(
+      map(res => {
         this.submittingEnquiry.set(false);
-        const detail = error instanceof Error ? error.message
-          : error?.error?.detail || error?.error?.title || error?.message || 'Submission error';
-        return of({ success: false, status: error instanceof Error ? 503 : error.status || 500, error: detail });
+        this.analytics?.generateLead(payload.type === 'QUOTE' ? 'quote' : payload.type === 'DISTRIBUTOR' ? 'partner' : 'contact');
+        return { success: true, status: 201, data: res };
+      }),
+      catchError((err: HttpErrorResponse) => {
+        console.error("[MarketingService] submitEnquiry failed:", err);
+        this.submittingEnquiry.set(false);
+        return of({ success: false, status: err.status || 500, error: apiFailureDetail(err, 'Submission error') });
       })
     );
   }
@@ -182,7 +164,7 @@ export class MarketingService {
 
     return this.http.post("/api/v1/newsletter-subscriptions", body).pipe(
       map(() => true),
-      tap(() => this.subscribingNewsletter.set(false)),
+      tap(() => { this.subscribingNewsletter.set(false); this.analytics?.generateLead('newsletter'); }),
       catchError(err => {
         console.error("[MarketingService] subscribeNewsletter failed:", err);
         this.subscribingNewsletter.set(false);
@@ -244,6 +226,7 @@ export class MarketingService {
     };
 
     return this.http.post<BackendDistributorApplication>("/api/v1/distributor-applications", body, { headers }).pipe(
+      tap(() => this.analytics?.generateLead('partner')),
       finalize(() => this.submittingDistributor.set(false))
     );
   }

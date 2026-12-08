@@ -28,10 +28,28 @@ public final class JdbcCatalogueQueries implements CatalogueQueryRepository {
         // Stock availability is driven by the actual on-hand quantity only (consistent with the admin view,
         // where available > 0 means "In Stock"). Pack size is a purchase multiple, not an availability gate.
         String available=AVAILABLE.replace("l.active AND", "("+stock.locationPredicate()+") AND").replace("b.on_hand-b.reserved-b.allocated>0","b.on_hand-b.reserved-b.allocated>0");
-        var rows=jdbc.query("SELECT p.id,p.name,p.slug,b.name,"+available+",p.revision"+where+" ORDER BY "+sorting+" LIMIT ? OFFSET ?",(r,n)->new CatalogueValues.Summary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),null,r.getBoolean(5),r.getLong(6)),args.toArray());
-        var images=assets.images(rows.stream().map(CatalogueValues.Summary::id).toList());
-        var result=rows.stream().map(v->new CatalogueValues.Summary(v.id(),v.name(),v.slug(),v.brandName(),images.get(v.id()),v.available(),v.revision())).toList();
+        var rows=jdbc.query("SELECT p.id,p.name,p.slug,b.name,"+available+",p.revision"+where+" ORDER BY "+sorting+" LIMIT ? OFFSET ?",(r,n)->new CatalogueValues.Summary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),null,r.getBoolean(5),r.getLong(6),List.of(),List.of()),args.toArray());
+        var ids=rows.stream().map(CatalogueValues.Summary::id).toList();
+        var images=assets.images(ids);var categories=categoriesOf(ids);var skus=skusOf(ids);
+        var result=rows.stream().map(v->new CatalogueValues.Summary(v.id(),v.name(),v.slug(),v.brandName(),images.get(v.id()),v.available(),v.revision(),categories.getOrDefault(v.id(),List.of()),skus.getOrDefault(v.id(),List.of()))).toList();
         return new CatalogueValues.Page<>(result,s.page(),s.size(),total,(total+s.size()-1)/s.size());
+    }
+    /** Active categories per product, in the same order and bound as the product read. */
+    private Map<UUID,List<CatalogueValues.Reference>> categoriesOf(List<UUID> ids){
+        var result=new HashMap<UUID,List<CatalogueValues.Reference>>();if(ids.isEmpty())return result;
+        jdbc.query("SELECT pc.product_id,c.id,c.name FROM commerce.product_category pc JOIN commerce.category c ON c.id=pc.category_id WHERE pc.product_id=ANY(?::uuid[]) AND c.active AND c.deleted_at IS NULL ORDER BY pc.product_id,c.sort_order,c.id",p->p.setArray(1,p.getConnection().createArrayOf("uuid",ids.toArray())),(org.springframework.jdbc.core.RowCallbackHandler)r->{var list=result.computeIfAbsent(r.getObject(1,UUID.class),k->new ArrayList<>());if(list.size()<100)list.add(new CatalogueValues.Reference(r.getObject(2,UUID.class),r.getString(3)));});
+        return result;
+    }
+    /** Active SKUs per product with the same availability rule as the product read, in one stock query. */
+    private Map<UUID,List<CatalogueValues.Sku>> skusOf(List<UUID> ids){
+        var result=new HashMap<UUID,List<CatalogueValues.Sku>>();if(ids.isEmpty())return result;
+        var availability=stock.products(ids);
+        jdbc.query("SELECT s.product_id,s.id,s.code,s.variant_name,s.unit,s.pack_size FROM commerce.sku s WHERE s.product_id=ANY(?::uuid[]) AND s.active AND s.deleted_at IS NULL ORDER BY s.product_id,s.id",p->p.setArray(1,p.getConnection().createArrayOf("uuid",ids.toArray())),(org.springframework.jdbc.core.RowCallbackHandler)r->{
+            var list=result.computeIfAbsent(r.getObject(1,UUID.class),k->new ArrayList<>());if(list.size()>=100)return;
+            UUID sku=r.getObject(2,UUID.class);var current=availability.get(sku);
+            list.add(new CatalogueValues.Sku(sku,r.getString(3),r.getString(4),r.getString(5),r.getBigDecimal(6).stripTrailingZeros().toPlainString(),current!=null&&!current.status().equals("OUT_OF_STOCK"),current));
+        });
+        return result;
     }
     public CatalogueValues.Product product(UUID id,String market){
         market(market);if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM commerce.product p WHERE p.id=? AND "+ELIGIBLE+")",Boolean.class,id,market)))throw new Problem.Failure(ProblemCode.NOT_FOUND);

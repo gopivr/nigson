@@ -477,6 +477,15 @@
     "phase": 1
   },
   {
+    "api": "API-248",
+    "method": "POST",
+    "path": "/internal/v1/carrier/coverage",
+    "owner": "integration",
+    "client": "nigson-commerce",
+    "scope": "carrier.quote_WITH_SIGNED_ACTOR",
+    "phase": 1
+  },
+  {
     "api": "API-187",
     "method": "POST",
     "path": "/internal/v1/communication-verifications/{id}/notification-context",

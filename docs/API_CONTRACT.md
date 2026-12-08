@@ -224,7 +224,7 @@ Implemented API-013–025/149 catalogue behavior, current-role policy, publicati
 - **Path parameters:** None; section13 common UUID/identifier types.
 - **Query:** market:code required; q:string<=200; categoryId,brandId:UUID optional; productType:string optional; page,size,sort
 - **Request:** `none`.
-- **Response:** `Page<ProductSummaryDTO{id:UUID,name:string,slug:string,brandName:string|null,imageUrl:HTTPS|null,available:boolean,revision:int64}>`.
+- **Response:** `Page<ProductSummaryDTO{id:UUID,name:string,slug:string,brandName:string|null,imageUrl:HTTPS|null,available:boolean,revision:int64,categories:CatalogueReference[],skus:CatalogueSku[]}>`.
 - **Statuses:** 200 success; common section13 errors;202 for explicitly uncertain/queued external actions.
 - **Validation / business rules:** Only ACTIVE products in enabled market with explicit eligibility; no wholesale prices. A configured but disabled market returns422 MARKET_RULE_VIOLATION; an unknown market returns404.
 - **Events:** None directly; owned audit/history where applicable.
@@ -1333,7 +1333,7 @@ Implemented API-013–025/149 catalogue behavior, current-role policy, publicati
 - **Headers:** section12; CSRF on cookie mutations, If-Match on versioned commands, Idempotency-Key on creates/external side effects; provider callback uses its signature header and exact content type.
 - **Path parameters:** None; section13 common UUID/identifier types.
 - **Query:** None; reject unknown parameters.
-- **Request:** `{type:CONTACT|COMPLAINT,name:string,email:Email,phone?:string,subject:string,message:string[1..10000],antiSpamToken:string}`.
+- **Request:** `{type:CONTACT|COMPLAINT,name:string,email:Email,phone?:string,subject:string,message:string[1..10000]}`. No anti-spam token: abuse is bounded by the per-source database rate limit.
 - **Response:** `{id:UUID,state:NEW,receivedAt:Instant}`.
 - **Statuses:** 201 success; common section13 errors;202 for explicitly uncertain/queued external actions.
 - **Validation / business rules:** Rate limit and anti-spam; store primary record before notification; no unapproved marketing subscription.
@@ -2769,6 +2769,14 @@ ADR-016: private response includes required accountHash (lowercase SHA256) froze
 
 ADR-016: X-Nigson-Carrier-Account-SHA256 is the actual configured adapter identity, bound to the durable quote command hash. Commerce requires one valid header matching explicit server configuration and freezes it in owned snapshots. Account rotation cannot replay an old fee or overwrite a quote account. Credentials, account numbers and browser account selections are not part of this protocol.
 
+### API-248 POST /internal/v1/carrier/coverage
+
+Private `nigson-commerce` workload with `carrier.quote_WITH_SIGNED_ACTOR` and a signed actor. Body: closed NG destination `{line1, line2?, city, region?, postalCode?, countryCode, latitude?, longitude?}`; no recipient name or phone. Uses saved coordinates or the configured geocoder, then a read-only PandaGo quote from the configured outlet. Returns `{status: DELIVERABLE|NOT_SERVICEABLE, checkedAt}` with the carrier mode and account headers. A definite provider 422 is `NOT_SERVICEABLE`; outages and uncertain responses are 503. Nothing is stored, reserved or booked.
+
+### API-249 POST /api/v1/me/addresses/{id}/delivery-coverage
+
+CUSTOMER, CSRF, no query or body. Owned address in the current organization context. Calls API-248 outside any transaction and stores `{status, checkedAt}` against the exact address version, carrier mode and account; reused for 24 hours and invalidated by any address edit. Returns `{addressId, addressVersion, status: DELIVERABLE|NOT_SERVICEABLE|NOT_LOCATED, checkedAt}`. `NOT_LOCATED` means no pin and geocoding failed. Provider outages return 503 and are never stored.
+
 ### API-183 POST /api/v1/me/communication-destinations
 
 - **Service / module / phase:** experience / consent / BP1.
@@ -3124,7 +3132,7 @@ Closed fields below take precedence over shorthand ...request/plus/as API notati
 | PriceDTO | {skuId:UUID,unitAmount:Money,currency:ISO4217,minimumQuantity:Quantity,packMultiple:Quantity,priceBookRevision:int64,validUntil:Instant} |
 | ProductAdminDTO | {ProductDTO fields,status:DRAFT\|ACTIVE\|ARCHIVED,version:int64}; assets include AssetDTO under staff-only policy |
 | ProductDTO | {id:UUID,name:string,slug:string,description:string,specifications:object,brand:{id:UUID,name:string}\|null,categories:[{id:UUID,name:string}],skus:[{id:UUID,code:string,variantName:string,unit:string,packSize:Quantity,available:boolean}],assets:[{id:UUID,purpose:string,url:HTTPS}],revision:int64} |
-| ProductSummaryDTO | {id:UUID,name:string,slug:string,brandName:string\|null,imageUrl:HTTPS\|null,available:boolean,revision:int64} |
+| ProductSummaryDTO | {id:UUID,name:string,slug:string,brandName:string\|null,imageUrl:HTTPS\|null,available:boolean,revision:int64,categories:CatalogueReference[],skus:CatalogueSku[]} |
 | ProfileDTO | {id:UUID,displayName:string,email:string,emailVerified:boolean,phone:string\|null,locale:string,version:int64} |
 | PromotionRuleDTO | {id:UUID,code:string,kind:PromotionKind,marketId:UUID,startsAt:Instant,endsAt:Instant,parameters:PromotionParameters,eligibility:PromotionEligibility,stackingPolicy:EXCLUSIVE\|STACKABLE,enabled:boolean,revision:int64,version:int64} |
 | ProofDTO | {eligible:boolean,reasonCode:string,revision:int64} |

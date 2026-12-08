@@ -39,7 +39,10 @@ public final class ProductService {
         var response=commands.executeLocal(actor.party().toString(),"API-019",key,canonical,db->{
             locks(actor,"CONTENT_PUBLISHER");var before=products.find(id,true);if(before.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
             String target=action.equals("PUBLISH")?"ACTIVE":"ARCHIVED";
-            if(!before.status().equals(target)){
+            // Publishing is also how newly CLEAN assets are promoted to PUBLISHED.  An
+            // already-active product may receive an image later, so PUBLISH must not
+            // become a no-op merely because its product state is already ACTIVE.
+            if(!before.status().equals(target)||target.equals("ACTIVE")){
                 if(target.equals("ACTIVE")){
                     if(!products.publicationReady(id))throw new Problem.Failure(ProblemCode.CATALOGUE_RULE_VIOLATION);
                     if(before.input().divisionCode()!=null||!before.input().specifications().isEmpty())products.rules().specifications(before.input().divisionCode(),before.input().specifications());

@@ -46,6 +46,11 @@ public final class JdbcSessionTrust implements SessionStore {
         if(record.loginAt().isAfter(now.plusSeconds(5))||!now.isBefore(record.absoluteExpiry()))throw ActorAssertion.denied();
         tx.executeWithoutResult(s->{int changed=jdbc.update("DELETE FROM commerce.spring_session WHERE session_id=? AND expiry_time>? AND NOT EXISTS (SELECT 1 FROM commerce.spring_session_attributes a WHERE a.session_primary_id=commerce.spring_session.primary_id )",checked(oldSession),now.toEpochMilli());if(changed!=1)throw ActorAssertion.denied();insert(primary,id,now,record.party().toString(),earlier(now.plusSeconds(1800),record.absoluteExpiry()));attribute(primary,"nigson.identity",encoded);evidence(record.party(),com.nigson.shared.problem.AuditValues.Action.SESSION_LOGIN,id);});return id;
     }
+    public String startGuest(SessionRecord record) {
+        if(record==null||!record.guest())throw ActorAssertion.denied();byte[] encoded=codec.encode(record);String id=UUID.randomUUID().toString(),primary=UUID.randomUUID().toString();Instant now=clock.instant();
+        if(record.loginAt().isAfter(now.plusSeconds(5))||!now.isBefore(record.absoluteExpiry()))throw ActorAssertion.denied();
+        tx.executeWithoutResult(s->{insert(primary,id,now,record.party().toString(),earlier(now.plusSeconds(1800),record.absoluteExpiry()));attribute(primary,"nigson.identity",encoded);evidence(record.party(),com.nigson.shared.problem.AuditValues.Action.SESSION_LOGIN,id);});return id;
+    }
     public SessionRecord read(String sessionId,boolean touch) {
         Row row=row(sessionId,"nigson.identity");if(row==null)throw ActorAssertion.denied();SessionRecord record=(SessionRecord)codec.decode(row.bytes());Instant now=clock.instant();
         if(record.tokenState()!=SessionRecord.TokenState.READY)throw ActorAssertion.denied();

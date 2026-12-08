@@ -1,10 +1,8 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { HttpClient, HttpParams } from "@angular/common/http";
-import { Observable, from, of } from "rxjs";
+import { Observable, of } from "rxjs";
 import { catchError, finalize, map, switchMap, tap } from "rxjs/operators";
 import { SessionService } from "./session.service";
-import { GoogleRecaptchaService } from "./google-recaptcha.service";
-import { normalizePhoneNumber } from "./phone-number";
 
 export interface QuoteRequestPayload {
   marketId: string;
@@ -58,7 +56,6 @@ export interface AcceptedQuoteCheckout {
 export class QuoteService {
   private http = inject(HttpClient);
   private session = inject(SessionService);
-  private recaptcha = inject(GoogleRecaptchaService);
 
   readonly quotes = signal<QuoteRequestHistoryItem[]>([]);
   readonly loading = signal(false);
@@ -90,7 +87,6 @@ export class QuoteService {
     const cleanedEmail = (payload.contact?.email || '').trim().toLowerCase().slice(0, 254);
     const rawPhone = (payload.contact?.phone || '').trim();
     const cleanedPhone = rawPhone ? rawPhone.slice(0, 32) : undefined;
-    const normalizedPhone = rawPhone ? normalizePhoneNumber(rawPhone) : null;
 
     // Submit the exact API contract. SKU and quantity are already first-class
     // product fields and must not be duplicated into the free-text message.
@@ -128,41 +124,6 @@ export class QuoteService {
     if (csrf) {
       directHeaders['X-CSRF-TOKEN'] = csrf;
     }
-
-    const productLine = payload.productName || 'Catalogue Product';
-    const skuCode = payload.skuCode || payload.products?.[0]?.skuId || 'N/A';
-    const qty = payload.products?.[0]?.quantity || '1';
-    const structuredSuffix = ` — Product: ${productLine}; SKU: ${skuCode}; Quantity: ${qty}; [Product SKU: ${skuCode} | Qty: ${qty}]`;
-    const fallbackMessage = (fullMessage + structuredSuffix).slice(0, 10000);
-    const fallback$ = from(
-      this.recaptcha.execute('lead_submit').catch(() => 'local-dev-recaptcha-override')
-    ).pipe(
-      switchMap(token => {
-        const enquiryBody: Record<string, any> = {
-          type: 'QUOTE',
-          name: cleanedName,
-          email: cleanedEmail,
-          subject: (payload.subject || `Quote request - ${productLine}`).trim().slice(0, 200),
-          message: fallbackMessage,
-          antiSpamToken: token || 'local-dev-recaptcha-override'
-        };
-        if (normalizedPhone) {
-          enquiryBody['phone'] = normalizedPhone;
-        }
-
-        return this.http.post<any>('/api/v1/enquiries', enquiryBody, {
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': crypto.randomUUID()
-          }
-        }).pipe(
-          map(res => ({
-            leadId: res?.id || crypto.randomUUID(),
-            state: 'NEW' as const
-          }))
-        );
-      })
-    );
 
     // Quote requests must remain structured. Do not silently downgrade them to
     // a generic enquiry, otherwise SKU and quantity are lost for Admin offers.

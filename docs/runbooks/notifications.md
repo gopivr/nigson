@@ -1,6 +1,6 @@
 # Commerce notification operations
 
-API-122 supplies minimal current order/email context to exact integration notification.read workload JWTs. An inactive or unverified recipient fails closed. Integration validates the allowed job/type/order; this endpoint grants no consent and sends no message. Integration must call experience API-127 immediately before sending; unavailable eligibility suppresses/fails dispatch rather than allowing it. The residual withdrawal race after provider acceptance is recorded by the sender. No cross-owner SQL.
+API-122 supplies minimal current order/email context to exact integration notification.read workload JWTs. An inactive or blank recipient, or an account whose email Keycloak has not verified, fails closed; an ADR-038 guest receipt address qualifies for that order's transactional emails. Integration validates the allowed job/type/order; this endpoint grants no consent and sends no message. Integration must call experience API-127 immediately before sending; unavailable eligibility suppresses/fails dispatch rather than allowing it. The residual withdrawal race after provider acceptance is recorded by the sender. No cross-owner SQL.
 
 API-133 accepts exact notification.write workload JWTs and immutable SENT/FAILED/SUPPRESSED/UNKNOWN outcomes. Browser idempotency and durable job/state keys both deduplicate. Job UUID cannot be rebound to another order. Same-state contradictory reference409; late states are retained as history. SENT indicates provider acceptance, never order delivery. Owned audit and acknowledgement commit atomically. Failed work remains visible to OPERATIONS through API-163's integration-owned job view. Existing receipt ledgers retain minimal state/key/resource/hash; raw provider references and messages are not copied into audit. No purge job or retention approval is introduced; preserve business dedup when retention is eventually approved.
 
@@ -36,3 +36,52 @@ The dedicated request HMAC key uses `NIGSON_MESSAGING_REQUEST_KEY_REVISION` and 
 The worker claims paired owner rows briefly, reads API-187 outside the transaction, then commits SUBMITTING and the keyed digest before the single unlocked Twilio POST. Uncertain acceptance remains UNKNOWN. Only an already saved SID permits GET reconciliation; a missing SID never grants a fresh send. Expired source context, source denial, stale generation, post-cutoff source events, account/mode/template drift, or missing paired intent fail closed. Each transition has an audit record; safe metrics omit recipient and rendered content. API-190 inbound WhatsApp remains pending.
 
 Signed inbound WhatsApp and private staff reply (MSG-001 APIs 190 and 192–194, offline implementation; live activation NOT_RUN): inbound is disabled by default with `NIGSON_MESSAGING_INBOUND_ENABLED=false`; API-192/193 are disabled by default with `NIGSON_MESSAGING_STAFF_REPLY_ENABLED=false`, and the separate worker also requires `NIGSON_MESSAGING_STAFF_REPLY_WORKER_ENABLED=true`. Both paths require `NIGSON_SECURITY_ENABLED=true`, explicit Twilio account/token and messaging-service credentials, a registered `NIGSON_TWILIO_WHATSAPP_FROM`, and a configured status callback URL. Production callbacks use exact HTTPS URLs. Inbound additionally requires `NIGSON_TWILIO_WHATSAPP_PUBLIC_URL` and explicit `NIGSON_INBOUND_RETENTION_DAYS` (1–3650), the shared Experience phone HMAC key/version, and a distinct inbound AES key. Local/test may use `NIGSON_INBOUND_LOCAL_CIPHER_KEY`; other environments require KMS-wrapped material with purpose `nigson-experience-inbound`, kind `cipher`, and explicit revision. Staff reply requires a nonempty closed `NIGSON_MESSAGING_STAFF_REPLY_TEMPLATES` allowlist (currently only `STAFF_LEAD_REPLY`), the explicitly approved revision in `NIGSON_MESSAGING_STAFF_REPLY_TEMPLATE_REVISION`, the exact approved Twilio Content SID in `NIGSON_MESSAGING_STAFF_REPLY_PROVIDER_TEMPLATE_ID`, a revisioned 32-byte context cipher key (`NIGSON_MESSAGING_STAFF_REPLY_LOCAL_CIPHER_KEY` in local/test or KMS-wrapped material with purpose `nigson-integration-notification`, kind `staff-reply-cipher` elsewhere), and the independently revisioned request-HMAC key. The reply worker also requires `NIGSON_MESSAGING_STAFF_REPLY_APPROVAL`, an explicit operator/configuration gate, and a bounded `NIGSON_MESSAGING_STAFF_REPLY_WORKER_DELAY_MS`; configure the same creation-generation/locale, Integration workload identity, Experience private URL, and public status callback URL used by the notification worker. Production fails closed and must use real Twilio credentials, approved sender/template/account metadata, and KMS; never forward dummy credentials to Twilio. The inbound callback verifies all form fields against the configured URL before a single Experience transaction; STOP/UNSUBSCRIBE suppress the phone/channel and HELP returns fixed static TwiML. API-194 releases a verified inbound/consented phone only to Integration for a freshly signed SALES actor; Commerce API-192 validates its server-side session and CSRF then signs separate API-194 and API-193 actor assertions, while Integration API-193 persists an idempotent encrypted dispatch intent. The unlocked worker rechecks API-205 immediately before the one provider create and preserves UNKNOWN after uncertain acceptance. A scheduled bounded erasure clears inbound sender/body ciphertext at `retention_until`, retaining only keyed sender hash, provider SID and disposition for deduplication. Live activation and genuine provider qualification remain NOT_RUN until sender/account/template/key/retention inputs and provider credentials are supplied.
+
+## Order and shipping emails (ADR-038)
+
+Integration sends three transactional emails from `no-reply@nigson.com` through the Amazon SES API.
+It uses its task role; no SMTP password is involved.
+
+- **Order received.** Cash-on-delivery orders only, triggered by `order.pending.v1`.
+- **Payment received.** Online payments only, triggered by `order.paid.v1`.
+- **On its way.** Triggered by `shipment.changed.v1` with status `SHIPPED`. Includes the PandaGo
+  tracking link. The worker waits up to 30 minutes for the link, then sends without it.
+
+Configuration (Terraform sets all of it when `order_email_enabled = true`):
+
+| Setting | Value |
+|---|---|
+| `NIGSON_ORDER_EMAIL_ENABLED` | `true` to start intake and the worker (default `false`) |
+| `NIGSON_ORDER_EMAIL_FROM` | sender; must equal the foundation `email_from` and the IAM `ses:FromAddress` condition |
+| `NIGSON_ORDER_EMAIL_FROM_NAME` | display name, `Nigson` |
+| `NIGSON_SES_CONFIGURATION_SET` | `<prefix>-transactional` (TLS required, bounce/complaint suppression) |
+| `NIGSON_PUBLIC_SITE_URL` | storefront origin for the My orders and contact links |
+| `NIGSON_ORDER_EMAIL_WORKER_DELAY_MS` | poll delay, 1000 to 300000 (default 15000) |
+
+The service also needs `NIGSON_SECURITY_ENABLED`, `NIGSON_EVENTS_ENABLED`, `AWS_REGION`,
+`NIGSON_COMMERCE_BASE_URL` and the Integration workload client secret. Enabling the feature
+anywhere else fails at startup; there is no local or mock transport.
+
+Before customers receive mail:
+
+1. The `nigson.com` SES identity must be verified (DKIM CNAMEs from the foundation output).
+2. The SES account must have production access: SES console → Account dashboard →
+   Request production access, transactional use case. While in the sandbox, SES refuses
+   unverified recipients and those emails end FAILED (`EMAIL_REJECTED`).
+
+Operations:
+
+- State is in `integration.order_email`: one row per business key
+  `order-email:<KIND>:<order or shipment id>`.
+- `stage` values: PENDING → SUBMITTING → SENT, or SUPPRESSED / FAILED / UNKNOWN. `error_code`
+  says why: `NOT_APPLICABLE`, `RECIPIENT_INELIGIBLE`, `ORDER_CANCELLED`, `TRACKING_PENDING`,
+  `CONTEXT_UNAVAILABLE`, `EMAIL_THROTTLED`, `EMAIL_REJECTED`, `PROVIDER_OUTCOME_UNKNOWN`.
+- UNKNOWN means SES may have accepted the message. It is never resent automatically. Check the
+  SES sending statistics and the customer before any manual follow-up.
+- Outcomes are recorded with Commerce through API-133. The metric is `nigson.order.emails`,
+  tagged by `stage`. Logs and audit never contain the recipient, name or body.
+- Changing the wording means a code change to `OrderEmailTemplates` and a new
+  `TEMPLATE_REVISION`. The revision is stored on each submitted row.
+- Live SES sending has not been run from this repository (NOT_RUN). Unit tests cover the
+  wording and the state machine against a stateful SES simulator. The database tests need
+  `NIGSON_TEST_JDBC_URL`.

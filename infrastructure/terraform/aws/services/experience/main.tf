@@ -35,6 +35,8 @@ module "experience" {
     NIGSON_EVENT_DLQ            = local.queue.dlq_url
     NIGSON_COMMERCE_PRIVATE_URL = "http://commerce.${local.p.namespace_name}:8081"
     NIGSON_PUBLIC_WEB_BASE_URL  = "https://${local.p.zone_name}"
+    # Staff links in lead/quote notification context point at this site.
+    NIGSON_LEAD_ADMIN_BASE_URL = "https://${local.p.zone_name}"
     # CMS publication: content is published to the NG market, and published links may
     # only point to this site or the reviewed hosts in content_allowed_hosts.
     NIGSON_CONTENT_MARKET_CODES  = "NG"
@@ -56,10 +58,12 @@ module "experience" {
     NIGSON_FILES_ENABLED        = "true"
     NIGSON_S3_QUARANTINE_BUCKET = local.p.buckets["quarantine"].name
     NIGSON_S3_PUBLIC_BUCKET     = local.p.buckets["public-media"].name
-    NIGSON_S3_PRIVATE_BUCKET    = local.p.buckets["private-assets"].name
-    NIGSON_S3_KMS_KEY           = local.p.files_kms_key
-    NIGSON_FILES_SCAN_MODE      = local.scanned ? "scan" : "none"
-    NIGSON_FILES_SCAN_ENABLED   = local.scanned ? "true" : "false"
+    # CloudFront /media/* serves the public-media bucket; CMS images get permanent URLs under it.
+    NIGSON_PUBLIC_ASSET_BASE_URL = "https://${local.p.zone_name}/media/"
+    NIGSON_S3_PRIVATE_BUCKET     = local.p.buckets["private-assets"].name
+    NIGSON_S3_KMS_KEY            = local.p.files_kms_key
+    NIGSON_FILES_SCAN_MODE       = local.scanned ? "scan" : "none"
+    NIGSON_FILES_SCAN_ENABLED    = local.scanned ? "true" : "false"
   }
   settings = var.settings
   secrets = merge(

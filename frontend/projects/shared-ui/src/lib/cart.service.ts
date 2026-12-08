@@ -3,6 +3,22 @@ import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { Observable, of, tap, catchError, switchMap, map, forkJoin, finalize, shareReplay } from "rxjs";
 import {stockFromSku} from './stock-status.component';
 import { SessionService } from "./session.service";
+import { AnalyticsService, trackedLine } from "./analytics/analytics.service";
+
+/**
+ * Whether the shopper must review a line's current server terms. A shown price that differs
+ * triggers review. Minimum and pack are compared only once the cart has loaded them: on a
+ * first add they are still unknown, so the first server terms are not a "change".
+ */
+export function confirmedPriceChanged(old: Pick<CartLineItem, 'unitPriceMinorUnits' | 'minimumQuantity' | 'packMultiple'> | undefined, amount: number, minimum: number, pack: number): boolean {
+  if (!old) return false;
+  if (old.unitPriceMinorUnits > 0 && old.unitPriceMinorUnits !== amount) return true;
+  const termsKnown = Number.isFinite(old.minimumQuantity) && Number.isFinite(old.packMultiple);
+  return termsKnown && (old.minimumQuantity !== minimum || old.packMultiple !== pack);
+}
+
+/** Tab-scoped copy of a guest cart, re-added to the account cart after sign-in. */
+const GUEST_LINES_KEY = "nigson_guest_cart_lines";
 
 export interface CartLineItem {
   stock?:number;stockStatus?:string;
@@ -65,6 +81,7 @@ export interface SkuMetadata {
 export class CartService {
   private http = inject(HttpClient);
   private session = inject(SessionService);
+  private analytics = inject(AnalyticsService, { optional: true });
 
   readonly items = signal<CartLineItem[]>([]);
   readonly savedItems = signal<CartLineItem[]>([]);
@@ -143,11 +160,18 @@ export class CartService {
     effect(() => {
       const isAuth = this.session.authenticated();
       const uid = this.session.userId();
+      const guest = this.session.guest();
       if (isAuth && uid) {
         this.handleUserLogin(uid);
-      } else if (!isAuth) {
+      } else if (guest) {
+        this.loadCart().subscribe();
+      } else if (this.session.sessionLoaded()) {
         this.handleUserLogout();
       }
+    });
+    effect(() => {
+      this.items();
+      if (this.session.guest() && !this.loading()) this.rememberGuestLines();
     });
   }
 
@@ -156,7 +180,33 @@ export class CartService {
   }
 
   private handleUserLogin(userId: string) {
-    this.loadCart().subscribe();
+    this.loadCart().subscribe(() => this.restoreGuestLines());
+  }
+
+  /**
+   * A guest who signs in gets a new account session (the guest session ends at login),
+   * so the guest's cart lines are remembered for this tab and added to the account cart.
+   */
+  private rememberGuestLines() {
+    if (!this.session.guest()) return;
+    const lines = this.items().map(i => ({ skuId: i.skuId, quantity: i.quantity })).filter(l => l.skuId && l.quantity > 0);
+    try {
+      if (lines.length) sessionStorage.setItem(GUEST_LINES_KEY, JSON.stringify(lines.slice(0, 50)));
+      else sessionStorage.removeItem(GUEST_LINES_KEY);
+    } catch { /* storage may be unavailable */ }
+  }
+
+  private restoreGuestLines() {
+    let lines: Array<{ skuId: string; quantity: number }> = [];
+    try {
+      lines = JSON.parse(sessionStorage.getItem(GUEST_LINES_KEY) || '[]');
+      sessionStorage.removeItem(GUEST_LINES_KEY);
+    } catch { return; }
+    if (!Array.isArray(lines)) return;
+    const missing = lines.filter(l => typeof l?.skuId === 'string' && /^[0-9a-fA-F-]{36}$/.test(l.skuId) && Number.isInteger(l.quantity) && l.quantity > 0
+      && !this.items().some(i => i.skuId === l.skuId));
+    // Sequential: every line change needs the cart version returned by the previous one.
+    missing.reduce((chain, line) => chain.pipe(switchMap(() => this.addItem(line.skuId, line.quantity))), of<CartSummary | null>(null)).subscribe();
   }
 
   private handleUserLogout() {
@@ -250,7 +300,7 @@ export class CartService {
   }
 
   ensureCart(): Observable<string | null> {
-    if (!this.session.authenticated()) return of(null);
+    if (!this.session.canShop()) return of(null);
     return this.createNewCart();
   }
 
@@ -281,7 +331,7 @@ export class CartService {
   }
 
   loadCart(): Observable<CartSummary | null> {
-    if (!this.session.authenticated()) {
+    if (!this.session.canShop()) {
       this.items.set([]);
       this.cartId.set(null);
       return of(null);
@@ -333,9 +383,17 @@ export class CartService {
   }
 
   addItem(skuId: string, quantity = 1, details?: { sku?: string; productId?: string; name?: string; category?: string; priceMinor?: number; image?: string }): Observable<CartSummary | null> {
-    if (!this.session.authenticated()) {
-      this.session.signIn(window.location.pathname);
-      return of(null);
+    if (!this.session.canShop()) {
+      // No sign-in wall: start a guest-checkout session, then add the item.
+      this.syncing.set(true);
+      return this.session.ensureShopper().pipe(switchMap(ready => {
+        this.syncing.set(false);
+        if (!ready) {
+          this.pricingError.set('We could not start your cart. Please try again.');
+          return of(null);
+        }
+        return this.addItem(skuId, quantity, details);
+      }));
     }
 
     // Persist rich metadata for this SKU
@@ -378,6 +436,8 @@ export class CartService {
             this.cartVersion.set(cart.version);
             this.items.set(mapped);this.pricingError.set(null);
             this.syncing.set(false);
+            const added = mapped.find(line => line.skuId === skuId || line.sku === skuId);
+            this.analytics?.addToCart({ id: skuId, sku: added?.sku || details?.sku, name: added?.name || details?.name, category: added?.categoryName || details?.category, priceMinor: added?.unitPriceMinorUnits ?? details?.priceMinor, quantity });
             return {
               cartId: cart.id,
               items: mapped,
@@ -398,7 +458,7 @@ export class CartService {
   }
 
   updateQty(lineIdOrSku: string, quantity: number): Observable<CartSummary | null> {
-    if (!this.session.authenticated() || !this.cartId()) {
+    if (!this.session.canShop() || !this.cartId()) {
       return of(null);
     }
     if (quantity <= 0) {
@@ -453,7 +513,7 @@ export class CartService {
   }
 
   removeItem(lineOrSkuId: string): Observable<CartSummary | null> {
-    if (!this.session.authenticated() || !this.cartId()) {
+    if (!this.session.canShop() || !this.cartId()) {
       return of(null);
     }
     const currentItems = this.items();
@@ -478,6 +538,7 @@ export class CartService {
       `/api/v1/carts/${this.cartId()}/lines/${targetSkuId}`,
       { headers, observe: 'response' }
     ).pipe(
+      tap(() => this.analytics?.removeFromCart(trackedLine(it))),
       switchMap(() => this.loadCart()),
       catchError(err => {
         console.warn('[CartService] removeItem database error:', err);
@@ -539,7 +600,7 @@ export class CartService {
         const minimum = Number(price.minimumQuantity), pack = Number(price.packMultiple);
         if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isFinite(minimum) || !Number.isFinite(pack) || pack <= 0) throw new Error('Invalid current price');
         const old = previous.find(i => i.skuId === line.skuId);
-        if (old && (old.unitPriceMinorUnits !== amount || old.minimumQuantity !== minimum || old.packMultiple !== pack)) this.reviewRequired.set(true);
+        if (confirmedPriceChanged(old, amount, minimum, pack)) this.reviewRequired.set(true);
         const valid = line.quantity >= minimum && Math.abs(line.quantity / pack - Math.round(line.quantity / pack)) < 0.000001;
         return { ...line, unitPriceMinorUnits: amount, minimumQuantity: minimum, packMultiple: pack, purchaseError: valid ? undefined : `Minimum ${minimum} units, in multiples of ${pack}. Update the quantity before checkout.` };
       }),

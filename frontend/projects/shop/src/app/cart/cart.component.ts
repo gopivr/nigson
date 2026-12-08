@@ -3,16 +3,16 @@ import { CommonModule } from '@angular/common';
 import { RouterLink, Router } from '@angular/router';
 import { 
   LucideTrash2, LucideShoppingBag, 
-  LucideShieldCheck, LucideTruck, LucideArrowRight, LucideLock 
+  LucideShieldCheck, LucideTruck, LucideArrowRight
 } from '@lucide/angular';
-import { CartService, CatalogService, ShopService, SessionService, QtyStepperComponent } from 'shared-ui';
+import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService, SessionService, QtyStepperComponent } from 'shared-ui';
 
 @Component({
   selector: 'app-cart',
   standalone: true,
   imports: [
     CommonModule, RouterLink, LucideTrash2, 
-    LucideShoppingBag, LucideShieldCheck, LucideTruck, LucideArrowRight, LucideLock, QtyStepperComponent
+    LucideShoppingBag, LucideShieldCheck, LucideTruck, LucideArrowRight, QtyStepperComponent
   ],
   template: `
     <div class="min-h-[70vh] bg-background">
@@ -106,7 +106,7 @@ import { CartService, CatalogService, ShopService, SessionService, QtyStepperCom
                         >
                           {{ item.name }}
                         </a>
-                        <p class="mt-1 text-sm text-muted-ink">Unit price {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits) : 'Price from Commerce' }}</p>
+                        <p class="mt-1 text-sm text-muted-ink">Unit price {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits) : 'Price at checkout' }}</p>
                       </div>
                       <p class="text-lg font-bold text-[#D62828] whitespace-nowrap">
                         {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits * item.quantity) : 'Quote required' }}
@@ -161,10 +161,9 @@ import { CartService, CatalogService, ShopService, SessionService, QtyStepperCom
                   Please select at least one item above to proceed to checkout.
                 </div>
 
-                <div *ngIf="!session.authenticated()" class="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-800 flex items-center gap-2">
-                  <svg lucideLock class="h-4 w-4 text-amber-700 shrink-0"></svg>
-                  <span>Sign in is required at checkout to bind warranty and complete your order.</span>
-                </div>
+                <p *ngIf="!session.authenticated()" class="mt-4 text-xs text-muted-ink">
+                  No account needed: check out as a guest with your name, phone, email and delivery address.
+                </p>
 
                 <button
                   (click)="proceedToCheckout()"
@@ -173,8 +172,7 @@ import { CartService, CatalogService, ShopService, SessionService, QtyStepperCom
                   aria-label="Proceed to Checkout"
                   class="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand text-white py-3.5 text-sm font-semibold hover:bg-brand-deep disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  <ng-container *ngIf="session.authenticated()">Proceed to Checkout ({{ cart.selectedItems().length }}) <svg lucideArrowRight class="h-4 w-4"></svg></ng-container>
-                  <ng-container *ngIf="!session.authenticated()"><svg lucideLock class="h-4 w-4"></svg> Sign in to Checkout</ng-container>
+                  Proceed to Checkout ({{ cart.selectedItems().length }}) <svg lucideArrowRight class="h-4 w-4"></svg>
                 </button>
                 
                 <div class="mt-5 grid grid-cols-2 gap-3 text-[11px] text-muted-ink">
@@ -194,7 +192,8 @@ import { CartService, CatalogService, ShopService, SessionService, QtyStepperCom
   `
 })
 export class CartComponent implements OnInit {
-  ngOnInit(): void { this.cart.loadCart().subscribe(); }
+  private analytics = inject(AnalyticsService, { optional: true });
+  ngOnInit(): void { this.cart.loadCart().subscribe(() => this.analytics?.viewCart(this.cart.items().map(trackedLine))); }
   shop = inject(ShopService);
   cart = inject(CartService);
   catalog = inject(CatalogService);

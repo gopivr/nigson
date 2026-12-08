@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { catchError, of } from 'rxjs';
-import { CmsService, SessionService, ContentRevisionEdit, PageContent, SectionContent, SectionDef } from 'shared-ui';
+import { CmsService, SessionService, ContentRevisionEdit, PageContent, SectionContent, SectionDef, ImageFieldComponent } from 'shared-ui';
 import {
   LucidePlus, LucidePencil, LucideGlobe, LucideSave,
   LucideEye, LucideEyeOff, LucideGripVertical, LucideCheckCircle2, LucideChevronRight,
@@ -16,7 +16,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
   selector: 'app-visual-home-editor',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, RouterModule,
+    CommonModule, FormsModule, RouterModule, ImageFieldComponent,
     LucidePlus, LucidePencil, LucideGlobe, LucideSave,
     LucideEye, LucideEyeOff, LucideGripVertical, LucideCheckCircle2, LucideChevronRight,
     LucideExternalLink, LucideRefreshCw, LucideHeading, LucideList, LucideArrowLeft
@@ -233,16 +233,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
                 <!-- Cover Image -->
                 <div class="space-y-1">
                   <label class="text-[11px] font-bold uppercase tracking-wider text-gray-500">Cover Image</label>
-                  <div class="flex items-center gap-2">
-                    <input
-                      type="text"
-                      [(ngModel)]="art.image"
-                      class="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-mono text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none"
-                    />
-                    <div class="h-9 w-12 shrink-0 overflow-hidden rounded-md border border-gray-200 bg-gray-100">
-                      <img [src]="art.image || '/assets/blog-market.jpg'" class="h-full w-full object-cover" />
-                    </div>
-                  </div>
+                  <ui-image-field label="Cover image" [value]="art.image" (valueChange)="art.image = $event"></ui-image-field>
                   <!-- Quick presets -->
                   <div class="flex flex-wrap gap-1.5 pt-1">
                     <button
@@ -419,7 +410,13 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
                   <div *ngFor="let field of def.fields; trackBy: trackField" class="space-y-1.5">
                     <label class="text-[11px] font-bold uppercase tracking-wider text-gray-500">{{ field.label }}</label>
                     
-                    <input *ngIf="field.type === 'text' || field.type === 'link' || field.type === 'image'"
+                    <ui-image-field *ngIf="field.type === 'image'"
+                      [label]="field.label"
+                      [value]="selectedSectionContent()?.fields?.[field.key] || ''"
+                      (valueChange)="setField(def.id, field.key, $event)"
+                    ></ui-image-field>
+
+                    <input *ngIf="field.type === 'text' || field.type === 'link'"
                       type="text"
                       [value]="selectedSectionContent()?.fields?.[field.key] || ''"
                       (input)="setField(def.id, field.key, $any($event.target).value)"
@@ -450,7 +447,14 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
                       <div *ngFor="let cfield of def.cardFields; trackBy: trackField" class="space-y-1">
                         <label class="text-[10px] font-bold uppercase tracking-wider text-gray-500">{{ cfield.label }}</label>
                         
-                        <input *ngIf="cfield.type === 'text' || cfield.type === 'link' || cfield.type === 'image'"
+                        <ui-image-field *ngIf="cfield.type === 'image'"
+                          [compact]="true"
+                          [label]="cfield.label"
+                          [value]="card.fields[cfield.key] || ''"
+                          (valueChange)="setCardField(def.id, ci, cfield.key, $event)"
+                        ></ui-image-field>
+
+                        <input *ngIf="cfield.type === 'text' || cfield.type === 'link'"
                           type="text"
                           [value]="card.fields[cfield.key] || ''"
                           (input)="setCardField(def.id, ci, cfield.key, $any($event.target).value)"

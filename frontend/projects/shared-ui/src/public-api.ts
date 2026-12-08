@@ -81,3 +81,16 @@ export * from './lib/stock-status.component';
 
 export * from './lib/affiliate.service';
 export * from './lib/affiliate-payout.service';
+
+export * from './lib/address-autocomplete/address-autocomplete.component';
+export * from './lib/address-autocomplete/google-maps.loader';
+export type { ConsentChoice, AnalyticsItem } from './lib/analytics/tracking';
+export * from './lib/analytics/analytics.service';
+export * from './lib/analytics/consent-banner.component';
+
+export * from './lib/media/image-prep';
+export * from './lib/media/media-upload.service';
+export * from './lib/media/image-field.component';
+
+export * from './lib/seo/page-meta';
+export * from './lib/seo/page-meta.service';

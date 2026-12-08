@@ -1,6 +1,6 @@
 import '@angular/compiler';
 import { computed, signal } from '@angular/core';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { CheckoutComponent } from './checkout.component';
 
@@ -15,9 +15,10 @@ function setup() {
     netbank: { bank: 'Access Bank', userId: 'user1', pin: '1234' },
     deliveryMode: () => 'IMMEDIATE', scheduledForLocal: () => '',
     payment: () => 'credit',
-    modalError: { set: vi.fn() }, processing: { set: vi.fn() },
+    modalError: { set: vi.fn() }, processing: { set: vi.fn() }, errorMsg: signal<string | null>(null),
     cart: { selectedItems: () => [{ lineId: 'line-1', skuId: 'sku', quantity: 2, unitPriceMinorUnits: 700 }], loadCart:()=>of(null) },
-    session: { fullName: () => '' }, http: { post: vi.fn(), patch: vi.fn() }, router: { navigate: vi.fn() }
+    session: { fullName: () => '' }, http: { post: vi.fn(), patch: vi.fn() }, router: { navigate: vi.fn() },
+    mapAvailable: signal(false), account: { checkAddressCoverage: vi.fn(() => of(null)), addressCoverage: () => ({}) }
   });
   component.checkoutItems = computed(() => component.cart.selectedItems());
   return component;
@@ -100,7 +101,7 @@ describe('Checkout automatic delivery location', () => {
   });
   it('stays on the address step when the server cannot provide a delivery quote', async () => {
     const c = setup();
-    c.session = { authenticated: () => true };
+    c.session = { authenticated: () => true, canShop: () => true, guest: () => false };
     c.validate = () => null;
     c.errorMsg = signal(null);
     c.next = vi.fn();
@@ -144,16 +145,44 @@ describe('Checkout automatic delivery location', () => {
   it('skips card validation for cash on delivery', async () => {
     const c = setup();
     c.payment = () => 'cod';
-    c.session = { authenticated: () => false, signIn: vi.fn() };
+    c.session = { authenticated: () => false, canShop: () => false, guest: () => false, ensureShopper: vi.fn(() => of(false)), signIn: vi.fn() };
     c.validatePayment = vi.fn();
     await c.payNow();
     expect(c.validatePayment).not.toHaveBeenCalled();
-    expect(c.session.signIn).toHaveBeenCalled();
+    // No sign-in wall: a visitor without a session gets a guest session instead.
+    expect(c.session.ensureShopper).toHaveBeenCalledOnce();
+    expect(c.session.signIn).not.toHaveBeenCalled();
+    expect(c.http.post).not.toHaveBeenCalled();
+  });
+  it('saves the guest receipt contact before leaving the customer step', async () => {
+    const c = setup();
+    c.session = { authenticated: () => false, canShop: () => true, guest: () => true };
+    c.step = () => 0; c.next = vi.fn(); c.errorMsg = { set: vi.fn() };
+    c.customer = { fullName: ' Ada Obi ', email: 'ada@example.com', phone: '08012345678' };
+    c.http.put = vi.fn(() => of({ id: 'party', version: 1 }));
+    await c.advance();
+    expect(c.http.put).toHaveBeenCalledOnce();
+    expect(c.http.put.mock.calls[0][0]).toBe('/api/v1/me/guest-contact');
+    expect(c.http.put.mock.calls[0][1]).toEqual({ displayName: 'Ada Obi', email: 'ada@example.com' });
+    expect(c.http.put.mock.calls[0][2].headers.get('Idempotency-Key')).toBeTruthy();
+    expect(c.next).toHaveBeenCalled();
+    await c.advance();
+    expect(c.http.put).toHaveBeenCalledOnce();
+  });
+  it('keeps a guest on the customer step when the contact cannot be saved', async () => {
+    const c = setup();
+    c.session = { authenticated: () => false, canShop: () => true, guest: () => true };
+    c.step = () => 0; c.next = vi.fn(); c.errorMsg = { set: vi.fn() };
+    c.customer = { fullName: 'Ada Obi', email: 'ada@example.com', phone: '08012345678' };
+    c.http.put = vi.fn(() => throwError(() => ({ status: 422, error: { title: 'Party rule violation' } })));
+    await c.advance();
+    expect(c.next).not.toHaveBeenCalled();
+    expect(c.errorMsg.set).toHaveBeenLastCalledWith('Party rule violation');
   });
   it('does not use an expired delivery quote when refreshing it fails', async () => {
     const c = setup();
     c.payment = () => 'cod';
-    c.session = { authenticated: () => true };
+    c.session = { authenticated: () => true, canShop: () => true, guest: () => false };
     c.cart = { cartId: () => 'cart' };
     c.ensureAddressId = vi.fn().mockResolvedValue('address');
     c.deliveryQuote = () => ({
@@ -173,7 +202,7 @@ describe('Checkout automatic delivery location', () => {
     expect(c.modalError.set).toHaveBeenLastCalledWith(expect.stringContaining('disabled on the server'));
   });
   it('stops before order creation when the quote changes a displayed price', async () => {
-    const c = setup();c.payment=()=> 'cod';c.session={authenticated:()=>true};
+    const c = setup();c.payment=()=> 'cod';c.session={authenticated:()=>true,canShop:()=>true,guest:()=>false};
     c.cart={cartId:()=> 'cart',selectedItems:()=>[{lineId:'line-1',skuId:'sku',quantity:2,unitPriceMinorUnits:1200}],pricingError:()=>null,reviewRequired:()=>false,loadCart:vi.fn(()=>of(null))};
     c.ensureAddressId=vi.fn().mockResolvedValue('address');
     const carrier={id:'carrier',expiresAt:new Date(Date.now()+60000).toISOString()};c.deliveryQuote=Object.assign(()=>carrier,{set:vi.fn()});c.deliveryQuoteAddressId='address';
@@ -183,7 +212,7 @@ describe('Checkout automatic delivery location', () => {
   it('places a COD order without a hosted payment and navigates using its server order ID', async () => {
     const c = setup();
     c.payment = () => 'cod';
-    c.session = { authenticated: () => true };
+    c.session = { authenticated: () => true, canShop: () => true, guest: () => false };
     c.cart = { cartId: () => 'cart', selectedItems:()=>[{lineId:'line-1',skuId:'sku',quantity:2,unitPriceMinorUnits:700}], pricingError:()=>null,reviewRequired:()=>false,loadCart:()=>of(null) };
     c.ensureAddressId = vi.fn().mockResolvedValue('address');
     c.deliveryQuote = () => ({ id: 'carrier', expiresAt: new Date(Date.now() + 60000).toISOString() });
@@ -262,7 +291,7 @@ describe('Checkout automatic delivery location', () => {
 });
 
 function prefillCheckout(){
- const c=setup();c.customer.phone='';c.session={authenticated:()=>true,fullName:()=>'',email:()=>''};c.shop={user:()=>null};c.deliveryQuote=signal(null);const profile=new Subject<any>(),addresses=new Subject<any>();c.account={loadProfile:()=>profile,loadAddresses:()=>addresses};return {c,profile,addresses};
+ const c=setup();c.customer.phone='';c.session={authenticated:()=>true,canShop:()=>true,guest:()=>false,fullName:()=>'',email:()=>''};c.shop={user:()=>null};c.deliveryQuote=signal(null);const profile=new Subject<any>(),addresses=new Subject<any>();c.account={loadProfile:()=>profile,loadAddresses:()=>addresses,checkAddressCoverage:vi.fn(()=>of(null)),addressCoverage:()=>({})};return {c,profile,addresses};
 }
 describe('Checkout phone prefilling',()=>{
  it('loads the saved profile phone when no address is selected',()=>{const {c,profile,addresses}=prefillCheckout();c.ngOnInit();addresses.next([]);profile.next({displayName:'Customer',email:'test@example.invalid',phone:'+2348012345678'});expect(c.customer.phone).toBe('+2348012345678');});
@@ -271,4 +300,35 @@ describe('Checkout phone prefilling',()=>{
  });
  it('preserves a deliberate phone edit when asynchronous saved data arrives',()=>{const {c,profile,addresses}=prefillCheckout();c.ngOnInit();c.phoneChanged('+2348099999999');profile.next({phone:'+2348012345678'});addresses.next([{id:'address',phone:'+2348098765432'}]);expect(c.customer.phone).toBe('+2348099999999');});
  it('normalizes local and full international inputs before delivery requests',()=>{const c=setup();for(const [input,expected] of [['8012345678','+2348012345678'],['+2348012345678','+2348012345678'],['+447700900123','+447700900123']]){c.customer.phone=input;expect(c.deliveryPhone()).toBe(expected);}});
+
+  it('sends coordinates from a picked suggestion with a new checkout address', async () => {
+    const c = setup(); c.pinMoved({ latitude: 6.43547, longitude: 3.48104 });
+    c.http.post.mockReturnValue(of({ id: 'address' }));
+    await c.ensureAddressId();
+    expect(c.http.post.mock.calls[0][1]).toMatchObject({ latitude: 6.43547, longitude: 3.48104 });
+  });
+  it('requires a picked suggestion for a new address only when address search is available', () => {
+    const c = setup(); c.mapAvailable.set(true);
+    expect(c.validate()).toContain('Find your address');
+    c.pinMoved({ latitude: 6.5, longitude: 3.4 }); expect(c.validate()).toBeNull();
+    const saved = setup(); saved.mapAvailable.set(true); saved.selectedAddressId = 'saved';
+    expect(saved.validate()).toBeNull();
+  });
+  it('fills street, city and state from a chosen place and invalidates the quote', () => {
+    const c = setup(); c.createdAddress = { id: 'old', version: 1 };
+    c.placeChosen({ line1: '12 Admiralty Way', city: 'Lekki', region: 'Lagos', postalCode: '106104' });
+    expect(c.address).toMatchObject({ street: '12 Admiralty Way', city: 'Lekki', state: 'Lagos', postal: '106104' });
+    expect(c.createdAddress).toBeNull();
+  });
+  it('checks coverage for a selected saved address and shows it for that version only', () => {
+    const c = setup(); c.savedAddresses = [{ id: 'saved', line1: 'x', countryCode: 'NG', version: 3, latitude: 6.5, longitude: 3.4 }];
+    c.selectAddress('saved');
+    expect(c.account.checkAddressCoverage).toHaveBeenCalledWith('saved');
+    expect(c.address.latitude).toBe(6.5);
+    c.account.addressCoverage = () => ({ saved: { addressId: 'saved', addressVersion: 3, status: 'NOT_SERVICEABLE', checkedAt: 'now' } });
+    expect(c.selectedCoverage()).toBe('NOT_SERVICEABLE');
+    expect(c.coverageText('NOT_SERVICEABLE')).toContain('outside our delivery area');
+    c.account.addressCoverage = () => ({ saved: { addressId: 'saved', addressVersion: 2, status: 'DELIVERABLE', checkedAt: 'now' } });
+    expect(c.selectedCoverage()).toBeNull();
+  });
 });

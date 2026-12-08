@@ -12,9 +12,27 @@ const outputIndex = process.argv.indexOf('--output');
 if (outputIndex < 0 || !process.argv[outputIndex + 1]) fail('Usage: build-release.mjs --output <new directory>');
 const target = resolve(process.argv[outputIndex + 1]);
 
-const siteKey = (process.env.NIGSON_GOOGLE_RECAPTCHA_SITE_KEY ?? '').trim();
-if (!/^[A-Za-z0-9_-]{20,100}$/.test(siteKey)) fail('NIGSON_GOOGLE_RECAPTCHA_SITE_KEY must be configured for a production release.');
 if (existsSync(target)) fail('Output already exists; choose a new release directory.');
+
+// Public, referrer-restricted Maps JavaScript key for Google address autocomplete.
+// Optional: without it the address form keeps typed addresses only.
+const mapsKey = (process.env.NIGSON_GOOGLE_MAPS_BROWSER_KEY ?? '').trim();
+if (mapsKey && !/^[A-Za-z0-9_-]{20,100}$/.test(mapsKey)) fail('NIGSON_GOOGLE_MAPS_BROWSER_KEY is not a valid Google API key.');
+const gtmId = (process.env.NIGSON_GTM_CONTAINER_ID ?? '').trim();
+if (gtmId && !/^GTM-[A-Z0-9]{4,12}$/.test(gtmId)) fail('NIGSON_GTM_CONTAINER_ID must look like GTM-XXXXXXX.');
+
+// CloudFront serves assets/*.webp in place of PNG/JPEG to browsers that accept WebP, so every
+// page image needs its sibling (generate with: python3 scripts/assets/webp.py).
+const missingWebp = [];
+const findMissingWebp = (directory) => {
+  for (const entry of readdirSync(directory)) {
+    const path = join(directory, entry);
+    if (statSync(path).isDirectory()) findMissingWebp(path);
+    else if (/\.(png|jpe?g)$/i.test(entry) && !existsSync(path.replace(/\.(png|jpe?g)$/i, '.webp'))) missingWebp.push(relative(root, path));
+  }
+};
+findMissingWebp(join(root, 'projects/shell/public/assets'));
+if (missingWebp.length) fail(`Missing WebP siblings (run python3 scripts/assets/webp.py): ${missingWebp.join(', ')}`);
 
 const manifest = JSON.parse(readFileSync(join(root, 'projects/shell/public/federation.manifest.json'), 'utf8'));
 const projects = JSON.parse(readFileSync(join(root, 'angular.json'), 'utf8')).projects;
@@ -40,10 +58,21 @@ try {
     JSON.stringify(Object.fromEntries(remotes.map((name) => [name, `/remotes/${name}/remoteEntry.json`])), null, 2) + '\n');
 
   const index = join(site, 'index.html');
-  const pattern = /<meta name="google-recaptcha-site-key" content="[^"]*"\s*\/?>/g;
-  const html = readFileSync(index, 'utf8');
-  if ((html.match(pattern) ?? []).length !== 1) fail('Shell index must contain exactly one Google reCAPTCHA site-key meta tag.');
-  writeFileSync(index, html.replace(pattern, `<meta name="google-recaptcha-site-key" content="${siteKey}" />`));
+  // The production HTML optimiser may drop quotes or an empty value, so accept every form.
+  let html = readFileSync(index, 'utf8');
+  const setMeta = (name, value) => {
+    const tag = new RegExp(`<meta\\s+name="?${name}"?\\s+content(?:=(?:"[^"]*"|[^\\s>]*))?\\s*\\/?>`, 'g');
+    if ((html.match(tag) ?? []).length !== 1) fail(`Shell index must contain exactly one ${name} meta tag.`);
+    html = html.replace(tag, `<meta name="${name}" content="${value}" />`);
+  };
+  setMeta('google-maps-browser-key', mapsKey);
+  setMeta('gtm-container-id', gtmId);
+  // The inline globals exist for federated dev serving; release bundles are optimised, so mark them production.
+  html = html.replace(/ngDevMode\s*=\s*(?:true|!0)/g, 'ngDevMode=false');
+  if (/ngDevMode\s*=\s*(?:true|!0)/.test(html)) fail('Shell index still enables Angular dev mode.');
+  writeFileSync(index, html);
+  console.log(mapsKey ? 'Address autocomplete enabled.' : 'NIGSON_GOOGLE_MAPS_BROWSER_KEY not set; address autocomplete disabled.');
+  console.log(gtmId ? 'Google Tag Manager enabled.' : 'NIGSON_GTM_CONTAINER_ID not set; tag manager and consent banner disabled.');
 
   // Local account fixtures are never deployment assets.
   const removeFixtures = (directory) => {

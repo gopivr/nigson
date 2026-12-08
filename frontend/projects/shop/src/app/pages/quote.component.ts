@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, ActivatedRoute } from '@angular/router';
 import { forkJoin, of, catchError } from 'rxjs';
-import { CatalogService, CmsService, PageHeaderComponent, Product, QuoteService, ShopService } from 'shared-ui';
+import { AnalyticsService, CatalogService, CmsService, PageHeaderComponent, Product, QuoteService, ShopService } from 'shared-ui';
 import { LucideCheckCircle2 } from '@lucide/angular';
 
 interface QuoteSkuOption {
@@ -104,6 +104,7 @@ export class QuoteComponent implements OnInit {
   private cms = inject(CmsService);
   shop = inject(ShopService);
   quoteSvc = inject(QuoteService);
+  private analytics = inject(AnalyticsService, { optional: true });
   router = inject(Router);
   route = inject(ActivatedRoute);
   page = this.cms.getPageSections('quote');
@@ -183,6 +184,20 @@ export class QuoteComponent implements OnInit {
     });
   }
 
+  /** A clear next step for each problem code instead of the raw HTTP status text. */
+  submitFailure(err: any): string {
+    const code = err?.error?.code;
+    const status = err?.status;
+    if (code === 'FEATURE_DISABLED') return 'Quote requests are not available right now. Please contact our sales team directly.';
+    if (code === 'AUTH_REQUIRED' || status === 401) return 'Please sign in to your customer account, then send the request again.';
+    if (code === 'RATE_LIMITED' || status === 429) return 'Too many requests in a short time. Wait a minute and try again.';
+    if (code === 'QUOTE_RULE_VIOLATION') return 'This product variant or quantity cannot be quoted for your market. Check the variant and quantity.';
+    if (code === 'VALIDATION_ERROR' || status === 400) return 'Check your name, email, phone and quantity, then try again.';
+    if (code === 'PROVIDER_UNAVAILABLE' || status === 503) return 'We could not check the catalogue just now. Please try again shortly.';
+    if (err instanceof Error && err.message) return err.message;
+    return this.requestForm().t('submitError');
+  }
+
   onSubmit(event: Event): void {
     event.preventDefault();
     this.error.set(null);
@@ -232,14 +247,11 @@ export class QuoteComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.submitted.set(true);
+        this.analytics?.generateLead('quote');
         const destination = this.shop.user() ? '/account/quotes' : '/shop';
         setTimeout(() => this.router.navigate([destination]), 1500);
       },
-      error: (err) => {
-        console.error('[QuoteComponent] submit failed:', err);
-        const detail = err?.error?.detail || err?.error?.message;
-        this.error.set(detail ? `Failed to submit quote request: ${detail}` : this.requestForm().t('submitError'));
-      }
+      error: (err) => this.error.set(this.submitFailure(err))
     });
   }
 }

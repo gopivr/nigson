@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AccountService, AddressDTO, AddressInput, PhoneInputComponent, normalizePhoneNumber } from 'shared-ui';
+import { AccountService, AddressDTO, AddressInput, AddressAutocompleteComponent, PinnedPoint, PlaceAddress, coverageLabel, PhoneInputComponent, normalizePhoneNumber } from 'shared-ui';
 import { 
   LucideMapPin, LucidePlus, LucidePencil, LucideTrash2, LucideCheck, 
   LucideX, LucideLoader2, LucideStar
@@ -11,7 +11,7 @@ import {
   selector: 'app-addresses',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, PhoneInputComponent,
+    CommonModule, FormsModule, AddressAutocompleteComponent, PhoneInputComponent,
     LucideMapPin, LucidePlus, LucidePencil, LucideTrash2, LucideCheck,
     LucideX, LucideLoader2, LucideStar
   ],
@@ -82,6 +82,15 @@ import {
             />
           </div>
 
+          <nigson-address-autocomplete
+            [latitude]="formData.latitude"
+            [longitude]="formData.longitude"
+            [required]="mapAvailable()"
+            (pinChange)="pinMoved($event)"
+            (placeSelected)="placeChosen($event)"
+            (availability)="mapAvailable.set($event)">
+          </nigson-address-autocomplete>
+
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
               Street Address <span class="text-brand">*</span>
@@ -146,41 +155,17 @@ import {
             </div>
           </div>
 
-          <div class="grid gap-4 md:grid-cols-2">
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
-                Delivery Latitude (optional)
-              </label>
-              <input
-                type="number"
-                step="any"
-                min="-90"
-                max="90"
-                [(ngModel)]="formData.latitude"
-                name="latitude"
-                placeholder="6.5244"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
-              />
+
+          <details *ngIf="!mapAvailable()" class="rounded-xl border border-hairline p-4 text-sm" [open]="formData.latitude != null">
+            <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-muted-ink">Delivery coordinates (optional)</summary>
+            <div class="mt-3 grid gap-4 md:grid-cols-2">
+              <input type="number" step="any" min="-90" max="90" [(ngModel)]="formData.latitude" name="latitude" placeholder="Latitude, e.g. 6.5244" aria-label="Delivery latitude"
+                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
+              <input type="number" step="any" min="-180" max="180" [(ngModel)]="formData.longitude" name="longitude" placeholder="Longitude, e.g. 3.3792" aria-label="Delivery longitude"
+                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand" />
             </div>
-            <div>
-              <label class="block text-xs font-semibold uppercase tracking-wider text-muted-ink mb-1">
-                Delivery Longitude (optional)
-              </label>
-              <input
-                type="number"
-                step="any"
-                min="-180"
-                max="180"
-                [(ngModel)]="formData.longitude"
-                name="longitude"
-                placeholder="3.3792"
-                class="w-full rounded-xl border border-hairline bg-white px-4 py-2.5 text-sm focus:outline-none focus:border-brand"
-              />
-            </div>
-            <p class="text-xs text-muted-ink md:col-span-2">
-              Add both coordinates to request PandaGo delivery quotes. Coordinates are sent to the delivery provider only when you request a quote.
-            </p>
-          </div>
+            <p class="mt-2 text-xs text-muted-ink">Without coordinates we look the address up from the street, city and state.</p>
+          </details>
 
           <div class="flex items-center gap-2 pt-2">
             <input
@@ -257,6 +242,11 @@ import {
             <p class="mt-2 text-xs text-muted-ink">
               Phone: <strong class="text-ink font-mono">{{ addr.phone }}</strong>
             </p>
+            <p *ngIf="coverageFor(addr) as coverage"
+               class="mt-3 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+               [class]="coverage === 'DELIVERABLE' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">
+              <svg lucideMapPin class="h-3 w-3"></svg> {{ label(coverage) }}
+            </p>
           </div>
 
           <div class="mt-6 flex items-center justify-between border-t border-hairline pt-4">
@@ -285,6 +275,9 @@ export class AddressesComponent implements OnInit {
   editingId = signal<string | null>(null);
   saving = signal(false);
   formError = signal<string | null>(null);
+  /** Whether Google address search loaded; when it did, a picked suggestion is required. */
+  mapAvailable = signal(false);
+  readonly label = coverageLabel;
 
   formData: AddressInput = {
     recipient: '',
@@ -301,7 +294,27 @@ export class AddressesComponent implements OnInit {
   };
 
   ngOnInit() {
-    this.accountSvc.loadAddresses().subscribe();
+    this.accountSvc.loadAddresses().subscribe(addresses => {
+      for (const address of addresses ?? []) this.accountSvc.checkAddressCoverage(address.id).subscribe();
+    });
+  }
+
+  /** Coverage badge for the current version of a saved address only. */
+  coverageFor(addr: AddressDTO) {
+    const result = this.accountSvc.addressCoverage()[addr.id];
+    return result && result.addressVersion === addr.version ? result.status : null;
+  }
+
+  pinMoved(point: PinnedPoint) {
+    this.formData.latitude = point.latitude;
+    this.formData.longitude = point.longitude;
+  }
+
+  placeChosen(place: PlaceAddress) {
+    if (place.line1) this.formData.line1 = place.line1;
+    if (place.city) this.formData.city = place.city;
+    if (place.region) this.formData.region = place.region;
+    if (place.postalCode) this.formData.postalCode = place.postalCode;
   }
 
   openAddForm() {
@@ -320,6 +333,7 @@ export class AddressesComponent implements OnInit {
       isDefault: this.accountSvc.addresses().length === 0
     };
     this.formError.set(null);
+    this.mapAvailable.set(false);
     this.showForm.set(true);
   }
 
@@ -357,6 +371,10 @@ export class AddressesComponent implements OnInit {
       this.formError.set('Please fill in all required fields.');
       return;
     }
+    if (this.mapAvailable() && (this.formData.latitude == null || this.formData.longitude == null)) {
+      this.formError.set('Find your address: start typing it in the search box and pick it from the suggestions, or use your current location.');
+      return;
+    }
     this.formData.phone = phone;
     const latitude = this.formData.latitude;
     const longitude = this.formData.longitude;
@@ -377,6 +395,7 @@ export class AddressesComponent implements OnInit {
           this.saving.set(false);
           if (updated) {
             this.showForm.set(false);
+            this.accountSvc.checkAddressCoverage(updated.id).subscribe();
           } else {
             this.formError.set('Failed to update address. Please check your details.');
           }
@@ -392,6 +411,7 @@ export class AddressesComponent implements OnInit {
           this.saving.set(false);
           if (created) {
             this.showForm.set(false);
+            this.accountSvc.checkAddressCoverage(created.id).subscribe();
           } else {
             this.formError.set('Failed to create address. Please check your details.');
           }

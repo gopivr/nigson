@@ -1,9 +1,9 @@
 import { Component, computed, inject, OnInit, OnDestroy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LucideSearch, LucideLoader2 } from '@lucide/angular';
-import { CatalogService, Product } from 'shared-ui';
+import { AnalyticsService, CatalogService, Product, trackedProduct } from 'shared-ui';
 import { ProductCardComponent } from './product-card.component';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { Subject, Subscription } from 'rxjs';
@@ -112,7 +112,7 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
 @Component({
   selector: 'app-product-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideSearch, LucideLoader2, ProductCardComponent],
+  imports: [CommonModule, FormsModule, RouterLink, LucideSearch, LucideLoader2, ProductCardComponent],
   template: `
     <div class="min-h-screen bg-background">
       <header class="bg-surface-alt border-b border-border py-6 md:py-8">
@@ -124,7 +124,7 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
             Phone accessories, power solutions &amp; FMCG.
           </h1>
           <p class="text-muted-foreground text-sm md:text-base max-w-2xl mx-auto">
-            Curated global sourcing, competitive wholesale pricing, and consistent supply across Nigeria.
+            Phone accessories and everyday essentials, delivered across Nigeria. Buying in bulk? <a routerLink="/quote" class="font-semibold text-brand">Request wholesale pricing</a>.
           </p>
         </div>
       </header>
@@ -173,8 +173,14 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
         </div>
 
         <!-- Empty state -->
-        <div *ngIf="!catalog.catalogueUnavailable() && !catalog.loading() && catalog.products().length === 0" class="py-20 text-center text-muted-foreground">
-          No products match your search.
+        <div *ngIf="!catalog.catalogueUnavailable() && !catalog.loading() && catalog.products().length === 0" class="mx-auto max-w-lg py-16 text-center">
+          <p class="text-lg font-bold text-ink">{{ searchQuery() ? 'No products match “' + searchQuery() + '”' : 'No products in this category yet' }}</p>
+          <p class="mt-2 text-sm text-muted-foreground">Check the spelling, try a shorter word, or browse a category below.</p>
+          <div class="mt-6 flex flex-wrap justify-center gap-2">
+            <button *ngIf="searchQuery() || activeCategory()" type="button" (click)="clearFilters()" class="min-h-[44px] rounded-full bg-ink px-5 text-sm font-semibold text-white">Show all products</button>
+            <button *ngFor="let c of catalog.categories().slice(0, 4)" type="button" (click)="clearSearchInto(c.id)" class="min-h-[44px] rounded-full border border-border px-4 text-sm font-medium hover:border-brand hover:text-brand">{{ c.name }}</button>
+          </div>
+          <p class="mt-6 text-sm text-muted-foreground">Can't find it? <a routerLink="/contact" class="font-semibold text-brand">Contact us</a> and we'll help.</p>
         </div>
 
         <!-- Product grid -->
@@ -204,6 +210,7 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
 })
 export class ProductListComponent implements OnInit, OnDestroy {
   catalog = inject(CatalogService);
+  private analytics = inject(AnalyticsService, { optional: true });
   route = inject(ActivatedRoute);
   router = inject(Router);
 
@@ -213,6 +220,9 @@ export class ProductListComponent implements OnInit, OnDestroy {
   private subs = new Subscription();
 
   ngOnInit() {
+    // Header search lands here as /products?q=…; apply it like the listing's own search box.
+    const initialQuery = String(this.route.snapshot.queryParams['q'] ?? '').trim().slice(0, 100);
+    this.searchQuery.set(initialQuery);
     const initialParam = this.route.snapshot.queryParams['categoryId'] || this.route.snapshot.queryParams['category'] || null;
 
     // 1. Always fetch all real categories from backend on initialization
@@ -235,6 +245,11 @@ export class ProductListComponent implements OnInit, OnDestroy {
       this.route.queryParams.subscribe(params => {
         const catParam = params['categoryId'] || params['category'] || null;
         const currentCats = this.catalog.categories();
+        const q = String(params['q'] ?? '').trim().slice(0, 100);
+        if (q !== this.searchQuery().trim()) {
+          this.searchQuery.set(q);
+          if (!currentCats?.length || (catParam ? resolveCategory(catParam, currentCats) : null) === this.activeCategory()) this.loadProducts(0);
+        }
 
         if (currentCats && currentCats.length > 0) {
           const resolvedId = catParam ? resolveCategory(catParam, currentCats) : null;
@@ -254,6 +269,8 @@ export class ProductListComponent implements OnInit, OnDestroy {
       ).subscribe(q => {
         this.searchQuery.set(q);
         this.loadProducts(0);
+        // Keep the URL shareable and in step with the box (the query-param listener sees no change).
+        this.router.navigate([], { relativeTo: this.route, queryParams: { q: q.trim() || null }, queryParamsHandling: 'merge', replaceUrl: true });
       })
     );
   }
@@ -266,11 +283,21 @@ export class ProductListComponent implements OnInit, OnDestroy {
     this.searchSubject.next(q);
   }
 
+  clearFilters() {
+    this.searchQuery.set('');
+    this.selectCategory(null);
+  }
+
+  clearSearchInto(categoryId: string) {
+    this.searchQuery.set('');
+    this.selectCategory(categoryId);
+  }
+
   selectCategory(categoryId: string | null) {
     this.activeCategory.set(categoryId);
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: categoryId ? { categoryId } : {},
+      queryParams: { ...(categoryId ? { categoryId } : {}), ...(this.searchQuery() ? { q: this.searchQuery() } : {}) },
       queryParamsHandling: 'replace'
     });
     this.loadProducts(0);
@@ -289,6 +316,6 @@ export class ProductListComponent implements OnInit, OnDestroy {
       categoryId: categoryUuid,
       page,
       size: 20,
-    }).subscribe();
+    }).subscribe(result => this.analytics?.viewItemList(this.searchQuery() ? 'Search results' : 'Product list', (result?.content ?? []).map(p => trackedProduct(p))));
   }
 }

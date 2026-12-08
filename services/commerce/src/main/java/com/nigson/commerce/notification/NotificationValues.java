@@ -9,8 +9,15 @@ import com.nigson.shared.events.EventCodec;
 /** Minimal owner contracts; never a customer/entity dump or permission to send. */
 public final class NotificationValues {
     private NotificationValues(){}
-    public record Recipient(UUID partyId,String email){@Override public String toString(){return "Recipient[protected]";}}
-    public record Context(String orderNumber,Recipient recipient,String total,String currency,String trackingUrl){@Override public String toString(){return "NotificationContext[protected]";}}
+    /** guest=true means an ADR-037 guest party whose receipt address was given at checkout (ADR-038). */
+    public record Recipient(UUID partyId,String email,String displayName,boolean guest){@Override public String toString(){return "Recipient[protected]";}}
+    public record Line(String name,String quantity,String unit,String lineTotal){@Override public String toString(){return "NotificationLine[protected]";}}
+    public record Shipment(UUID shipmentId,String status,String trackingUrl){}
+    /** ADR-038 minimal transactional email context: order summary, delivery area and shipment tracking only. */
+    public record Context(UUID orderId,String orderNumber,Recipient recipient,String status,String paymentMethod,String paymentStatus,String subtotal,String discountTotal,String deliveryTotal,String total,String currency,String deliveryArea,List<Line> lines,List<Shipment> shipments,String trackingUrl){
+        public Context{lines=List.copyOf(lines);shipments=List.copyOf(shipments);}
+        @Override public String toString(){return "NotificationContext[protected]";}
+    }
     public record Delivery(UUID jobId,UUID resourceId,String state,String providerReference){@Override public String toString(){return "Delivery[protected]";}}
     public record Acknowledged(boolean acknowledged){}
     public static Delivery delivery(JsonNode input){

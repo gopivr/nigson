@@ -385,7 +385,7 @@ export const distributorPage: PageDef = {
           logisticsLabel: "Warehouse Logistics Capacity",
           logisticsOptions: "Dedicated warehouse (1,000 - 5,000 sq ft)\nCentral logistics hub (5,000 - 20,000 sq ft)\nFleet distribution vans & trucks (3 - 10 vehicles)\nNationwide multi-hub facilities (10+ vehicles)",
           proofLabel: "Business registration proof",
-          proofHelp: "PDF, JPEG, or PNG; maximum 10 MB. The document must pass the server-side security scan before you can submit.",
+          proofHelp: "PDF, JPEG, or PNG; maximum 10 MB. The document must pass a security check before you can submit.",
         },
       },
     ],

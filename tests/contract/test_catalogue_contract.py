@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class CatalogueContracts(unittest.TestCase):
     def test_closed_public_shapes_and_private_assets(self):
         spec=json.loads((ROOT/'contracts/openapi/commerce.yaml').read_text())
-        expected={'ProductDTO':{'id','name','slug','description','specifications','brand','categories','skus','assets','revision'},'ProductSummaryDTO':{'id','name','slug','brandName','imageUrl','available','revision'},'SkuAdminDTO':{'id','code','variantName','unit','quantityScale','packSize','version'},'TaxonomyDTO':{'id','name','slug','parentId','active','version'}}
+        expected={'ProductDTO':{'id','name','slug','description','specifications','brand','categories','skus','assets','revision'},'ProductSummaryDTO':{'id','name','slug','brandName','imageUrl','available','revision','categories','skus'},'SkuAdminDTO':{'id','code','variantName','unit','quantityScale','packSize','version'},'TaxonomyDTO':{'id','name','slug','parentId','active','version'}}
         for name,fields in expected.items():
             schema=spec['components']['schemas'][name]
             self.assertEqual(set(schema['required']),fields)

@@ -154,4 +154,8 @@ run "stage_owns_the_ses_identity_and_keycloak_may_reach_smtp" {
     condition     = strcontains(aws_iam_user_policy.smtp.policy, "ses:FromAddress") && strcontains(aws_iam_user_policy.smtp.policy, "no-reply@nigson.com")
     error_message = "The SMTP user may only send as the configured sender."
   }
+  assert {
+    condition     = toset(aws_sesv2_configuration_set.transactional.suppression_options[0].suppressed_reasons) == toset(["BOUNCE", "COMPLAINT"]) && aws_sesv2_configuration_set.transactional.delivery_options[0].tls_policy == "REQUIRE"
+    error_message = "Order emails use a TLS-only configuration set that suppresses bounced and complaining addresses."
+  }
 }

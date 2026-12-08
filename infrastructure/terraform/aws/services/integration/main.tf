@@ -14,7 +14,15 @@ locals {
   clamav   = local.scanner == "clamav"
   p        = data.terraform_remote_state.foundation.outputs.platform
   queue    = local.p.queues["integration-work"]
-  ssm      = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/integration"
+  # ADR-038 order/shipping emails; older foundations without the SES set keep it off.
+  email       = lookup(local.p, "email", {})
+  order_email = var.order_email_enabled && can(local.email.configuration_set) && can(local.email.from)
+  # SES may send only as the configured sender, through this identity and configuration set.
+  ses_statements = local.order_email ? [{
+    Effect    = "Allow", Action = ["ses:SendEmail"], Resource = [local.email.identity_arn, local.email.configuration_arn]
+    Condition = { StringEquals = { "ses:FromAddress" = local.email.from } }
+  }] : []
+  ssm = "arn:aws:ssm:${local.p.region}:${local.p.account_id}:parameter/nigson/${local.p.environment}/integration"
 }
 
 data "aws_ecr_image" "clamav" {
@@ -61,6 +69,12 @@ module "integration" {
     NIGSON_ASSET_SCANNER         = local.clamav ? "clamav" : "guardduty"
     NIGSON_CLAMD_ADDRESS         = "127.0.0.1:3310"
     NIGSON_S3_QUARANTINE_BUCKET  = local.p.buckets["quarantine"].name
+    # Order confirmation and shipping emails (ADR-038) from the Keycloak sender address.
+    NIGSON_ORDER_EMAIL_ENABLED   = local.order_email ? "true" : "false"
+    NIGSON_ORDER_EMAIL_FROM      = local.order_email ? local.email.from : ""
+    NIGSON_ORDER_EMAIL_FROM_NAME = "Nigson"
+    NIGSON_SES_CONFIGURATION_SET = local.order_email ? local.email.configuration_set : ""
+    NIGSON_PUBLIC_SITE_URL       = "https://${local.p.zone_name}"
   })
   settings = var.settings
   secrets = merge(
@@ -79,7 +93,7 @@ module "integration" {
       { Effect = "Allow", Action = ["s3:PutObjectVersionTagging"], Resource = "${local.p.buckets["quarantine"].arn}/*" },
       { Effect = "Allow", Action = ["kms:Decrypt"], Resource = local.p.files_kms_key,
       Condition = { StringEquals = { "kms:ViaService" = "s3.${local.p.region}.amazonaws.com" } } },
-  ] : statement if local.clamav])
+  ] : statement if local.clamav], local.ses_statements)
 }
 
 output "private_url" { value = module.integration.private_url }

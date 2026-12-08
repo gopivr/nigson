@@ -16,7 +16,7 @@ deployment scripts: workflows only build images, upload the UI and run
 | `services/integration/` | Integration service (private, no ALB route) + owner migration | `nigson/<env>/integration.tfstate` |
 | `services/frontend/` | CloudFront distribution and certificate for the static UI | `nigson/<env>/frontend.tfstate` |
 
-The frontend workflow uploads each release to `releases/<sha>/`: content-hashed `*.js`/`*.css` with `Cache-Control: public, max-age=31536000, immutable`, everything else (`index.html`, `remoteEntry.json`, import maps, federation manifest, assets) with `no-cache`, so browsers never pair a previous release's manifest with the new shell.
+The frontend workflow uploads each release to `releases/<sha>/`: content-hashed `*.js`/`*.css` with `Cache-Control: public, max-age=31536000, immutable`, page images under `assets/` (stable names referenced by CMS content) with `public, max-age=86400, stale-while-revalidate=604800`, everything else (`index.html`, `remoteEntry.json`, import maps, federation manifest) with `no-cache`, so browsers never pair a previous release's manifest with the new shell.
 
 Service roots read the foundation through `terraform_remote_state`. Shared
 building blocks are `modules/fargate-service` (task definition, IAM, ECS service,
@@ -35,7 +35,40 @@ repository secrets (or copy them into each environment).
 | Secret | `AWS_ACCOUNT_ID` | twelve-digit account ID |
 | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | provisioner credentials |
 | Variable | `AWS_REGION` | e.g. `eu-west-1` (default) |
-| Variable | `NIGSON_GOOGLE_RECAPTCHA_SITE_KEY` | public reCAPTCHA site key; its allowed domains must include `nigson.com` (prod) and `stage.nigson.com` |
+| Variable | `NIGSON_GOOGLE_MAPS_BROWSER_KEY` | optional public Maps JavaScript key for address autocomplete (see below) |
+| Variable | `NIGSON_GTM_CONTAINER_ID` | optional Google Tag Manager web container, e.g. `GTM-XXXXXXX` (see below) |
+
+**Address autocomplete.** In Google Cloud, create a separate API key with *Maps JavaScript API*
+and *Places API (New)* enabled, restricted by HTTP referrer to `https://stage.nigson.com/*`,
+`https://nigson.com/*` and `https://www.nigson.com/*`. It is public (it ships in the page),
+so store it as a repository variable, not a secret, and re-run the Frontend workflow. Without it the
+address form keeps typed addresses and server-side geocoding only. (The Maps JavaScript API
+is needed only to load Google's Places search box; no map is shown.)
+
+**Tag manager and consent.** With `NIGSON_GTM_CONTAINER_ID` set, the shell shows a cookie banner
+(Accept all / Reject optional / Choose, reopened from *Cookie settings* in the footer), sets
+Google Consent Mode v2 defaults to denied before loading GTM, and remembers the choice for 180 days
+in `localStorage` (`nigson.consent`). Unset, nothing loads and no banner shows. Admin pages and the
+sign-in callback are never tracked. The app pushes only these data-layer events, with product SKU,
+name, category, brand, price in naira and quantity, and never names, emails, phones or addresses:
+`page_view` (on every SPA navigation; `page_location` keeps only `utm_*`, `gclid`, `gbraid`,
+`wbraid`, `fbclid`, `ttclid`, `ScCid`), `view_item_list`, `view_item`, `add_to_cart`,
+`remove_from_cart`, `view_cart`, `begin_checkout`, `add_shipping_info`, `add_payment_info`,
+`purchase` (once per order per browser, when paid or placed as cash on delivery; `transaction_id`
+is the order number), `login`, `generate_lead` (`lead_type`: quote, contact, partner, newsletter)
+and `nigson_consent_update`.
+
+Configure the container in GTM (marketing owns it; one container serves stage and prod):
+- GA4: a Google tag with the measurement ID chosen by a *Lookup Table* on `Page Hostname`
+  (stage vs prod properties), `send_page_view` false, plus one GA4 Event tag on the custom events
+  above using the data layer's `ecommerce` object. Fire `page_view` from the custom event, not
+  *History Change* or *All Pages*, or views double count.
+- Meta, TikTok and Snap: their Community Template Gallery tags, mapping `view_item`,
+  `add_to_cart`, `begin_checkout`, `add_payment_info`, `purchase` and `generate_lead` to the
+  platform events, with *Additional consent checks* requiring `ad_storage` and `ad_user_data`.
+  GA4 tags rely on built-in consent (`analytics_storage`).
+- Test in GTM Preview on stage before publishing. Server-side conversion APIs (Meta CAPI, TikTok
+  Events API) are not wired; they would need a new ADR.
 
 ## Deploy order
 
@@ -52,6 +85,10 @@ repository secrets (or copy them into each environment).
    failed rollout and the job fails.
 4. **Frontend — Build and Deploy** (dispatch). Uploads the build to
    `s3://<bucket>/releases/<sha>/`, then points CloudFront at that prefix.
+
+Order and shipping emails (ADR-038) need the foundation applied first: step 1 creates the SES
+configuration set and step 3 grants Integration `ses:SendEmail` as `no-reply@nigson.com`. They reach
+customers only after SES production access is granted (see `runbooks/notifications.md`).
 
 Re-deploying any single service is step 3 with that service selected. Images are tagged
 with a hash of their sources, so a service whose code is unchanged is a no-op. Rollback:
@@ -283,8 +320,17 @@ or `none` (stage only).
    (`NIGSON_ASSET_SCAN_DEADLINE_HOURS`, e.g. clamd unavailable) → REJECTED. Pending
    uploads are polled every 30 seconds.
 4. Commerce copies clean bytes to **public-media**, served by CloudFront at
-   `https://<zone>/media/<key>` (`/assets/` stays with the site's own images) (origin access control; only Commerce public
-   image/brochure keys are mapped), or to **private-assets**.
+   `https://<zone>/media/<key>` (`/assets/` stays with the site's own images) (origin access control; only Commerce and
+   Experience public image/brochure keys are mapped), or to **private-assets**.
+
+**CMS images.** Content editors (CONTENT_EDITOR or ADMIN) upload images from the page
+and blog editors. The browser downsizes to 2000 px and re-encodes as WebP, then uses
+Experience API-114/115 through the Commerce relay; the bytes go to quarantine and,
+once clean, to **public-media** under `<env>/experience/image/…`. Experience returns
+the permanent URL `NIGSON_PUBLIC_ASSET_BASE_URL + key` (set by its Terraform to
+`https://<zone>/media/`, required in stage/prod) in the completion response and from
+API-116, and the editor stores that URL in the page content. Keys are immutable, so a
+replaced image gets a new URL and CDN caching needs no invalidation.
 
 **Stage without a scanner:** this account's organization SCP denies
 `guardduty:CreateMalwareProtectionPlan`, and stage skips the ClamAV sidecar to stay in
@@ -346,8 +392,7 @@ and fail closed until set:
 |---|---|
 | `NIGSON_PRICING_DISTRIBUTOR_ENTITLEMENT` (commerce) | Distributor approval returns `FEATURE_DISABLED` |
 | `NIGSON_RETURN_WINDOW_DAYS` (commerce; stage and prod: 7) | Return requests stay open after delivery (no window) |
-| `NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES`, `NIGSON_DISTRIBUTOR_RECIPIENT_GROUP`, `NIGSON_LEAD_RECIPIENT_GROUP` (experience) | No required documents; no staff routing |
-| `NIGSON_LEADS_ANTISPAM_MODE=google-recaptcha-v3` + `NIGSON_LEADS_RECAPTCHA_HOSTNAMES` (experience settings) and `NIGSON_LEADS_RECAPTCHA_SECRET` (experience `secret_names`) | Public lead and quote submissions are refused |
+| `NIGSON_DISTRIBUTOR_REQUIRED_DOCUMENT_TYPES`, `NIGSON_DISTRIBUTOR_RECIPIENT_GROUP`, `NIGSON_LEAD_RECIPIENT_GROUP` (experience) | No required documents; no staff routing. Without `NIGSON_LEAD_RECIPIENT_GROUP` (stage/prod: `sales-triage`), `POST /api/v1/quote-requests` returns `FEATURE_DISABLED`; staff links use `NIGSON_LEAD_ADMIN_BASE_URL`, set to the site origin by Terraform |
 
 ## Monthly cost (stage, eu-west-1, always on)
 
