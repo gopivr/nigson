@@ -20,8 +20,8 @@ import { RouterLink } from '@angular/router';
       </a>
     </lib-admin-heading>
     
-    <div class="mb-6 flex flex-wrap items-center gap-4">
-      <div class="relative w-[300px]">
+    <div class="mb-6 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+      <div class="relative w-full sm:w-[300px] sm:max-w-full">
         <svg lucideSearch class="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"></svg>
         <input type="text" [(ngModel)]="searchQuery" placeholder="Search product or SKU..." class="w-full rounded-full border border-gray-200 bg-white py-2 pl-10 pr-4 text-sm text-ink shadow-sm outline-none transition-all focus:border-gray-300 focus:ring-4 focus:ring-gray-100">
       </div>

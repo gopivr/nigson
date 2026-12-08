@@ -95,7 +95,7 @@ function problemField(error: unknown, field: string): string | undefined {
       <section class="container-page py-14 grid gap-12 lg:grid-cols-3 max-w-7xl">
         <!-- Sidebar Benefits -->
         <div class="space-y-6 lg:col-span-1">
-          <div class="rounded-2xl border border-hairline bg-white p-6 shadow-sm">
+          <div class="rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6">
             <!-- Wholesaler Benefits -->
             <div *ngIf="activeTab() === 'wholesaler' && wholesalerBenefits().visible">
               <span class="text-xs font-bold uppercase tracking-wider text-brand">{{ wholesalerBenefits().t('eyebrow') }}</span>
@@ -170,7 +170,7 @@ function problemField(error: unknown, field: string): string | undefined {
           <ng-template #applicationForms>
 
           <!-- ================= TAB 1: WHOLESALER FORM ================= -->
-          <div *ngIf="activeTab() === 'wholesaler'" class="rounded-2xl border border-hairline bg-white p-6 md:p-8 shadow-sm">
+          <div *ngIf="activeTab() === 'wholesaler'" class="rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6 md:p-8">
             <ng-container *ngIf="wholesaleSubmitted(); else wholesaleFormFields">
               <div class="text-center py-12 space-y-4">
                 <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
@@ -313,7 +313,7 @@ function problemField(error: unknown, field: string): string | undefined {
           </div>
 
           <!-- ================= TAB 2: DISTRIBUTOR FORM ================= -->
-          <div *ngIf="activeTab() === 'distributor'" class="rounded-2xl border border-hairline bg-white p-6 md:p-8 shadow-sm">
+          <div *ngIf="activeTab() === 'distributor'" class="rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6 md:p-8">
             <ng-container *ngIf="distributorSubmitted(); else distributorFormFields">
               <div class="text-center py-12 space-y-4">
                 <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">
@@ -494,7 +494,7 @@ function problemField(error: unknown, field: string): string | undefined {
             </div>
 
           <!-- ================= TAB 3: AFFILIATE MARKETER FORM ================= -->
-          <div *ngIf="activeTab() === 'affiliate'" class="rounded-2xl border border-hairline bg-white p-6 md:p-8 shadow-sm">
+          <div *ngIf="activeTab() === 'affiliate'" class="rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6 md:p-8">
             <ng-container *ngIf="affiliateSubmitted(); else affiliateFormFields">
               <div class="text-center py-12 space-y-4">
                 <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600 border border-emerald-100">

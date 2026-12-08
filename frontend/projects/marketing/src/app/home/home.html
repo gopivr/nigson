@@ -1,15 +1,15 @@
 <main>
   <!-- ── HERO ─────────────────────────────────────────────────────────── -->
   <section id="shop" class="overflow-hidden border-b border-border" *ngIf="hero().visible">
-    <div class="mx-auto grid min-h-[calc(100vh-8rem)] lg:min-h-[calc(100vh-4rem)] max-w-[1600px] items-center lg:grid-cols-[0.82fr_1.18fr]">
-      <div class="z-10 px-5 py-8 sm:px-12 lg:px-20 lg:py-16">
-        <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">{{hero().t('badge') || 'Nigson'}}</p>
-        <h1 class="display-type text-balance text-3xl font-extrabold leading-[1.05] sm:text-7xl lg:text-[5.7rem]">
+    <div class="mx-auto grid min-h-0 max-w-[1600px] items-center lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[0.82fr_1.18fr]">
+      <div class="z-10 px-5 py-8 sm:px-12 sm:py-10 lg:px-20 lg:py-16">
+        <p class="display-type mb-3 text-xs font-bold uppercase tracking-[0.16em] text-primary">{{hero().t('badge') || 'Nigson'}}</p>
+        <h1 class="display-type max-w-[18ch] text-balance text-[clamp(2rem,9vw,3rem)] font-extrabold leading-[1.04] sm:max-w-none sm:text-7xl lg:text-[5.7rem]">
           {{hero().t('heading')}} {{hero().t('headingAccent')}}
         </h1>
-        <p class="mt-5 max-w-lg text-sm leading-6 text-muted-foreground sm:text-lg sm:leading-7">{{hero().t('body')}}</p>
-        <div class="mt-7 flex flex-wrap gap-3">
-          <a [routerLink]="linkRoute(hero().t('btn1Link'), '/products')" [fragment]="linkFragment(hero().t('btn1Link'), '/products')" class="inline-flex h-10 items-center justify-center rounded-md bg-brand px-6 text-xs sm:text-sm font-medium text-brand-foreground shadow transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+        <p class="mt-4 max-w-lg text-sm leading-6 text-muted-foreground sm:mt-5 sm:text-lg sm:leading-7">{{hero().t('body')}}</p>
+        <div class="mt-6 flex flex-col items-stretch gap-3 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center">
+          <a [routerLink]="linkRoute(hero().t('btn1Link'), '/products')" [fragment]="linkFragment(hero().t('btn1Link'), '/products')" class="inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-6 text-xs font-medium text-brand-foreground shadow transition-colors hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:text-sm">
             {{hero().t('btn1Label') || 'Shop Now'}} <svg lucideArrowRight class="ml-2 h-4 w-4"></svg>
           </a>
           <a [routerLink]="linkRoute(hero().t('btn2Link'), '/products')" [fragment]="linkFragment(hero().t('btn2Link'), '/products')" class="inline-flex h-11 items-center justify-center rounded-md border border-input bg-transparent px-8 text-sm font-medium shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
@@ -17,14 +17,14 @@
           </a>
         </div>
       </div>
-      <div class="h-[40vh] min-h-[300px] bg-[#f7f6f8] lg:h-[calc(100vh-4rem)] lg:min-h-[430px]">
+      <div class="h-[280px] bg-[#f7f6f8] sm:h-[360px] lg:h-[calc(100vh-4rem)] lg:min-h-[430px]">
         <img [src]="heroImage" alt="Nigson power banks, chargers, earbuds and cables" width="1510" height="1042" fetchpriority="high" class="h-full w-full object-contain" />
       </div>
     </div>
   </section>
 
   <!-- ── NEW ARRIVALS ───────────────────────────────────────────────────── -->
-  <section id="new-arrivals" class="px-5 py-10 text-center sm:px-12 sm:py-32" *ngIf="newArrivals().visible">
+  <section id="new-arrivals" class="px-5 py-8 text-center sm:px-12 sm:py-32" *ngIf="newArrivals().visible">
     <div class="mx-auto max-w-4xl">
       <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">New Arrival</p>
       <h2 class="display-type text-balance text-2xl font-bold leading-[1.05] sm:text-6xl lg:text-7xl">MADE FOR EVERY DAY.</h2>
@@ -72,7 +72,7 @@
   </section>
 
   <!-- ── BEST SELLERS ───────────────────────────────────────────────────── -->
-  <section id="best-sellers" class="px-4 py-10 sm:px-8 sm:py-32 lg:px-12" *ngIf="bestSellers().visible">
+  <section id="best-sellers" class="px-4 py-8 sm:px-8 sm:py-32 lg:px-12" *ngIf="bestSellers().visible">
     <div class="mx-auto max-w-[1440px]">
       <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">{{bestSellers().t('eyebrow') || 'Customer Favourites'}}</p>
       <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -152,7 +152,7 @@
   </section>
 
   <!-- ── SERVICE BENEFITS ──────────────────────────────────────────────── -->
-  <section class="px-5 py-10 sm:px-8 sm:py-28 lg:px-12" *ngIf="benefits().visible">
+  <section class="px-5 py-8 sm:px-8 sm:py-28 lg:px-12" *ngIf="benefits().visible">
     <div class="mx-auto max-w-[1440px]">
       <h2 class="display-type text-center text-2xl font-bold sm:text-5xl">{{benefits().t('heading') || 'BUILT AROUND YOUR EVERYDAY.'}}</h2>
       <div class="mt-8 sm:mt-16 grid gap-px bg-border grid-cols-2 lg:grid-cols-4">
@@ -198,7 +198,7 @@
   </section>
 
   <!-- ── SEO / DISCOVER ─────────────────────────────────────────────────── -->
-  <section class="border-t border-border px-5 py-12 text-center sm:px-12 sm:py-40" *ngIf="seo().visible">
+  <section class="border-t border-border px-5 py-8 text-center sm:px-12 sm:py-16" *ngIf="seo().visible">
     <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">{{seo().t('eyebrow')}}</p>
     <h2 class="display-type mx-auto max-w-5xl text-balance text-3xl font-bold leading-[1.02] sm:text-7xl lg:text-8xl">{{seo().t('heading')}}</h2>
     <p class="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted-foreground">{{seo().t('body')}}</p>
@@ -213,8 +213,6 @@
     aria-roledescription="carousel"
     aria-label="Featured from Nigson"
     class="overflow-hidden border-t border-border bg-surface py-8 sm:py-28"
-    (mouseenter)="setPaused(true)"
-    (mouseleave)="setPaused(false)"
   >
     <div
       class="relative mx-auto h-[320px] w-full touch-pan-y select-none sm:h-[560px] lg:h-[620px]"
@@ -242,19 +240,18 @@
             [ngClass]="{'opacity-70': carouselSlides()[mod(pos + o)].tone === 'dark'}"
           />
           <div
-            class="absolute inset-0"
-            [ngClass]="carouselSlides()[mod(pos + o)].tone === 'dark' ? 'bg-gradient-to-r from-ink via-ink/60 to-transparent' : 'bg-gradient-to-r from-background via-background/70 to-transparent'"
+            class="absolute inset-0 bg-gradient-to-r from-black/90 via-black/65 to-black/25"
           ></div>
           <div class="relative flex h-full max-w-xl flex-col justify-end p-5 sm:p-12 lg:p-16">
-            <p class="text-[10px] sm:text-xs font-medium tracking-[0.2em] text-primary uppercase">{{carouselSlides()[mod(pos + o)].kicker}}</p>
-            <h3 class="display-type mt-2 text-2xl sm:text-5xl lg:text-6xl leading-[1.05] font-bold">{{carouselSlides()[mod(pos + o)].title}}</h3>
-            <p class="mt-2 text-xs sm:text-base leading-5 sm:leading-7" [ngClass]="carouselSlides()[mod(pos + o)].tone === 'dark' ? 'text-primary-foreground/75' : 'text-muted-foreground'">{{carouselSlides()[mod(pos + o)].desc}}</p>
+            <p class="text-xs font-semibold tracking-[0.2em] text-white uppercase drop-shadow-sm">{{carouselSlides()[mod(pos + o)].kicker}}</p>
+            <h3 class="display-type mt-2 text-2xl text-white drop-shadow-md sm:text-5xl lg:text-6xl leading-[1.05] font-bold">{{carouselSlides()[mod(pos + o)].title}}</h3>
+            <p class="mt-2 text-xs leading-5 text-white/90 drop-shadow-sm sm:text-base sm:leading-7">{{carouselSlides()[mod(pos + o)].desc}}</p>
             <a
               [routerLink]="linkRoute(carouselSlides()[mod(pos + o)].link, '/products')"
               [fragment]="linkFragment(carouselSlides()[mod(pos + o)].link, '/products')"
               [queryParams]="carouselSlides()[mod(pos + o)].queryParams"
               [tabIndex]="o === 0 ? 0 : -1"
-              class="mt-4 sm:mt-8 inline-flex h-10 sm:h-12 w-fit items-center gap-2 rounded-[var(--radius)] bg-primary px-5 sm:px-6 text-xs sm:text-sm font-medium tracking-wide text-primary-foreground uppercase transition-colors hover:bg-brand-bright"
+              class="mt-4 sm:mt-8 inline-flex min-h-11 w-fit items-center gap-2 rounded-[var(--radius)] bg-primary px-5 sm:px-6 text-xs sm:text-sm font-medium tracking-wide text-primary-foreground uppercase transition-colors hover:bg-brand-bright"
             >
               {{carouselSlides()[mod(pos + o)].cta}} <svg lucideArrowRight class="h-4 w-4"></svg>
             </a>
@@ -264,7 +261,7 @@
     </div>
 
     <div class="mt-8 flex items-center justify-center gap-5">
-      <button aria-label="Previous slide" (click)="go(-1)" class="grid h-10 w-10 place-items-center rounded-full bg-background text-foreground transition-colors hover:text-primary">
+        <button aria-label="Previous slide" (click)="go(-1)" class="grid h-10 w-10 place-items-center rounded-full bg-background text-foreground transition-colors hover:text-primary">
         <svg lucideChevronLeft class="h-5 w-5"></svg>
       </button>
       <div class="flex items-center gap-2" role="tablist">
@@ -274,11 +271,11 @@
           [attr.aria-selected]="i === mod(pos)"
           [attr.aria-label]="'Go to slide ' + (i + 1)"
           (click)="go(i - mod(pos))"
-          class="h-2 rounded-full transition-all duration-500"
-          [ngClass]="i === mod(pos) ? 'w-8 bg-primary' : 'w-2 bg-foreground/25 hover:bg-foreground/50'"
+          class="h-2 w-5 rounded-full transition-all duration-500"
+          [ngClass]="i === mod(pos) ? 'bg-primary' : 'bg-ink/25 hover:bg-ink/50'"
         ></button>
       </div>
-      <button aria-label="Next slide" (click)="go(1)" class="grid h-10 w-10 place-items-center rounded-full bg-background text-foreground transition-colors hover:text-primary">
+        <button aria-label="Next slide" (click)="go(1)" class="grid h-10 w-10 place-items-center rounded-full bg-background text-foreground transition-colors hover:text-primary">
         <svg lucideChevronRight class="h-5 w-5"></svg>
       </button>
     </div>

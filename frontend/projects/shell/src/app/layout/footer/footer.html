@@ -1,5 +1,5 @@
 <footer *ngIf="footer().visible" class="border-t border-border bg-ink text-background pb-20 md:pb-0" [class.mt-24]="!compactTop">
-  <div class="container-page grid gap-12 py-16 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,3fr)] lg:gap-16">
+  <div class="container-page grid gap-8 py-10 sm:gap-10 sm:py-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,3fr)] lg:gap-12 lg:py-12">
     <!-- Branding -->
     <div class="space-y-4">
       <a routerLink="/" (click)="scrollToTop()" title="Nigson Home" aria-label="Nigson Home" class="flex items-center cursor-pointer">
@@ -35,18 +35,18 @@
     </div>
 
     <!-- 5-column navigation -->
-    <div class="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:grid-cols-5">
+    <div class="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-8">
       <nav *ngFor="let col of footerColumns()" [attr.aria-label]="col.heading">
         <h4 class="mb-4 text-sm font-semibold uppercase tracking-wider text-background">{{ col.heading }}</h4>
-        <ul class="space-y-2.5">
+        <ul class="space-y-0.5">
           <li *ngFor="let link of col.links">
             <ng-container *ngIf="link.href; else routerLinkNode">
-              <a [href]="link.href" target="_blank" rel="noopener noreferrer" class="block text-sm text-background/70 transition-colors hover:text-brand">
+              <a [href]="link.href" target="_blank" rel="noopener noreferrer" class="flex min-h-[44px] items-center text-sm text-background/80 transition-colors hover:text-brand">
                 {{ link.label }}
               </a>
             </ng-container>
             <ng-template #routerLinkNode>
-              <a [routerLink]="link.to" [queryParams]="link.queryParams" (click)="scrollToTop()" class="block text-sm text-background/70 transition-colors hover:text-brand cursor-pointer">
+              <a [routerLink]="link.to" [queryParams]="link.queryParams" [fragment]="link.fragment" (click)="link.fragment ? null : scrollToTop()" class="flex min-h-[44px] items-center text-sm text-background/80 transition-colors hover:text-brand cursor-pointer">
                 {{ link.label }}
               </a>
             </ng-template>

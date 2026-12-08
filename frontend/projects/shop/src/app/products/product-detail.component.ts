@@ -1,7 +1,7 @@
 import { WishlistButtonComponent,StockStatusComponent } from 'shared-ui';
 import {toObservable, takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {switchMap, map, catchError, of} from 'rxjs';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
@@ -21,20 +21,21 @@ import { ProductCardComponent } from './product-card.component';
     LucideStar, LucideFileText, LucideTruck,
     QtyStepperComponent, ProductCardComponent, LucideShieldCheck
   ],
+  styles: [':host .product-detail-info > p:nth-of-type(2) { display: none; }'],
   template: `
     <div class="min-h-screen bg-background" *ngIf="product()">
-      <section class="container-page pt-10">
+      <section class="container-page pt-6 sm:pt-10">
         <button (click)="goBack()" title="Back to products" aria-label="Back to products" class="inline-flex items-center gap-2 text-sm font-semibold text-ink hover:text-brand transition-colors">
           <svg lucideArrowLeft class="h-4 w-4"></svg> Back
         </button>
       </section>
 
-      <section class="container-page pb-16 pt-6">
-        <div class="grid gap-10 md:grid-cols-2">
+      <section class="container-page pb-12 pt-5 sm:pb-16 sm:pt-6">
+        <div class="grid min-w-0 gap-8 md:grid-cols-2 md:gap-10">
           
           <!-- Gallery -->
           <div>
-            <div class="relative rounded-2xl bg-surface-alt overflow-hidden aspect-square border border-hairline">
+            <div class="relative aspect-[4/3] max-h-[min(64vw,520px)] overflow-hidden rounded-2xl border border-hairline bg-surface-alt sm:aspect-square sm:max-h-none">
               <div class="absolute inset-0 flex items-center justify-center overflow-hidden">
                 <img
                   [src]="gallery()[index()]"
@@ -66,28 +67,28 @@ import { ProductCardComponent } from './product-card.component';
                 {{ index() + 1 }} / {{ gallery().length }}
               </span>
 
-              <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-full bg-white/95 backdrop-blur border border-hairline shadow-lg px-2 py-1.5">
-                <button (click)="setZoom(zoom() - 0.25)" title="Zoom out" aria-label="Zoom out" class="grid h-8 w-8 place-items-center rounded-full hover:bg-brand hover:text-white transition-colors">
+              <div class="absolute bottom-3 left-1/2 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border border-hairline bg-white/95 px-1.5 py-1.5 shadow-lg backdrop-blur sm:gap-2 sm:px-2">
+                <button (click)="setZoom(zoom() - 0.25)" title="Zoom out" aria-label="Zoom out" class="grid h-11 w-11 place-items-center rounded-full hover:bg-brand hover:text-white transition-colors">
                   <svg lucideZoomOut class="h-4 w-4"></svg>
                 </button>
                 <span class="min-w-[3rem] text-center text-xs font-semibold tabular-nums">{{ math.round(zoom() * 100) }}%</span>
-                <button (click)="setZoom(zoom() + 0.25)" title="Zoom in" aria-label="Zoom in" class="grid h-8 w-8 place-items-center rounded-full hover:bg-brand hover:text-white transition-colors">
+                <button (click)="setZoom(zoom() + 0.25)" title="Zoom in" aria-label="Zoom in" class="grid h-11 w-11 place-items-center rounded-full hover:bg-brand hover:text-white transition-colors">
                   <svg lucideZoomIn class="h-4 w-4"></svg>
                 </button>
                 <span class="h-5 w-px bg-hairline mx-1"></span>
-                <button (click)="setZoom(1)" title="Reset zoom" aria-label="Reset zoom" class="grid h-8 w-8 place-items-center rounded-full hover:bg-brand hover:text-white transition-colors">
+                <button (click)="setZoom(1)" title="Reset zoom" aria-label="Reset zoom" class="grid h-11 w-11 place-items-center rounded-full hover:bg-brand hover:text-white transition-colors">
                   <svg lucideRotateCcw class="h-4 w-4"></svg>
                 </button>
               </div>
             </div>
 
             <!-- Thumbnails -->
-            <div class="mt-4 flex gap-3 overflow-x-auto pb-1">
+            <div class="mt-3 flex gap-2 overflow-x-auto pb-1 sm:mt-4 sm:gap-3">
               <button
                 *ngFor="let g of gallery(); let i = index"
                 (click)="go(i)"
                 [ngClass]="i === index() ? 'border-brand' : 'border-hairline hover:border-brand/50'"
-                class="shrink-0 h-20 w-20 rounded-xl overflow-hidden border-2 transition-colors"
+                class="h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 transition-colors sm:h-20 sm:w-20"
               >
                 <img [src]="g" alt="" class="h-full w-full object-cover" />
               </button>
@@ -95,12 +96,12 @@ import { ProductCardComponent } from './product-card.component';
           </div>
 
           <!-- Info -->
-          <div>
+          <div class="min-w-0 product-detail-info">
             <p class="text-[10px] font-semibold uppercase tracking-[0.22em] text-brand">{{ product()?.categoryName }}</p>
-            <h1 class="mt-3 text-3xl md:text-4xl font-extrabold leading-tight tracking-[-0.02em]">{{ product()?.name }}</h1>
+            <h1 class="mt-3 break-words text-2xl font-extrabold leading-tight tracking-[-0.02em] sm:text-3xl md:text-4xl">{{ product()?.name }}</h1>
             <p class="mt-2 text-xs uppercase tracking-widest text-muted-ink">SKU • {{ product()?.sku }}</p>
 
-            <button class="mt-4 inline-flex min-h-[44px] items-center gap-3 rounded-full border border-hairline px-4 py-2 hover:border-brand transition-colors" (click)="scrollToReviews()">
+            <button *ngIf="totalReviews() > 0" class="mt-4 inline-flex min-h-[44px] items-center gap-3 rounded-full border border-hairline px-4 py-2 hover:border-brand transition-colors" (click)="scrollToReviews()">
               <svg lucideStar class="h-4 w-4 text-brand" [class.fill-brand]="totalReviews() > 0"></svg>
               <ng-container *ngIf="totalReviews() > 0; else noReviews">
                 <span class="text-sm font-bold text-brand">{{ liveAverage() }} / 5</span>
@@ -111,8 +112,11 @@ import { ProductCardComponent } from './product-card.component';
 
             <div class="mt-6">
               <p class="text-[11px] uppercase tracking-widest text-muted-foreground">{{ pricingSession.priceHeading(hasVariants() ? 'Starting from' : 'Price') }}</p>
-              <p class="mt-1 text-3xl md:text-4xl font-bold text-[#D62828] leading-tight">{{ commercePriceMinor() !== null ? catalog.formatPrice(displayPrice()) : pricingSession.unpricedText() }}</p>
-              <p class="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-ink/80">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="mt-1 text-3xl md:text-4xl font-bold text-[#D62828] leading-tight">{{ commercePriceMinor() !== null ? catalog.formatPrice(displayPrice()) : pricingSession.unpricedText() }}</p>
+                <ui-stock-status class="shrink-0" [status]="product()?.stockStatus"></ui-stock-status>
+              </div>
+              <p class="mt-2 flex flex-wrap items-center gap-x-2 text-sm leading-relaxed text-ink/80">
                 <svg lucideTruck class="h-4 w-4 text-brand" aria-hidden="true"></svg>
                 <span>{{ product()?.nationwideShipping || 'Nationwide delivery from our Lagos hub' }}.</span>
                 <a routerLink="/support/shipping" class="inline-flex min-h-[44px] items-center font-semibold text-brand underline-offset-2 hover:underline">Delivery times and fees</a>
@@ -137,14 +141,16 @@ import { ProductCardComponent } from './product-card.component';
               </li>
             </ul>
 
-            <div class="mt-8 flex flex-wrap gap-3">
-              <ui-wishlist-button [productId]="product()!.id" [skuId]="product()!.skuId"></ui-wishlist-button>
+            <div class="mt-8 flex flex-wrap items-center gap-2.5 sm:flex-row sm:gap-3">
+              <ui-wishlist-button class="shrink-0" [productId]="product()!.id" [skuId]="product()!.skuId"></ui-wishlist-button>
               <!-- Qty Stepper / Cart Control -->
-              <ui-stock-status [status]="product()?.stockStatus"></ui-stock-status>
-              <ui-qty-stepper *ngIf="productWithPrice()" [product]="productWithPrice()" [image]="gallery()[0]"></ui-qty-stepper>
+              <div *ngIf="productWithPrice()" class="order-none min-w-[96px] flex-1 sm:min-w-[220px] sm:flex-none">
+                <ui-qty-stepper [compact]="true" [product]="productWithPrice()" [image]="gallery()[0]"></ui-qty-stepper>
+              </div>
 
-              <a [routerLink]="['/quote']" [queryParams]="{ productId: product()!.id }" title="Request a quote" aria-label="Request a quote" class="inline-flex items-center gap-2 rounded-full border border-ink text-ink px-6 py-3 text-sm font-semibold hover:bg-ink hover:text-white transition-colors">
-                <svg lucideFileText class="h-4 w-4"></svg> Request quote
+              <a [routerLink]="['/quote']" [queryParams]="{ productId: product()!.id }" title="Request a quote" aria-label="Request a quote" class="order-none inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-ink px-3 py-3 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white sm:px-6">
+                <svg lucideFileText class="h-4 w-4"></svg>
+                <span class="sm:hidden">Quote</span><span class="hidden sm:inline">Request quote</span>
               </a>
             </div>
           </div>
@@ -153,7 +159,7 @@ import { ProductCardComponent } from './product-card.component';
         <!-- Horizontal Tab Navigation Section -->
         <div class="mt-16 border-t border-hairline pt-10">
           <div class="border-b border-hairline">
-            <nav class="flex flex-wrap gap-x-6 gap-y-1 md:gap-12" aria-label="Product detail tabs">
+            <nav class="flex max-w-full gap-x-6 overflow-x-auto overscroll-contain md:gap-12" aria-label="Product detail tabs">
               <button
                 *ngFor="let tab of tabs()"
                 (click)="activeTab.set(tab)"
@@ -187,13 +193,9 @@ import { ProductCardComponent } from './product-card.component';
               <div class="rounded-2xl border border-hairline overflow-hidden bg-white">
                 <table class="w-full text-left text-sm">
                   <tbody class="divide-y divide-hairline">
-                    <tr class="bg-surface-alt/50">
-                      <td class="px-6 py-4 font-bold text-ink w-1/3">SKU Model</td>
-                      <td class="px-6 py-4 text-ink/80 font-mono">{{ product()?.sku }}</td>
-                    </tr>
                     <tr>
-                      <td class="px-6 py-4 font-bold text-ink">Category</td>
-                      <td class="px-6 py-4 text-ink/80">{{ product()?.categoryName }}</td>
+                      <td class="break-words px-3 py-3 font-bold text-ink sm:px-6 sm:py-4">Category</td>
+                      <td class="break-words px-3 py-3 text-ink/80 sm:px-6 sm:py-4">{{ product()?.categoryName }}</td>
                     </tr>
                     <tr class="bg-surface-alt/50" *ngIf="specValue('warranty')">
                       <td class="px-6 py-4 font-bold text-ink">Warranty</td>
@@ -278,6 +280,17 @@ import { ProductCardComponent } from './product-card.component';
         </div>
       </section>
 
+      <!-- Compact mobile purchase bar shown after the main purchase controls leave view. -->
+      <div *ngIf="productWithPrice() && showStickyPurchase()" class="fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-white/95 px-3 py-2 shadow-[0_-10px_30px_-18px_rgba(0,0,0,0.35)] backdrop-blur sm:hidden" style="padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));">
+        <div class="mx-auto flex max-w-lg items-center gap-2">
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[10px] font-semibold uppercase tracking-wider text-muted-ink">{{ product()?.name }}</p>
+            <p class="truncate text-sm font-extrabold text-[#D62828]">{{ catalog.formatPrice(displayPrice()) }}</p>
+          </div>
+          <ui-qty-stepper [compact]="true" [product]="productWithPrice()!" [image]="gallery()[0]"></ui-qty-stepper>
+        </div>
+      </div>
+
       <!-- Recommended products -->
       <section class="border-t border-hairline bg-surface-alt/40 py-14">
         <div class="container-page">
@@ -294,7 +307,7 @@ import { ProductCardComponent } from './product-card.component';
       </section>
 
       <!-- Reviews -->
-      <section #reviewsRef id="reviews" class="border-t border-hairline bg-white py-14">
+      <section *ngIf="totalReviews() > 0" #reviewsRef id="reviews" class="border-t border-hairline bg-white py-14">
         <div class="container-page">
           <div class="flex flex-wrap items-end justify-between gap-4">
             <h2 class="text-2xl font-extrabold tracking-[-0.02em]">Reviews</h2>
@@ -306,14 +319,21 @@ import { ProductCardComponent } from './product-card.component';
 
           <div class="mt-6 grid gap-8 md:grid-cols-[220px_1fr]">
             <div class="rounded-2xl border border-hairline bg-white p-6 text-center h-fit">
-              <p class="text-4xl font-extrabold text-[#D62828]">{{ liveAverage() }}</p>
-              <p class="text-xs text-muted-foreground">out of 5</p>
-              <div class="mt-2 flex justify-center">
-                <ng-container *ngFor="let i of [1,2,3,4,5]">
-                  <svg lucideStar [class]="'h-4 w-4 transition-colors ' + (i <= liveAverage() ? 'fill-brand text-brand' : 'text-hairline')" [style.fill]="i <= liveAverage() ? 'currentColor' : 'none'"></svg>
-                </ng-container>
-              </div>
-              <p class="mt-2 text-sm font-semibold">{{ totalReviews() }} {{ totalReviews() === 1 ? 'Review' : 'Reviews' }}</p>
+              <ng-container *ngIf="totalReviews() > 0; else noReviewsSummary">
+                <p class="text-4xl font-extrabold text-[#D62828]">{{ liveAverage() }}</p>
+                <p class="text-xs text-muted-foreground">out of 5</p>
+                <div class="mt-2 flex justify-center">
+                  <ng-container *ngFor="let i of [1,2,3,4,5]">
+                    <svg lucideStar [class]="'h-4 w-4 transition-colors ' + (i <= liveAverage() ? 'fill-brand text-brand' : 'text-hairline')" [style.fill]="i <= liveAverage() ? 'currentColor' : 'none'"></svg>
+                  </ng-container>
+                </div>
+                <p class="mt-2 text-sm font-semibold">{{ totalReviews() }} {{ totalReviews() === 1 ? 'Review' : 'Reviews' }}</p>
+              </ng-container>
+              <ng-template #noReviewsSummary>
+                <svg lucideStar class="mx-auto h-8 w-8 text-hairline"></svg>
+                <p class="mt-3 text-sm font-semibold text-muted-ink">No reviews yet</p>
+                <p class="mt-1 text-xs text-muted-foreground">Be the first to review this product.</p>
+              </ng-template>
             </div>
 
             <div class="space-y-2">
@@ -385,6 +405,7 @@ export class ProductDetailComponent implements OnInit {
   /** Current product loaded from GET /api/v1/catalogue/products/:id (TASK-21) */
   readonly product = signal<import('shared-ui').Product | null>(null);
   readonly productLoading = signal(true);
+  readonly showStickyPurchase = signal(false);
 
   /** Recommendations from GET /api/v1/catalogue/products/:id/recommendations (TASK-22) */
   readonly recommended = signal<import('shared-ui').Product[]>([]);
@@ -607,6 +628,11 @@ export class ProductDetailComponent implements OnInit {
 
   /** "Starting from" only makes sense when the shopper can choose between SKUs. */
   hasVariants(): boolean { return (this.product()?.quoteSkus?.length ?? 0) > 1; }
+
+  @HostListener('window:scroll')
+  onWindowScroll() {
+    this.showStickyPurchase.set(typeof window !== 'undefined' && window.innerWidth < 640 && window.scrollY > 560);
+  }
 
   setZoom(val: number) { this.zoom.set(Math.max(0.5, Math.min(3, val))); }
 

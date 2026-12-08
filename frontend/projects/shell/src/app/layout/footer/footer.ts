@@ -8,6 +8,7 @@ export interface FooterLink {
   label: string;
   to?: string;
   queryParams?: Record<string, string>;
+  fragment?: string;
   href?: string;
 }
 
@@ -74,11 +75,25 @@ export class FooterComponent {
           label: item.label,
           to: '/' + segments.join('/'),
           queryParams: tree.queryParams,
+          fragment: tree.fragment || undefined,
         });
       }
     }
 
-    return columns;
+    // Do not render several labels that all point to the exact same place.
+    // Keep distinct fragments/query destinations because those are meaningful.
+    return columns.map(column => {
+      const seen = new Set<string>();
+      return {
+        ...column,
+        links: column.links.filter(link => {
+          const key = JSON.stringify([link.to || '', link.href || '', link.fragment || '', link.queryParams || {}]);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }),
+      };
+    });
   });
   marketingSvc = inject(MarketingService);
 
@@ -133,10 +148,9 @@ export class FooterComponent {
       heading: "Shop",
       links: [
         { label: "All Products", to: "/products" },
-        { label: "Deals", to: "/products" },
-        { label: "New Arrivals", to: "/products" },
-        { label: "Best Sellers", to: "/products" },
-        { label: "Categories", to: "/products" },
+        { label: "New Arrivals", to: "/", fragment: "new-arrivals" },
+        { label: "Best Sellers", to: "/", fragment: "best-sellers" },
+        { label: "Categories", to: "/", fragment: "categories" },
       ],
     },
     {

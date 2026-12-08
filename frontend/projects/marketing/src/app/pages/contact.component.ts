@@ -27,13 +27,13 @@ import { LucideMapPin, LucidePhone, LucideMail, LucideMessageCircle, LucideCheck
         
         <!-- Info column -->
         <div *ngIf="info().visible" class="space-y-6">
-          <div class="rounded-2xl border border-border bg-background p-6">
+          <div class="rounded-2xl border border-border bg-background p-4 sm:p-6">
             <svg lucideMapPin class="h-6 w-6 text-brand"></svg>
             <h3 class="mt-3 font-semibold">{{ info().t('officeTitle') }}</h3>
             <p class="mt-1 whitespace-pre-line text-sm text-muted-foreground">{{ info().t('address') }}</p>
           </div>
           
-          <div class="rounded-2xl border border-border bg-background p-6">
+          <div class="rounded-2xl border border-border bg-background p-4 sm:p-6">
             <svg lucidePhone class="h-6 w-6 text-brand"></svg>
             <h3 class="mt-3 font-semibold">{{ info().t('phoneTitle') }}</h3>
             <a [href]="'tel:' + sanitizePhone(info().t('phone'))" class="mt-1 block text-sm text-muted-foreground hover:text-brand">
@@ -41,7 +41,7 @@ import { LucideMapPin, LucidePhone, LucideMail, LucideMessageCircle, LucideCheck
             </a>
           </div>
           
-          <div class="rounded-2xl border border-border bg-background p-6">
+          <div class="rounded-2xl border border-border bg-background p-4 sm:p-6">
             <svg lucideMail class="h-6 w-6 text-brand"></svg>
             <h3 class="mt-3 font-semibold">{{ info().t('emailTitle') }}</h3>
             <a [href]="'mailto:' + info().t('email')" class="mt-1 block text-sm text-muted-foreground hover:text-brand">

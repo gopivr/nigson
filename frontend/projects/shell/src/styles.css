@@ -56,6 +56,18 @@
     border-color: var(--border);
   }
 
+  *, *::before, *::after { box-sizing: border-box; }
+  img, svg, video, canvas { max-width: 100%; }
+  button, input, select, textarea { font: inherit; }
+  input, select, textarea { min-width: 0; }
+
+  table { max-width: 100%; }
+
+  @media (max-width: 639px) {
+    th, td { overflow-wrap: anywhere; }
+    [role="dialog"] { max-width: calc(100vw - 1.5rem); }
+  }
+
   html {
     scroll-behavior: smooth;
     overflow-x: hidden;

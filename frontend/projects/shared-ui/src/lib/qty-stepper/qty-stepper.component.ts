@@ -28,7 +28,9 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
         [ngClass]="compact ? 'h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-xs' : 'px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm'"
         class="inline-flex w-full shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-full bg-brand text-white font-semibold hover:bg-brand-deep active:scale-95 transition-all shadow-sm"
       >
-        <svg lucideShoppingCart [size]="compact ? 13 : 16" [class]="compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'"></svg> {{initialQuantity()>stock?'Insufficient stock':'Add to Cart'}}
+        <svg lucideShoppingCart [size]="compact ? 13 : 16" [class]="compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'"></svg>
+        <span *ngIf="compact" class="sm:hidden">Add</span>
+        <span [class.hidden]="compact" class="sm:inline">{{initialQuantity()>stock?'Insufficient stock':'Add to Cart'}}</span>
       </button>
 
       <div
