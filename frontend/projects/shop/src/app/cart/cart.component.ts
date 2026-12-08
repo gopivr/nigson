@@ -106,7 +106,7 @@ import { AnalyticsService, trackedLine, CartService, CatalogService, ShopService
                         >
                           {{ item.name }}
                         </a>
-                        <p class="mt-1 text-sm text-muted-ink">Unit price {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits) : 'Price from Commerce' }}</p>
+                        <p class="mt-1 text-sm text-muted-ink">Unit price {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits) : 'Price at checkout' }}</p>
                       </div>
                       <p class="text-lg font-bold text-[#D62828] whitespace-nowrap">
                         {{ item.unitPriceMinorUnits > 0 ? catalog.formatPrice(item.unitPriceMinorUnits * item.quantity) : 'Quote required' }}

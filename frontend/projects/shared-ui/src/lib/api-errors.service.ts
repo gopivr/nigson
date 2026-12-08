@@ -2,7 +2,22 @@ import { Injectable, signal, inject } from '@angular/core';
 import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { catchError, throwError } from 'rxjs';
 
-export type ApiFailure = { id: number; message: string; page?: string };
+export type ApiFailure = { id: number; message: string; page?: string; shopper?: string | null };
+
+/**
+ * Shopper-facing wording for a failed API call, without paths, codes or references.
+ * Returns null for failed reads the page itself presents (e.g. "Product not found").
+ */
+export function shopperFailure(error: unknown, method = ''): string | null {
+  if (!(error instanceof HttpErrorResponse)) return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+  if (error.status === 0) return 'We could not connect to Nigson. Check your internet connection and try again.';
+  if (error.status >= 500) return 'Something went wrong on our side. Please try again in a moment.';
+  if (method === 'GET' && [400, 404, 410].includes(error.status)) return null;
+  if (error.status === 401) return 'Please sign in to continue.';
+  if (error.status === 403) return 'You do not have access to this. Sign in with the right account or contact us.';
+  if (error.status === 429) return 'Too many attempts. Please wait a moment and try again.';
+  return 'We could not complete that. Please check your details and try again.';
+}
 
 /** Opt in only when the caller displays these specific failures in its own view. */
 export const LOCAL_API_FAILURE_CODES = new HttpContextToken<readonly string[]>(() => []);
@@ -27,9 +42,16 @@ export class ApiErrorsService {
   readonly failures = signal<ApiFailure[]>([]);
   private sequence = 0;
   visibleFor(page:string):ApiFailure[] {const path=page.split(/[?#]/)[0];return this.failures().filter(item=>!item.page||item.page===path);}
-  report(message: string,page?:string): void {
-    this.failures.update(items => items.some(x => x.message === message && x.page === page) ? items : [...items.slice(-4), { id: ++this.sequence, message, page }]);
+  report(message: string,page?:string,shopper?:string|null): void {
+    this.failures.update(items => items.some(x => x.message === message && x.page === page) ? items : [...items.slice(-4), { id: ++this.sequence, message, page, shopper: shopper === undefined ? message : shopper }]);
   }
+  /** Shopper pages: friendly, de-duplicated messages only; technical detail stays in staff views and the console. */
+  shopperMessages(page:string):{id:number;message:string}[] {
+    const seen=new Set<string>();const out:{id:number;message:string}[]=[];
+    for(const item of this.visibleFor(page)){if(!item.shopper||seen.has(item.shopper))continue;seen.add(item.shopper);out.push({id:item.id,message:item.shopper});}
+    return out;
+  }
+  dismissMessage(message:string,page:string):void{const path=page.split(/[?#]/)[0];this.failures.update(items=>items.filter(x=>!((!x.page||x.page===path)&&x.shopper===message)));}
   dismiss(id: number): void { this.failures.update(items => items.filter(x => x.id !== id)); }
   describe(error: unknown, method = '', url = ''): string {
     if (!(error instanceof HttpErrorResponse)) return error instanceof Error ? error.message : 'The operation failed.';
@@ -61,7 +83,9 @@ export const apiErrorInterceptor: HttpInterceptorFn = (request, next) => {
       request.context.get(LOCAL_API_FAILURE_CODES).includes(`${error.status}:${error.error?.code}`);
     if (!handledLocally && (request.url.startsWith('/api/') || request.url.startsWith('/bff/')) &&
         !isAnonymousSessionUnauthorized(error, request.method, request.url)) {
-      errors.report(errors.describe(error, request.method, request.url),page);
+      const technical = errors.describe(error, request.method, request.url);
+      if (typeof console !== 'undefined') console.warn('[api]', technical);
+      errors.report(technical, page, shopperFailure(error, request.method));
     }
     return throwError(() => error);
   }));

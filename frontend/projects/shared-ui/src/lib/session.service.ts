@@ -3,7 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, finalize, map, shareReplay, switchMap, tap } from 'rxjs/operators';
-import { ApiErrorsService, isAnonymousSessionUnauthorized } from './api-errors.service';
+import { ApiErrorsService, isAnonymousSessionUnauthorized, shopperFailure } from './api-errors.service';
 import { BFF_BASE } from './api.service';
 
 export const PASSWORD_CHANGE_RETURN_PATH = '/account/settings';
@@ -91,7 +91,7 @@ export class SessionService {
         if (isAnonymousSessionUnauthorized(error, 'GET', `${BFF_BASE}/bff/session`)) {
           return of({ authenticated: false });
         }
-        this.errors.report(this.errors.describe(error,'GET','/bff/session'));
+        this.errors.report(this.errors.describe(error,'GET','/bff/session'),undefined,shopperFailure(error));
         return throwError(()=>error);
       }),
       finalize(()=>{ if (this.sessionRead === read) this.sessionRead = null; }),

@@ -9,10 +9,10 @@ import { SessionService } from 'shared-ui';
   imports: [RouterLink, AuthShellComponent],
   template: `
     <app-auth-shell eyebrow="Password recovery" title="Reset your password"
-      subtitle="Password recovery is handled by the identity provider." [hasFooter]="false">
+      subtitle="Reset your password on our secure sign-in page." [hasFooter]="false">
       <div class="flex flex-col gap-4 py-2">
-        <p class="text-sm leading-6 text-muted-ink">Continue to Keycloak and use the recovery option on its sign-in page. Nigson does not collect or change your password.</p>
-        <button type="button" (click)="signIn()" class="w-full rounded-full bg-brand text-white py-3 text-sm font-semibold">Open Keycloak sign-in</button>
+        <p class="text-sm leading-6 text-muted-ink">Continue to the secure sign-in page and choose “Forgot password?”. We never see your password.</p>
+        <button type="button" (click)="signIn()" class="w-full rounded-full bg-brand text-white py-3 text-sm font-semibold">Continue to secure sign-in</button>
         <a routerLink="/auth/login" class="text-center text-xs font-semibold text-brand hover:underline">Back to sign in</a>
       </div>
     </app-auth-shell>

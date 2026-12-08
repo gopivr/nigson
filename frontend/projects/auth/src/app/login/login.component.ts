@@ -24,7 +24,7 @@ import { SessionService } from 'shared-ui';
           <svg *ngIf="!redirecting()" lucideExternalLink class="h-4 w-4"></svg>
           {{ redirecting() ? 'Opening secure sign-in…' : 'Sign in securely' }}
         </button>
-        <p class="text-xs leading-5 text-muted-ink">Your session stays on the Java backend. This page does not store passwords or identity tokens. If sign-in returns an authentication error, start Commerce with the local BFF security profile configured.</p>
+        <p class="text-xs leading-5 text-muted-ink">You sign in on Nigson's secure sign-in page. We never see or store your password.</p>
       </div>
       <div footer>New to Nigson? <a [href]="createAccountUrl()" class="font-semibold text-brand hover:underline">Create an account</a></div>
     </app-auth-shell>

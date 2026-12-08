@@ -1,6 +1,7 @@
 import { Routes, UrlSegment } from '@angular/router';
 import { loadRemote } from './remotes';
 import { BffCallbackComponent } from './bff-callback/bff-callback.component';
+import { NotFoundComponent } from './not-found/not-found.component';
 import { authGuard, adminGuard, staffGuard, staffSectionGuard } from 'shared-ui';
 
 export function shopMatcher(url: UrlSegment[]) {
@@ -243,7 +244,9 @@ export const routes: Routes = [
         console.warn('[Shell] Remote shop load failed, falling back to local shop routes:', err);
         return import('../../../shop/src/app/app.routes').then(m => m.routes);
       })
-  }
+  },
+  // Anything no remote claims: a friendly page instead of a blank screen.
+  { path: '**', component: NotFoundComponent }
 ];
 
 

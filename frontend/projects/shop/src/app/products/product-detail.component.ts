@@ -3,13 +3,13 @@ import {toObservable, takeUntilDestroyed} from '@angular/core/rxjs-interop';
 import {switchMap, map, catchError, of} from 'rxjs';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideArrowLeft, LucideChevronLeft, LucideChevronRight,
   LucideZoomIn, LucideZoomOut, LucideRotateCcw, LucideStar,
-  LucideFileText, LucideShieldCheck
+  LucideFileText, LucideShieldCheck, LucideTruck
 } from '@lucide/angular';
-import { CatalogService, ShopService, SessionService, ReviewService, QtyStepperComponent, relativeDate, AffiliateService, affiliateUrl, AnalyticsService, trackedProduct } from 'shared-ui';
+import { CatalogService, ShopService, SessionService, ReviewService, QtyStepperComponent, relativeDate, AffiliateService, affiliateUrl, AnalyticsService, trackedProduct, PageMetaService } from 'shared-ui';
 import { ProductCardComponent } from './product-card.component';
 
 @Component({
@@ -18,7 +18,7 @@ import { ProductCardComponent } from './product-card.component';
   imports: [WishlistButtonComponent,StockStatusComponent,
     CommonModule, RouterLink, LucideArrowLeft, LucideChevronLeft,
     LucideChevronRight, LucideZoomIn, LucideZoomOut, LucideRotateCcw,
-    LucideStar, LucideFileText,
+    LucideStar, LucideFileText, LucideTruck,
     QtyStepperComponent, ProductCardComponent, LucideShieldCheck
   ],
   template: `
@@ -100,15 +100,23 @@ import { ProductCardComponent } from './product-card.component';
             <h1 class="mt-3 text-3xl md:text-4xl font-extrabold leading-tight tracking-[-0.02em]">{{ product()?.name }}</h1>
             <p class="mt-2 text-xs uppercase tracking-widest text-muted-ink">SKU • {{ product()?.sku }}</p>
 
-            <button class="mt-4 inline-flex items-center gap-3 rounded-full border border-hairline px-4 py-2 hover:border-brand transition-colors" (click)="scrollToReviews()">
-              <svg lucideStar class="h-4 w-4 fill-brand text-brand"></svg>
-              <span class="text-sm font-bold text-brand">{{ liveAverage() }} / 5</span>
-              <span class="text-sm text-muted-foreground">{{ totalReviews() }} {{ totalReviews() === 1 ? 'Review' : 'Reviews' }}</span>
+            <button class="mt-4 inline-flex min-h-[44px] items-center gap-3 rounded-full border border-hairline px-4 py-2 hover:border-brand transition-colors" (click)="scrollToReviews()">
+              <svg lucideStar class="h-4 w-4 text-brand" [class.fill-brand]="totalReviews() > 0"></svg>
+              <ng-container *ngIf="totalReviews() > 0; else noReviews">
+                <span class="text-sm font-bold text-brand">{{ liveAverage() }} / 5</span>
+                <span class="text-sm text-muted-foreground">{{ totalReviews() }} {{ totalReviews() === 1 ? 'Review' : 'Reviews' }}</span>
+              </ng-container>
+              <ng-template #noReviews><span class="text-sm text-muted-foreground">No reviews yet</span></ng-template>
             </button>
 
             <div class="mt-6">
-              <p class="text-[11px] uppercase tracking-widest text-muted-foreground">{{ pricingSession.priceHeading('Starting From') }}</p>
+              <p class="text-[11px] uppercase tracking-widest text-muted-foreground">{{ pricingSession.priceHeading(hasVariants() ? 'Starting from' : 'Price') }}</p>
               <p class="mt-1 text-3xl md:text-4xl font-bold text-[#D62828] leading-tight">{{ commercePriceMinor() !== null ? catalog.formatPrice(displayPrice()) : pricingSession.unpricedText() }}</p>
+              <p class="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-ink/80">
+                <svg lucideTruck class="h-4 w-4 text-brand" aria-hidden="true"></svg>
+                <span>{{ product()?.nationwideShipping || 'Nationwide delivery from our Lagos hub' }}.</span>
+                <a routerLink="/support/shipping" class="inline-flex min-h-[44px] items-center font-semibold text-brand underline-offset-2 hover:underline">Delivery times and fees</a>
+              </p>
               <p *ngIf="commercePriceMinor() !== null && purchaseMinimum() > 1" class="mt-2 text-sm font-semibold">Minimum order: {{ purchaseMinimum() }} units<span *ngIf="purchasePack() > 1">; multiples of {{ purchasePack() }}</span>.</p>
               <p *ngIf="!pricingSession.isBusinessPartner()" class="mt-2 text-sm text-muted-foreground">{{ product()?.priceSubtitle || 'Wholesale pricing available for distributors.' }}</p>
               <p *ngIf="pricingSession.isBusinessPartner()" class="mt-2 text-sm text-muted-foreground">
@@ -123,11 +131,7 @@ import { ProductCardComponent } from './product-card.component';
 
             <p class="mt-6 text-base text-ink/80 leading-relaxed">{{ product()?.description }}</p>
 
-            <ul class="mt-6 space-y-2 text-sm text-ink/80">
-              <li class="flex gap-3"><span class="text-brand">✓</span> Wholesale & retail pricing</li>
-              <li class="flex gap-3"><span class="text-brand">✓</span> Nationwide delivery from Lagos hub</li>
-              <li class="flex gap-3"><span class="text-brand">✓</span> 12-month standard warranty</li>
-              <li class="flex gap-3"><span class="text-brand">✓</span> Bulk discounts for distributors</li>
+            <ul *ngIf="featuresList().length" class="mt-6 space-y-2 text-sm text-ink/80">
               <li *ngFor="let feat of featuresList()" class="flex gap-3">
                 <span class="text-brand">✓</span> {{ feat }}
               </li>
@@ -149,30 +153,27 @@ import { ProductCardComponent } from './product-card.component';
         <!-- Horizontal Tab Navigation Section -->
         <div class="mt-16 border-t border-hairline pt-10">
           <div class="border-b border-hairline">
-            <nav class="flex gap-8 md:gap-12 overflow-x-auto" aria-label="Product detail tabs">
+            <nav class="flex flex-wrap gap-x-6 gap-y-1 md:gap-12" aria-label="Product detail tabs">
               <button
-                *ngFor="let tab of tabs"
+                *ngFor="let tab of tabs()"
                 (click)="activeTab.set(tab)"
-                [ngClass]="activeTab() === tab ? 'text-brand' : 'text-muted-ink hover:text-ink'"
-                class="relative pb-4 text-base md:text-lg font-bold transition-colors capitalize whitespace-nowrap"
+                [ngClass]="shownTab() === tab ? 'text-brand' : 'text-muted-ink hover:text-ink'"
+                class="relative min-h-[44px] pb-3 text-sm sm:text-base md:text-lg font-bold transition-colors capitalize whitespace-nowrap"
               >
                 {{ tab }}
-                <span *ngIf="activeTab() === tab" class="absolute bottom-0 left-0 right-0 h-[3px] bg-brand rounded-full"></span>
+                <span *ngIf="shownTab() === tab" class="absolute bottom-0 left-0 right-0 h-[3px] bg-brand rounded-full"></span>
               </button>
             </nav>
           </div>
 
           <!-- Tab Panels -->
           <div class="py-8">
-            <div *ngIf="activeTab() === 'description'" class="space-y-4 max-w-4xl animate-fade-in text-ink/80 leading-relaxed">
+            <div *ngIf="shownTab() === 'description'" class="space-y-4 max-w-4xl animate-fade-in text-ink/80 leading-relaxed">
               <p class="text-lg font-semibold text-ink">{{ product()?.name }} Overview</p>
-              <p *ngIf="product()?.description">{{ product()?.description }}</p>
-              <p *ngIf="product()?.overview">{{ product()?.overview }}</p>
-              <p *ngIf="!product()?.overview && !product()?.description">
-                Engineered to meet the highest standards of durability and performance across Nigerian markets.
-                Suitable for both wholesale commercial resale and direct consumer use.
-              </p>
-              <div class="mt-6 rounded-2xl bg-surface-alt p-6 border border-hairline">
+              <!-- The short description already sits beside the price; the tab adds the long overview only. -->
+              <p *ngIf="product()?.overview && product()?.overview !== product()?.description">{{ product()?.overview }}</p>
+              
+              <div *ngIf="highlightsList().length" class="mt-6 rounded-2xl bg-surface-alt p-6 border border-hairline">
                 <p class="font-bold text-ink mb-3">Key Highlights:</p>
                 <ul class="grid sm:grid-cols-2 gap-2 text-sm text-ink/80">
                   <li *ngFor="let h of highlightsList()" class="flex items-center gap-2">
@@ -182,7 +183,7 @@ import { ProductCardComponent } from './product-card.component';
               </div>
             </div>
 
-            <div *ngIf="activeTab() === 'specifications'" class="max-w-3xl animate-fade-in">
+            <div *ngIf="shownTab() === 'specifications'" class="max-w-3xl animate-fade-in">
               <div class="rounded-2xl border border-hairline overflow-hidden bg-white">
                 <table class="w-full text-left text-sm">
                   <tbody class="divide-y divide-hairline">
@@ -231,7 +232,7 @@ import { ProductCardComponent } from './product-card.component';
               </div>
             </div>
 
-            <div *ngIf="activeTab() === 'packaging'" class="max-w-3xl animate-fade-in space-y-4 text-ink/80">
+            <div *ngIf="shownTab() === 'packaging'" class="max-w-3xl animate-fade-in space-y-4 text-ink/80">
               <p class="text-base font-semibold text-ink">Packaging & Shipping Details</p>
               <div class="grid sm:grid-cols-2 gap-4">
                 <div class="rounded-2xl border border-hairline p-5 bg-white">
@@ -249,7 +250,7 @@ import { ProductCardComponent } from './product-card.component';
               </div>
             </div>
 
-            <div *ngIf="activeTab() === 'availability'" class="max-w-3xl animate-fade-in space-y-4 text-ink/80">
+            <div *ngIf="shownTab() === 'availability'" class="max-w-3xl animate-fade-in space-y-4 text-ink/80">
               <p class="text-base font-semibold text-ink">Stock & Distribution Availability</p>
               <div class="rounded-2xl border border-hairline p-6 bg-white space-y-3">
                 <div class="flex items-center justify-between border-b border-hairline pb-3">
@@ -259,17 +260,17 @@ import { ProductCardComponent } from './product-card.component';
                     {{ product()?.warehouseStatus || 'In Stock & Ready to Ship' }}
                   </span>
                 </div>
-                <div class="flex items-center justify-between border-b border-hairline pb-3">
-                  <span class="text-sm font-bold text-ink">Dispatch Turnaround</span>
-                  <span class="text-sm text-ink/80 font-medium">{{ product()?.dispatchTurnaround || 'Dispatched within 24 Hours' }}</span>
+                <div *ngIf="product()?.dispatchTurnaround" class="flex items-center justify-between gap-4 border-b border-hairline pb-3">
+                  <span class="text-sm font-bold text-ink">Dispatch</span>
+                  <span class="text-right text-sm text-ink/80 font-medium">{{ product()?.dispatchTurnaround }}</span>
                 </div>
-                <div class="flex items-center justify-between border-b border-hairline pb-3">
-                  <span class="text-sm font-bold text-ink">Nationwide Shipping</span>
-                  <span class="text-sm text-ink/80 font-medium">{{ product()?.nationwideShipping || '2 - 4 Business Days across Nigeria' }}</span>
+                <div class="flex items-center justify-between gap-4 border-b border-hairline pb-3">
+                  <span class="text-sm font-bold text-ink">Delivery</span>
+                  <span class="text-right text-sm text-ink/80 font-medium">{{ product()?.nationwideShipping || 'Nationwide from our Lagos hub' }} · <a routerLink="/support/shipping" class="font-semibold text-brand">times and fees</a></span>
                 </div>
-                <div class="flex items-center justify-between pt-1">
-                  <span class="text-sm font-bold text-ink">Minimum Wholesale Order</span>
-                  <span class="text-sm text-brand font-bold">{{ product()?.minWholesaleOrder || '10 Units' }}</span>
+                <div *ngIf="pricingSession.isBusinessPartner() && product()?.minWholesaleOrder" class="flex items-center justify-between gap-4 pt-1">
+                  <span class="text-sm font-bold text-ink">Minimum wholesale order</span>
+                  <span class="text-sm text-brand font-bold">{{ product()?.minWholesaleOrder }}</span>
                 </div>
               </div>
             </div>
@@ -357,13 +358,23 @@ import { ProductCardComponent } from './product-card.component';
     </div>
     
     <div class="min-h-[50vh] flex items-center justify-center" *ngIf="!product()">
-      <p>Product not found.</p>
+      <div *ngIf="!productLoading()" class="mx-auto max-w-md px-4 py-16 text-center">
+        <h1 class="text-2xl font-extrabold">We couldn't find that product</h1>
+        <p class="mt-2 text-sm text-muted-ink">It may have been removed or the link is out of date.</p>
+        <form class="mt-6 flex gap-2" (submit)="$event.preventDefault(); searchCatalogue(q.value)">
+          <input #q type="search" name="q" placeholder="Search products" aria-label="Search products" class="min-h-[44px] flex-1 rounded-full border border-hairline px-4 text-sm focus:border-brand focus:outline-none" />
+          <button type="submit" class="min-h-[44px] rounded-full bg-brand px-5 text-sm font-semibold text-white">Search</button>
+        </form>
+        <a routerLink="/products" class="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-brand">Browse all products</a>
+      </div>
     </div>
   `
 })
 export class ProductDetailComponent implements OnInit {
   route = inject(ActivatedRoute);
   location = inject(Location);
+  private readonly router = inject(Router);
+  private readonly pageMeta = inject(PageMetaService);
   catalog = inject(CatalogService);
   private analytics = inject(AnalyticsService, { optional: true });
   shop = inject(ShopService);
@@ -408,27 +419,19 @@ export class ProductDetailComponent implements OnInit {
     if (typeof p.features === 'string' && p.features.trim()) {
       return p.features.split('\n').map(s => s.replace(/^[•\-\*]\s*/, '').trim()).filter(Boolean);
     }
-    return [
-      'Wholesale & retail pricing',
-      'Nationwide delivery from Lagos hub',
-      '12-month standard warranty',
-      'Bulk discounts for distributors'
-    ];
+    // No invented defaults: warranty and delivery wording come from the product's own data.
+    return [];
   });
 
   highlightsList = computed((): string[] => {
     const p = this.product();
     if (!p) return [];
-    if (Array.isArray(p.highlights)) return p.highlights.filter(h => !!h);
-    if (typeof p.highlights === 'string' && p.highlights.trim()) {
-      return p.highlights.split('\n').map(s => s.replace(/^[•\-\*]\s*/, '').trim()).filter(Boolean);
-    }
-    return [
-      'Wholesale & retail pricing tier',
-      'Fast dispatch from central Lagos hub',
-      '12-month standard Nigson warranty',
-      'Bulk order distributor volume discounts'
-    ];
+    const features = new Set(this.featuresList().map(f => f.toLowerCase()));
+    const list = Array.isArray(p.highlights) ? p.highlights.filter(h => !!h)
+      : typeof p.highlights === 'string' && p.highlights.trim() ? p.highlights.split('\n').map(s => s.replace(/^[•\-\*]\s*/, '').trim()).filter(Boolean)
+      : [];
+    // Bullets already listed beside the price are not repeated in the tab.
+    return list.filter(h => !features.has(h.toLowerCase()));
   });
 
   packagingContentsList = computed((): string[] => {
@@ -524,7 +527,10 @@ export class ProductDetailComponent implements OnInit {
 
 
   activeTab = signal<'description' | 'specifications' | 'packaging' | 'availability'>('description');
-  tabs = ['description', 'specifications', 'packaging', 'availability'] as const;
+  /** The description tab appears only when it adds something beyond the summary beside the price. */
+  readonly hasLongDescription = computed(() => { const p = this.product(); return !!(p?.overview && p.overview !== p.description) || this.highlightsList().length > 0; });
+  readonly tabs = computed(() => (['description', 'specifications', 'packaging', 'availability'] as const).filter(t => t !== 'description' || this.hasLongDescription()));
+  readonly shownTab = computed(() => this.tabs().includes(this.activeTab() as any) ? this.activeTab() : this.tabs()[0]);
 
 
   relativeDate = relativeDate;
@@ -583,10 +589,11 @@ export class ProductDetailComponent implements OnInit {
             this.commercePriceMinor.set(null);
 
             this.productLoading.set(false);
+            if (p) this.pageMeta.set(p.name, p.description); else { this.pageMeta.set('Product not found'); this.pageMeta.noIndex(); }
             if (p) this.reviewSvc.getProductReviews(p.id).subscribe();
             if (p) this.analytics?.viewItem(trackedProduct(p, 1));
           },
-          error: () => this.productLoading.set(false)
+          error: () => { this.productLoading.set(false); this.pageMeta.set('Product not found'); this.pageMeta.noIndex(); }
         });
         // TASK-22: real recommendations
         this.catalog.getRecommended(id).subscribe(recs => this.recommended.set(recs));
@@ -595,6 +602,11 @@ export class ProductDetailComponent implements OnInit {
   }
 
   goBack() { this.location.back(); }
+
+  searchCatalogue(q: string) { const term = q.trim(); this.router.navigate(['/products'], { queryParams: term ? { q: term } : {} }); }
+
+  /** "Starting from" only makes sense when the shopper can choose between SKUs. */
+  hasVariants(): boolean { return (this.product()?.quoteSkus?.length ?? 0) > 1; }
 
   setZoom(val: number) { this.zoom.set(Math.max(0.5, Math.min(3, val))); }
 

@@ -15,22 +15,23 @@ const QUICK = ['Product catalog', 'Wholesale pricing', 'Become distributor', 'Co
   imports: [CommonModule, FormsModule, LucideMessageCircle, LucideBot, LucideX, LucideSend, LucideArrowUp],
   template: `
     <button (click)="scrollToTop()" aria-label="Back to Top" title="Back to top"
-      class="fixed bottom-6 right-6 z-40 grid h-12 w-12 place-items-center rounded-full bg-white border border-hairline text-ink shadow-[0_10px_30px_-5px_rgba(0,0,0,0.2)] hover:bg-brand hover:text-white hover:border-brand transition-all duration-300"
+      class="fixed bottom-6 right-6 z-40 hidden md:grid h-12 w-12 place-items-center rounded-full bg-white border border-hairline text-ink shadow-[0_10px_30px_-5px_rgba(0,0,0,0.2)] hover:bg-brand hover:text-white hover:border-brand transition-all duration-300"
       [ngClass]="showTopBtn() ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'">
       <svg lucideArrowUp class="h-5 w-5"></svg>
     </button>
 
     <button (click)="aiOpen.set(!aiOpen())" aria-label="AI Assistant" [attr.title]="aiOpen() ? 'Close Assistant' : 'Chat with Nigson Assistant'"
-      class="fixed bottom-24 right-6 z-40 grid h-14 w-14 place-items-center rounded-full bg-ink text-white shadow-[0_20px_50px_-15px_rgba(0,0,0,0.5)] hover:bg-brand transition-colors">
+      [ngClass]="fabHidden() && !aiOpen() ? 'translate-y-24 opacity-0 pointer-events-none md:translate-y-0 md:opacity-100 md:pointer-events-auto' : 'translate-y-0 opacity-100'"
+      class="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 md:bottom-24 md:right-6 z-40 grid h-12 w-12 md:h-14 md:w-14 place-items-center rounded-full bg-ink text-white shadow-[0_20px_50px_-15px_rgba(0,0,0,0.5)] hover:bg-brand transition-all duration-300">
       <svg *ngIf="!aiOpen()" lucideMessageCircle class="h-6 w-6"></svg>
       <svg *ngIf="aiOpen()" lucideX class="h-6 w-6"></svg>
     </button>
 
-    <div *ngIf="aiOpen()" class="fixed bottom-44 right-6 z-40 w-[340px] rounded-2xl bg-white border border-hairline shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)] animate-fade-up overflow-hidden">
+    <div *ngIf="aiOpen()" class="fixed bottom-20 right-4 md:bottom-44 md:right-6 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-hairline shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)] animate-fade-up overflow-hidden">
       <div class="bg-ink text-white px-5 py-4 flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <span class="grid h-8 w-8 place-items-center rounded-full bg-brand"><svg lucideBot class="h-4 w-4"></svg></span>
-          <div><p class="text-sm font-semibold">Nigson Assistant</p><p class="text-[11px] text-white/60">Answers use the configured Nigson AI service</p></div>
+          <div><p class="text-sm font-semibold">Nigson Assistant</p><p class="text-[11px] text-white/60">Ask about products, prices or your order</p></div>
         </div>
         <button type="button" (click)="aiOpen.set(false)" class="text-white/60 hover:text-white transition-colors" title="Close Assistant" aria-label="Close Assistant">
           <svg lucideX class="h-5 w-5"></svg>
@@ -42,7 +43,7 @@ const QUICK = ['Product catalog', 'Wholesale pricing', 'Become distributor', 'Co
         <div *ngIf="msgs().length === 0 && !busy()" class="grid grid-cols-2 gap-2 pt-1">
           <button *ngFor="let q of quick" (click)="send(q)" class="text-xs font-medium text-left rounded-lg border border-hairline px-3 py-2 hover:border-brand hover:text-brand">{{ q }}</button>
         </div>
-        <div *ngIf="busy()" class="text-xs text-muted-ink">Waiting for the AI service…</div>
+        <div *ngIf="busy()" class="text-xs text-muted-ink">Thinking…</div>
         <button *ngIf="uncertain()" type="button" (click)="startNewConversation()" class="text-xs font-semibold text-brand underline">Start a new conversation</button>
       </div>
       <form (submit)="onSubmit($event)" class="border-t border-hairline p-3 flex gap-2">
@@ -75,7 +76,16 @@ export class FloatingActionsComponent {
     });
   }
 
-  @HostListener('window:scroll') onScroll() { this.showTopBtn.set(window.scrollY > 250); }
+  /** Mobile: one floating button only, tucked away while the shopper scrolls down so it never sits on Add to Cart or prices. */
+  readonly fabHidden = signal(false);
+  private lastY = 0;
+  @HostListener('window:scroll') onScroll() {
+    const y = window.scrollY;
+    this.showTopBtn.set(y > 250);
+    const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+    this.fabHidden.set(y > this.lastY && y > 120 && !nearBottom);
+    this.lastY = y;
+  }
   scrollToTop() { window.scrollTo({ top: 0, behavior: 'smooth' }); }
   onSubmit(event: Event) { event.preventDefault(); this.send(this.input); }
 
@@ -149,8 +159,8 @@ export class FloatingActionsComponent {
       }
       if (typeof problem?.detail === 'string') return problem.detail;
       if (typeof problem?.title === 'string') return problem.title;
-      if (error.status === 0) return 'The Java AI service could not be reached. Check that the AI profile is running.';
+      if (error.status === 0) return 'The assistant is unavailable right now. Please try again shortly.';
     }
-    return error instanceof Error ? error.message : 'The AI service could not complete this request.';
+    return error instanceof Error ? error.message : 'The assistant could not answer right now. Please try again.';
   }
 }

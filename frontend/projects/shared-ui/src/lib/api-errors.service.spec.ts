@@ -3,7 +3,7 @@ import {HttpContext,HttpErrorResponse,HttpRequest} from '@angular/common/http';
 import {Injector,runInInjectionContext} from '@angular/core';
 import {throwError} from 'rxjs';
 import {describe,it,expect} from 'vitest';
-import {ApiErrorsService,apiFailureDetail,apiErrorInterceptor,LOCAL_API_FAILURE_CODES} from './api-errors.service';
+import {ApiErrorsService,apiFailureDetail,apiErrorInterceptor,LOCAL_API_FAILURE_CODES,shopperFailure} from './api-errors.service';
 describe('Actionable API errors',()=>{
  it('explains a plain proxy 502 without claiming the backend rejected it',()=>{
   const value=new ApiErrorsService().describe(new HttpErrorResponse({status:502,statusText:'Bad Gateway',error:''}),'GET','/bff/session');
@@ -53,5 +53,30 @@ describe('Page-scoped API errors',()=>{
  });
  it('keeps explicitly global session failures visible',()=>{
   const errors=new ApiErrorsService();errors.report('Session unavailable');expect(errors.visibleFor('/admin/applications')).toHaveLength(1);
+ });
+});
+describe('Shopper-facing API failures', () => {
+ it('never shows API paths, codes or references to shoppers',()=>{
+  const errors=new ApiErrorsService();
+  const failure=new HttpErrorResponse({status:503,error:{code:'PROVIDER_UNAVAILABLE',detail:'x',correlationId:'abc-123'}});
+  errors.report(errors.describe(failure,'GET','/api/v1/catalogue/products'),'/products',shopperFailure(failure,'GET'));
+  const [shown]=errors.shopperMessages('/products');
+  expect(shown.message).toBe('Something went wrong on our side. Please try again in a moment.');
+  expect(shown.message).not.toMatch(/api|HTTP|PROVIDER|abc-123/i);
+  expect(errors.visibleFor('/products')[0].message).toContain('abc-123');
+ });
+ it('leaves failed reads the page presents itself (missing product) to that page',()=>{
+  expect(shopperFailure(new HttpErrorResponse({status:400,error:{code:'VALIDATION_ERROR'}}),'GET')).toBeNull();
+  expect(shopperFailure(new HttpErrorResponse({status:404}),'GET')).toBeNull();
+  expect(shopperFailure(new HttpErrorResponse({status:400}),'POST')).toContain('check your details');
+  expect(shopperFailure(new HttpErrorResponse({status:0}),'GET')).toContain('internet connection');
+ });
+ it('shows each shopper message once and dismisses duplicates together',()=>{
+  const errors=new ApiErrorsService();
+  errors.report('GET /a: HTTP 500','/x','Something went wrong on our side. Please try again in a moment.');
+  errors.report('GET /b: HTTP 502','/x','Something went wrong on our side. Please try again in a moment.');
+  expect(errors.shopperMessages('/x')).toHaveLength(1);
+  errors.dismissMessage('Something went wrong on our side. Please try again in a moment.','/x');
+  expect(errors.failures()).toHaveLength(0);
  });
 });
