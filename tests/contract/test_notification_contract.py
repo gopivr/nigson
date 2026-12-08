@@ -5,7 +5,12 @@ ROOT=Path(__file__).resolve().parents[2]
 class NotificationContracts(unittest.TestCase):
     def test_minimum_context_closed_receipt_and_private_scopes(self):
         s=json.loads((ROOT/'contracts/openapi/commerce.yaml').read_text());schemas=s['components']['schemas']
-        self.assertEqual(set(schemas['NotificationContext']['properties']),{'orderNumber','recipient','total','currency','trackingUrl'})
+        ctx=schemas['NotificationContext'];self.assertFalse(ctx['additionalProperties'])
+        self.assertEqual(set(ctx['properties']),{'orderId','orderNumber','recipient','status','paymentMethod','paymentStatus','subtotal','discountTotal','deliveryTotal','total','currency','deliveryArea','lines','shipments','trackingUrl'})
+        # ADR-038: no address line, phone or profile; recipient is name/email/guest flag only.
+        self.assertEqual(set(ctx['properties']['recipient']['properties']),{'partyId','email','displayName','guest'})
+        self.assertEqual(set(ctx['properties']['lines']['items']['properties']),{'name','quantity','unit','lineTotal'})
+        self.assertEqual(ctx['properties']['lines']['maxItems'],100);self.assertEqual(ctx['properties']['shipments']['maxItems'],20)
         self.assertFalse(schemas['NotificationDelivery']['additionalProperties'])
         self.assertEqual(schemas['NotificationDelivery']['properties']['state']['enum'],['SENT','FAILED','SUPPRESSED','UNKNOWN'])
         self.assertEqual(s['paths']['/internal/v1/notification-deliveries']['post']['security'],[{'integrationWorkload':['notification.write']}])

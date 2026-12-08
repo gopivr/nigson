@@ -53,3 +53,9 @@ variable "delivery_enabled" {
   type        = bool
   default     = false
 }
+
+variable "order_email_enabled" {
+  description = "ADR-038 order confirmation and shipping emails through SES. Needs SES production access (out of the sandbox) to reach customers."
+  type        = bool
+  default     = false
+}

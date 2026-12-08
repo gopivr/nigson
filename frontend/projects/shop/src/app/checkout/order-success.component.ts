@@ -111,8 +111,10 @@ const MAX_POLLS = 20;
           <div *ngIf="session.guest()" class="mx-auto mt-8 max-w-md rounded-2xl border border-hairline bg-surface-alt p-5 text-left">
             <h2 class="text-sm font-bold text-ink">Want faster checkout next time?</h2>
             <p class="mt-1 text-xs text-muted-ink">
-              Create a free account to save your addresses and see future orders in one place. Optional: this order's
-              receipt and updates go to the email you entered{{ order() ? ' (order ' + order()!.orderNumber + ')' : '' }}.
+              Create a free account to save your addresses and see future orders in one place.
+              Keep your order number{{ order() ? ' (' + order()!.orderNumber + ')' : '' }}: you can check this order here
+              until you close the browser or are inactive for 30 minutes. After that, use the emails we send you:
+              an order confirmation now and a tracking link when it ships.
             </p>
             <a [href]="createAccountUrl" class="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ink px-5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-white">
               Create an account
@@ -120,10 +122,11 @@ const MAX_POLLS = 20;
           </div>
 
           <p *ngIf="phase() === 'PAID'" class="mt-8 inline-flex items-center gap-1.5 text-xs text-muted-ink">
-            <svg lucideMail class="h-3.5 w-3.5"></svg> A confirmation email is on its way.
+            <svg lucideMail class="h-3.5 w-3.5"></svg> Payment confirmed. We're emailing your confirmation and will send a tracking link when it ships.
           </p>
           <p *ngIf="phase() === 'COD'" class="mt-8 text-xs text-muted-ink">
-            Pay the courier when your order arrives. The order total is shown above.
+            Pay the courier when your order arrives. The order total is shown above. We're emailing your order
+            details and will send a tracking link when it ships.
           </p>
           <p *ngIf="phase() === 'PENDING'" class="mt-8 text-xs text-muted-ink">
             Your payment is verified automatically. This page updates when the provider confirms the transaction.

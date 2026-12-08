@@ -50,6 +50,12 @@ override_data {
           "identity/bootstrap_username", "clients/bff", "clients/commerce", "clients/experience", "clients/integration", "experience/leads_rate_limit_hmac_key",
         "commerce/session_wrapped_key", "commerce/payment_receipt_wrapped_key"] : name => "arn:aws:ssm:eu-west-1:123456789012:parameter/nigson/stage/${name}" }
         identity_admin_cidrs = [], nightly_shutdown = false, shutdown_cron = "cron(0 21 * * ? *)", startup_cron = "cron(0 6 * * ? *)"
+        email = {
+          from              = "no-reply@synthetic.test", smtp_host = "email-smtp.eu-west-1.amazonaws.com", smtp_port = "587"
+          identity_arn      = "arn:aws:ses:eu-west-1:123456789012:identity/synthetic.test"
+          configuration_set = "nigson-stage-transactional"
+          configuration_arn = "arn:aws:ses:eu-west-1:123456789012:configuration-set/nigson-stage-transactional"
+        }
       }
     }
   }
@@ -170,5 +176,36 @@ run "prod_scans_uploads_with_the_clamav_sidecar" {
   assert {
     condition     = toset([for m in one([for c in jsondecode(module.integration.task_definition_json) : c if c.name == "clamav"]).mountPoints : m.containerPath]) == toset(["/var/lib/clamav", "/tmp"])
     error_message = "clamd writes only its signature and temporary volumes."
+  }
+}
+
+run "order_emails_send_through_ses_only_as_the_configured_sender" {
+  command = plan
+  variables {
+    order_email_enabled = true
+  }
+  assert {
+    condition = alltrue([for c in jsondecode(module.integration.task_definition_json) : alltrue([
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ORDER_EMAIL_ENABLED=true"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ORDER_EMAIL_FROM=no-reply@synthetic.test"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_SES_CONFIGURATION_SET=nigson-stage-transactional"),
+      contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_PUBLIC_SITE_URL=https://stage.synthetic.test"),
+      !contains([for s in c.secrets : s.name], "SMTP_PASSWORD"),
+    ]) if c.name == "integration"])
+    error_message = "Order emails use the SES API with the task role, the Keycloak sender and the transactional set."
+  }
+  assert {
+    condition = one([for s in local.ses_statements : s]).Condition.StringEquals["ses:FromAddress"] == "no-reply@synthetic.test" && toset(one([for s in local.ses_statements : s]).Resource) == toset([
+      "arn:aws:ses:eu-west-1:123456789012:identity/synthetic.test", "arn:aws:ses:eu-west-1:123456789012:configuration-set/nigson-stage-transactional"
+    ]) && one([for s in local.ses_statements : s]).Action == ["ses:SendEmail"]
+    error_message = "The task role may call ses:SendEmail only as the sender, on the identity and configuration set."
+  }
+}
+
+run "order_emails_are_off_unless_enabled" {
+  command = plan
+  assert {
+    condition     = length(local.ses_statements) == 0 && alltrue([for c in jsondecode(module.integration.task_definition_json) : contains([for e in c.environment : "${e.name}=${e.value}"], "NIGSON_ORDER_EMAIL_ENABLED=false") if c.name == "integration"])
+    error_message = "Without order_email_enabled there is no SES permission and the worker is off."
   }
 }

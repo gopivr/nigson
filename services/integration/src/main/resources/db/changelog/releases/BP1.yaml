@@ -53,6 +53,12 @@
         "file": "../027-pandago-cancellation.yaml",
         "relativeToChangelogFile": true
       }
+    },
+    {
+      "include": {
+        "file": "../028-bp1-order-email.yaml",
+        "relativeToChangelogFile": true
+      }
     }
   ]
 }

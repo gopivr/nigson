@@ -37,9 +37,10 @@ identity; a guest has no Keycloak identity and can never become one by email.
 
 ## Consequences
 
-- A guest sees its order on the confirmation page and any page while the guest session
-  lives. After it ends, the order email is the guest's record; there is no order lookup by
-  email or number.
+- A guest sees its order on the confirmation page while the guest session lives (30-minute
+  idle, 12-hour absolute). There is no order lookup by email or number. Order confirmation and
+  shipping (tracking link) emails go to the guest's receipt address under ADR-038, which lets
+  that unverified address receive this order's transactional messages only.
 - Signing in starts a new account session; the guest session ends. The storefront keeps the
   guest's cart lines for the tab and adds missing lines to the account cart. Earlier guest
   orders are not merged into the new account (no party merge by email).

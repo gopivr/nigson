@@ -6,6 +6,10 @@ use_spot = false
 # PandaGo LIVE delivery quotes. Credentials and approvals are SSM parameters
 # /nigson/prod/integration/<NAME> (create them before applying).
 delivery_enabled = true
+
+# Order confirmation and shipping emails from no-reply@nigson.com through SES (ADR-038).
+# Customers receive them only once the SES account has production access.
+order_email_enabled = true
 settings = {
   NIGSON_GEOCODING_PROVIDER = "GOOGLE"
 }
