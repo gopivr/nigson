@@ -63,30 +63,30 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
   template: `
     <div class="min-h-[70vh] bg-background">
       <section class="pt-6 pb-16 md:pt-8 md:pb-20">
-        <div class="mx-auto max-w-7xl px-6">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6">
           <div class="mb-6">
             <p class="text-[11px] font-semibold uppercase tracking-[0.25em] text-brand">Secure Checkout</p>
             <h1 class="mt-2 text-4xl md:text-5xl font-extrabold tracking-[-0.02em]">Checkout</h1>
           </div>
 
           <!-- Stepper -->
-          <div class="flex items-center gap-1.5 sm:gap-2 md:gap-4 pb-4">
+          <div class="grid grid-cols-3 gap-1 pb-4 sm:flex sm:items-center sm:gap-2 md:gap-4">
             <ng-container *ngFor="let s of STEPS; let i = index">
-              <div class="flex items-center gap-1.5 sm:gap-2 min-w-fit">
-                <span class="grid h-6 w-6 place-items-center rounded-full text-xs font-bold transition-colors" [ngClass]="step() >= i ? 'bg-brand text-white' : 'bg-surface-alt text-muted-ink'">
+              <div class="flex min-w-0 flex-col items-center gap-1 sm:flex-row sm:gap-2">
+                <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold transition-colors" [ngClass]="step() >= i ? 'bg-brand text-white' : 'bg-surface-alt text-muted-ink'">
                   <ng-container *ngIf="step() > i"><svg lucideCheck class="h-3.5 w-3.5"></svg></ng-container>
                   <ng-container *ngIf="step() <= i">{{ i + 1 }}</ng-container>
                 </span>
-                <span class="text-xs sm:text-sm font-semibold transition-colors" [ngClass]="step() >= i ? 'text-ink' : 'text-muted-ink'">
+                <span class="text-center text-xs sm:text-left sm:text-sm font-semibold transition-colors" [ngClass]="step() >= i ? 'text-ink' : 'text-muted-ink'">
                   {{ s }}
                 </span>
               </div>
-              <div *ngIf="i < 2" class="h-px w-4 sm:w-8 md:w-16 shrink bg-hairline"></div>
+              <div *ngIf="i < 2" class="hidden h-px w-8 shrink-0 bg-hairline sm:block md:w-16"></div>
             </ng-container>
           </div>
 
-          <div class="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_400px] [&>*]:min-w-0">
-            <div class="rounded-2xl border border-hairline bg-white p-6 md:p-8">
+          <div class="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-10 [&>*]:min-w-0">
+            <div class="rounded-2xl border border-hairline bg-white p-4 sm:p-6 md:p-8">
 
               <!-- Guest checkout: signing in is optional -->
               <div *ngIf="!session.authenticated()" class="mb-6 rounded-2xl border border-hairline bg-surface-alt p-4 animate-in fade-in">
@@ -315,10 +315,10 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                 {{ errorMsg() }}
               </div>
 
-              <div class="mt-8 flex items-center justify-between">
+              <div class="mt-8 flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <button
                   (click)="step() === 0 ? goCart() : back()"
-                  class="inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-brand"
+                  class="inline-flex items-center justify-center gap-1.5 py-2 text-sm font-semibold text-ink hover:text-brand sm:justify-start"
                 >
                   <svg lucideArrowLeft class="h-4 w-4"></svg> {{ step() === 0 ? "Back to cart" : "Back" }}
                 </button>
@@ -326,50 +326,50 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
                   *ngIf="step() < 2"
                   (click)="advance()"
                   [disabled]="quoteLoading()"
-                  class="inline-flex items-center gap-2 rounded-full bg-brand text-white px-6 py-3 text-sm font-semibold hover:bg-brand-deep transition-colors"
+                  class="inline-flex items-center justify-center gap-2 rounded-full bg-brand text-white px-6 py-3 text-sm font-semibold hover:bg-brand-deep transition-colors"
                 >
                   {{ quoteLoading() ? 'Getting delivery quote...' : 'Continue' }} <svg *ngIf="!quoteLoading()" lucideArrowRight class="h-4 w-4"></svg>
                 </button>
                 <button
                   *ngIf="step() === 2"
                   (click)="payOpen.set(true)"
-                  class="inline-flex items-center gap-2 rounded-full bg-brand text-white px-6 py-3 text-sm font-semibold hover:bg-brand-deep transition-colors"
+                  class="inline-flex items-center justify-center gap-2 rounded-full bg-brand text-white px-6 py-3 text-sm font-semibold hover:bg-brand-deep transition-colors"
                 >
                   <svg lucideLock class="h-4 w-4"></svg> Continue to {{ payLabel() }}
                 </button>
               </div>
             </div>
 
-            <aside class="lg:sticky lg:top-28 h-fit rounded-2xl border border-hairline bg-white p-6">
+            <aside class="lg:sticky lg:top-28 h-fit rounded-2xl border border-hairline bg-white p-4 sm:p-6">
               <h3 class="text-base font-bold">Order summary</h3>
               <ul class="mt-4 space-y-3 max-h-64 overflow-auto pr-1">
-                <li *ngFor="let i of checkoutItems()" class="flex items-center gap-3 text-sm">
+                <li *ngFor="let i of checkoutItems()" class="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm sm:flex sm:items-center">
                   <div class="h-12 w-12 rounded-lg overflow-hidden bg-surface-alt shrink-0 border border-hairline">
                     <img *ngIf="i.imageUrl" [src]="i.imageUrl" alt="" class="h-full w-full object-cover" />
                   </div>
                   <div class="flex-1 min-w-0">
-                    <p class="truncate font-semibold">{{ i.name }}</p>
+                    <p class="break-words font-semibold sm:truncate">{{ i.name }}</p>
                     <p class="text-xs text-muted-ink">Qty {{ i.quantity }}</p>
                   </div>
-                  <p class="font-semibold">{{ i.unitPriceMinorUnits > 0 ? catalog.formatPrice(i.unitPriceMinorUnits * i.quantity) : 'Price at checkout' }}</p>
+                  <p class="col-start-2 break-words font-semibold sm:text-right">{{ i.unitPriceMinorUnits > 0 ? catalog.formatPrice(i.unitPriceMinorUnits * i.quantity) : 'Price at checkout' }}</p>
                 </li>
               </ul>
               
               <dl class="mt-6 space-y-3 text-sm border-t border-hairline pt-6">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-3">
                   <dt class="text-muted-ink">Subtotal ({{ checkoutItems().length }} items)</dt>
                   <dd class="font-semibold">{{ catalog.formatPrice(subtotalMinor()) }}</dd>
                 </div>
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-3">
                   <dt class="text-muted-ink">Shipping</dt>
                   <dd class="font-semibold">{{ deliveryQuote() ? (deliveryQuote()!.deliveryAmount + ' NGN') : 'Quote after address' }}</dd>
                 </div>
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-3">
                   <dt class="text-muted-ink">Tax</dt>
                   <dd class="font-semibold">Before payment</dd>
                 </div>
                 <div class="h-px bg-hairline my-2"></div>
-                <div class="flex items-center justify-between">
+                <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <dt class="text-base font-bold">Merchandise subtotal preview</dt>
                   <dd class="text-lg font-extrabold text-[#D62828]">{{ catalog.formatPrice(subtotalMinor()) }}</dd>
                 </div>

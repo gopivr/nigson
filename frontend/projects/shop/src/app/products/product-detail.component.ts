@@ -287,7 +287,7 @@ import { ProductCardComponent } from './product-card.component';
               View all
             </a>
           </div>
-          <div class="mt-8 grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="mt-6 sm:mt-8 grid gap-3 sm:gap-6 grid-cols-2 lg:grid-cols-4">
             <app-product-card *ngFor="let r of recommended()" [p]="r" [compact]="true"></app-product-card>
           </div>
         </div>

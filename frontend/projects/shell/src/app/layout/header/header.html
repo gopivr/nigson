@@ -34,7 +34,7 @@
 
       <!-- Icons Wrapper -->
       <div class="flex items-center gap-1 sm:gap-2">
-        <button class="inline-flex items-center justify-center rounded-full text-sm font-medium transition-colors hover:bg-surface-alt hover:text-brand h-10 w-10 lg:hidden" aria-label="Search products" title="Search products" (click)="searchOpen.set(!searchOpen())">
+        <button class="inline-flex items-center justify-center rounded-full text-sm font-medium transition-colors hover:bg-surface-alt hover:text-brand h-10 w-10 lg:hidden" aria-label="Search products" title="Search products" (click)="open.set(false); searchOpen.set(!searchOpen())">
           <svg lucideSearch class="h-5 w-5"></svg>
         </button>
 
@@ -101,7 +101,7 @@
       </a>
 
       <!-- Mobile Menu Toggle -->
-      <button class="lg:hidden inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground h-9 w-9" [attr.aria-label]="open() ? 'Close menu' : 'Open menu'" [attr.title]="open() ? 'Close menu' : 'Open menu'" (click)="toggleOpen()">
+      <button class="lg:hidden inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground h-9 w-9" [attr.aria-label]="open() ? 'Close menu' : 'Open menu'" [attr.title]="open() ? 'Close menu' : 'Open menu'" (click)="searchOpen.set(false); toggleOpen()">
         <svg *ngIf="open()" lucideX class="h-5 w-5"></svg>
         <svg *ngIf="!open()" lucideMenu class="h-5 w-5"></svg>
       </button>
@@ -120,28 +120,24 @@
   </div>
 
   <!-- Mobile Menu -->
-  <nav *ngIf="open()" class="border-t border-border bg-background px-5 py-5 lg:hidden animate-fade-in absolute w-full top-full left-0 z-40 max-h-[calc(100vh-80px)] overflow-y-auto">
-    <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Shop<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Categories<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">New Arrivals<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Best Sellers<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    <a *ngIf="session.partnerHome() as partner" [routerLink]="partner.path" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">{{ partner.label }}<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    <ng-container *ngIf="!session.partnerHome()">
-      <a routerLink="/distributor" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Wholesale<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-      <a routerLink="/distributor" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold">Become a Partner<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-    </ng-container>
+  <nav *ngIf="open()" class="border-t border-border bg-background px-5 py-3 shadow-lg lg:hidden animate-fade-in absolute w-full top-full left-0 z-40 max-h-[calc(100vh-80px)] overflow-y-auto">
+    <a routerLink="/products" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-3.5 font-semibold">Shop<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+    <a *ngIf="session.partnerHome() as partner; else mobileBecomePartner" [routerLink]="partner.path" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-3.5 font-semibold">{{ partner.label }}<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+    <ng-template #mobileBecomePartner>
+      <a routerLink="/distributor" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-3.5 font-semibold">Become a Partner<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+    </ng-template>
 
     <ng-container *ngIf="shop.hydrated() && shop.user(); else mobileGuestUser">
       <ng-container *ngIf="session.isStaff(); else mobileNormalUser">
-        <a routerLink="/admin" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold text-primary">Staff Portal<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+        <a routerLink="/admin" (click)="open.set(false)" class="display-type flex items-center justify-between py-3.5 font-semibold text-primary">Staff Portal<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
       </ng-container>
       <ng-template #mobileNormalUser>
-        <a routerLink="/account" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold text-primary">My Account<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
-        <button (click)="open.set(false); handleLogout()" class="display-type w-full flex items-center justify-between border-b border-border py-4 font-semibold text-destructive">Logout<svg lucideChevronRight class="h-4 w-4 text-destructive"></svg></button>
+        <a routerLink="/account" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-3.5 font-semibold text-primary">My Account<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+        <button (click)="open.set(false); handleLogout()" class="display-type w-full flex items-center justify-between py-3.5 font-semibold text-destructive">Logout<svg lucideChevronRight class="h-4 w-4 text-destructive"></svg></button>
       </ng-template>
     </ng-container>
     <ng-template #mobileGuestUser>
-      <a routerLink="/auth/login" (click)="open.set(false)" class="display-type flex items-center justify-between border-b border-border py-4 font-semibold text-primary">Login / Account<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
+      <a routerLink="/auth/login" (click)="open.set(false)" class="display-type flex items-center justify-between py-3.5 font-semibold text-primary">Login / Account<svg lucideChevronRight class="h-4 w-4 text-primary"></svg></a>
     </ng-template>
   </nav>
 </header>

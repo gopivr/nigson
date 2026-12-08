@@ -20,7 +20,7 @@ import { StockStatusComponent } from '../stock-status.component';
   standalone: true,
   imports: [CommonModule, RouterLink, QtyStepperComponent, WishlistButtonComponent, StockStatusComponent],
   template: `
-    <div class="group flex flex-col text-left rounded-2xl border border-border bg-background overflow-hidden hover:shadow-elegant hover:-translate-y-1 transition-all h-full">
+    <div class="group flex min-w-0 flex-col text-left rounded-xl sm:rounded-2xl border border-border bg-background overflow-hidden hover:shadow-elegant hover:-translate-y-1 transition-all h-full">
       <!-- Image + floating category pill -->
       <a [routerLink]="['/products', p.id]" class="block aspect-[4/3] bg-surface-alt relative overflow-hidden" [attr.title]="p.name">
         <img
@@ -29,15 +29,15 @@ import { StockStatusComponent } from '../stock-status.component';
           loading="lazy"
           class="absolute inset-0 h-full w-full object-cover transition-transform duration-[1200ms] group-hover:scale-105"
         />
-        <span class="absolute top-3 left-3 rounded-full bg-white/95 backdrop-blur px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-brand shadow-sm">
+        <span class="absolute top-2 left-2 sm:top-3 sm:left-3 max-w-[calc(100%-1rem)] truncate rounded-full bg-white/95 backdrop-blur px-2 py-0.5 sm:px-3 sm:py-1 text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider sm:tracking-widest text-brand shadow-sm">
           {{ p.categoryName ?? 'Product' }}
         </span>
       </a>
 
       <!-- Route uses product UUID (id) -->
-      <div class="flex-1 px-5 pt-4 flex flex-col">
-        <div class="flex items-center justify-between gap-2">
-          <a [routerLink]="['/products', p.id]" class="text-[11px] uppercase tracking-widest text-muted-foreground truncate hover:text-brand transition-colors">
+      <div class="flex-1 min-w-0 px-2.5 pt-2.5 sm:px-5 sm:pt-4 flex flex-col">
+        <div class="flex min-w-0 items-center justify-between gap-1.5 sm:gap-2">
+          <a [routerLink]="['/products', p.id]" class="min-w-0 text-[10px] sm:text-[11px] uppercase tracking-wider sm:tracking-widest text-muted-foreground truncate hover:text-brand transition-colors">
             {{ p.sku }}
           </a>
           <ui-wishlist-button
@@ -47,43 +47,45 @@ import { StockStatusComponent } from '../stock-status.component';
           ></ui-wishlist-button>
         </div>
 
-        <a [routerLink]="['/products', p.id]" class="text-left flex-1" [attr.title]="p.name">
-          <h3 class="mt-1.5 text-lg font-semibold group-hover:text-brand transition-colors">{{ p.name }}</h3>
-          <div class="mt-3 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <p class="text-[11px] uppercase tracking-widest text-muted-foreground">{{ session.priceHeading((p.quoteSkus?.length ?? 0) > 1 ? 'Starting from' : 'Price') }}</p>
+        <a [routerLink]="['/products', p.id]" class="text-left flex-1 flex flex-col min-w-0" [attr.title]="p.name">
+          <h3 class="mt-1 sm:mt-1.5 text-xs sm:text-base lg:text-lg font-semibold leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-brand transition-colors">{{ p.name }}</h3>
+          <div class="mt-2 sm:mt-3 flex flex-wrap items-end justify-between gap-1.5 sm:gap-2">
+            <div class="min-w-0">
+              <p class="text-[9px] sm:text-[11px] uppercase tracking-wider sm:tracking-widest text-muted-foreground">{{ session.priceHeading((p.quoteSkus?.length ?? 0) > 1 ? 'Starting from' : 'Price') }}</p>
               <ng-container *ngIf="!priceLoading()">
-                <p class="mt-0.5 text-[22px] font-bold text-[#D62828] leading-tight">
+                <p class="mt-0.5 text-sm sm:text-[22px] font-bold text-[#D62828] leading-tight truncate">
                   {{ priceMinorUnits() === null ? session.unpricedText(displayPrice()) : displayPrice() }}
                 </p>
               </ng-container>
-              <p *ngIf="priceLoading()" class="mt-1 h-7 w-28 animate-pulse rounded-lg bg-surface-alt"></p>
+              <p *ngIf="priceLoading()" class="mt-1 h-5 sm:h-7 w-20 sm:w-28 animate-pulse rounded-lg bg-surface-alt"></p>
             </div>
             <ui-stock-status class="shrink-0" [status]="p.stockStatus"></ui-stock-status>
           </div>
-          <p *ngIf="priceMinorUnits() !== null && minimumQuantity() > 1" class="mt-2 text-xs font-semibold">Minimum {{ minimumQuantity() }} units<span *ngIf="packMultiple() > 1">; multiples of {{ packMultiple() }}</span>.</p>
-          <p *ngIf="!compact" class="mt-3 text-sm text-muted-foreground leading-relaxed line-clamp-2">{{ p.description }}</p>
+          <p *ngIf="priceMinorUnits() !== null && minimumQuantity() > 1" class="mt-1.5 sm:mt-2 text-[11px] sm:text-xs font-semibold">Minimum {{ minimumQuantity() }} units<span *ngIf="packMultiple() > 1">; multiples of {{ packMultiple() }}</span>.</p>
+          <div *ngIf="!compact" class="hidden sm:block mt-2.5">
+            <p class="text-sm text-muted-foreground leading-relaxed line-clamp-2">{{ p.description }}</p>
+          </div>
         </a>
       </div>
 
       <!-- Action Area: View Details + ui-qty-stepper Add to Cart component -->
-      <div class="mt-auto px-5 pb-5 pt-4 flex items-center gap-2">
+      <div class="mt-auto px-2.5 pb-2.5 pt-2 sm:px-5 sm:pb-4 sm:pt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-2">
         <a
           [routerLink]="['/products', p.id]"
           title="View product details"
           aria-label="View details"
-          class="shrink-0 rounded-full border border-hairline px-3.5 py-2 text-xs font-semibold text-ink hover:border-brand hover:text-brand transition-colors text-center"
+          class="order-2 sm:order-1 inline-flex h-7 sm:h-8 items-center justify-center shrink-0 rounded-full border border-hairline px-2.5 sm:px-3 text-[11px] sm:text-xs font-semibold text-ink hover:border-brand hover:text-brand transition-colors"
         >
           View Details
         </a>
-        <div class="flex-1 min-w-0">
+        <div class="order-1 sm:order-2 flex-1 min-w-0">
           <ui-qty-stepper
             *ngIf="priceMinorUnits() !== null"
             [product]="productForStepper()"
             [image]="primaryImage()"
             [compact]="true"
           ></ui-qty-stepper>
-          <p *ngIf="priceMinorUnits()===null && p.stockStatus==='OUT_OF_STOCK'" class="text-sm font-semibold text-muted-ink">Out of stock</p>
+          <p *ngIf="priceMinorUnits()===null && p.stockStatus==='OUT_OF_STOCK'" class="text-xs sm:text-sm font-semibold text-muted-ink text-center sm:text-left">Out of stock</p>
         </div>
       </div>
     </div>

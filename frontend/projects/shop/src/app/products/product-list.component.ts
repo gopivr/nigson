@@ -129,32 +129,32 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
         </div>
       </header>
 
-      <section class="container-page py-12">
+      <section class="container-page py-6 sm:py-12">
         <!-- Search bar -->
-        <div class="flex flex-col md:flex-row md:items-center gap-3 mb-8">
+        <div class="flex flex-col md:flex-row md:items-center gap-3 mb-4 sm:mb-8">
           <div class="relative flex-1">
             <svg lucideSearch class="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"></svg>
             <input
               [ngModel]="searchQuery()"
               (ngModelChange)="onSearch($event)"
               placeholder="Search by name, SKU or feature..."
-              class="w-full rounded-full border border-border bg-background pl-11 pr-4 py-3 text-sm focus:outline-none focus:border-brand"
+              class="w-full rounded-full border border-border bg-background pl-11 pr-4 py-2.5 sm:py-3 text-sm focus:outline-none focus:border-brand"
             />
           </div>
         </div>
 
         <!-- Category chips from backend (all available categories) -->
-        <div class="flex flex-wrap gap-2 mb-10">
+        <div class="flex flex-wrap gap-1.5 sm:gap-2 mb-6 sm:mb-10">
           <button
             (click)="selectCategory(null)"
             [ngClass]="activeCategory() === null ? 'bg-ink text-background border-ink' : 'border-border text-muted-foreground hover:border-brand hover:text-brand'"
-            class="rounded-full border px-4 py-1.5 text-sm font-medium transition-colors"
+            class="rounded-full border px-3 py-1 sm:px-4 sm:py-1.5 text-xs sm:text-sm font-medium transition-colors"
           >All</button>
           <button
             *ngFor="let c of catalog.categories()"
             (click)="selectCategory(c.id)"
             [ngClass]="activeCategory() === c.id ? 'bg-ink text-background border-ink' : 'border-border text-muted-foreground hover:border-brand hover:text-brand'"
-            class="rounded-full border px-4 py-1.5 text-sm font-medium transition-colors"
+            class="rounded-full border px-3 py-1 sm:px-4 sm:py-1.5 text-xs sm:text-sm font-medium transition-colors"
           >{{ c.name }}</button>
         </div>
 
@@ -184,7 +184,7 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
         </div>
 
         <!-- Product grid -->
-        <div *ngIf="!catalog.loading() && catalog.products().length > 0" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div *ngIf="!catalog.loading() && catalog.products().length > 0" class="grid gap-3 sm:gap-6 grid-cols-2 lg:grid-cols-3">
           <app-product-card *ngFor="let p of catalog.products()" [p]="p"></app-product-card>
         </div>
 

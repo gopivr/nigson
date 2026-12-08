@@ -17,7 +17,7 @@ import { LucideLoader2 } from '@lucide/angular';
     <div class="bg-surface min-h-screen">
       <lib-page-header [title]="headerTitle()" [subtitle]="headerSubtitle()"></lib-page-header>
 
-      <section class="container-page py-12">
+      <section class="container-page py-6 sm:py-12">
         <!-- Loading -->
         <div *ngIf="catalog.loading()" class="flex justify-center py-20">
           <svg lucideLoader2 class="h-8 w-8 text-brand animate-spin"></svg>
@@ -25,7 +25,7 @@ import { LucideLoader2 } from '@lucide/angular';
 
         <!-- Results -->
         <ng-container *ngIf="!catalog.loading() && catalog.products().length > 0">
-          <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="grid gap-3 sm:gap-6 grid-cols-2 lg:grid-cols-3">
             <app-product-card *ngFor="let p of catalog.products()" [p]="p"></app-product-card>
           </div>
         </ng-container>

@@ -10,8 +10,8 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
   template: `
     <ng-container *ngIf="stock <= 0; else inStock">
       <span
-        [ngClass]="compact ? 'px-3 py-2 text-xs' : 'px-6 py-3 text-sm'"
-        class="inline-flex items-center justify-center gap-2 rounded-full bg-surface-alt text-muted-ink font-semibold border border-hairline cursor-not-allowed w-full"
+        [ngClass]="compact ? 'h-7 sm:h-8 px-2.5 text-[11px] sm:text-xs' : 'px-6 py-3 text-sm'"
+        class="inline-flex items-center justify-center gap-2 rounded-full bg-surface-alt text-muted-ink font-semibold border border-hairline cursor-not-allowed w-full truncate text-center"
       >
         {{product?.stockStatus==='UNKNOWN'?'Availability unavailable':'Out of Stock'}}
       </span>
@@ -25,15 +25,15 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
         [disabled]="product?.priceMinorUnits == null && product?.price == null || initialQuantity() > stock"
         title="Add to cart"
         aria-label="Add to cart"
-        [ngClass]="compact ? 'px-3 py-2 text-xs' : 'px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm'"
+        [ngClass]="compact ? 'h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-xs' : 'px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm'"
         class="inline-flex w-full shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-full bg-brand text-white font-semibold hover:bg-brand-deep active:scale-95 transition-all shadow-sm"
       >
-        <svg lucideShoppingCart [ngClass]="compact ? 'h-3.5 w-3.5' : 'h-4 w-4'"></svg> {{initialQuantity()>stock?'Insufficient stock':'Add to Cart'}}
+        <svg lucideShoppingCart [size]="compact ? 13 : 16" [class]="compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'"></svg> {{initialQuantity()>stock?'Insufficient stock':'Add to Cart'}}
       </button>
 
       <div
         *ngIf="qty() > 0"
-        [ngClass]="compact ? 'px-1.5 py-1' : 'px-2 py-1.5'"
+        [ngClass]="compact ? 'h-7 sm:h-8 px-1' : 'px-2 py-1.5'"
         class="flex w-full items-center justify-between gap-1 rounded-full bg-brand text-white shadow-sm transition-all"
       >
         <button
@@ -41,14 +41,14 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
           aria-label="Decrease quantity"
           title="Decrease quantity"
           (click)="decrease($event)"
-          [ngClass]="compact ? 'h-6 w-6' : 'h-8 w-8'"
+          [ngClass]="compact ? 'h-5 w-5 sm:h-6 sm:w-6' : 'h-8 w-8'"
           class="grid place-items-center rounded-full hover:bg-brand-deep transition-colors shrink-0"
         >
-          <svg lucideMinus [ngClass]="compact ? 'h-3 w-3' : 'h-4 w-4'"></svg>
+          <svg lucideMinus [size]="compact ? 12 : 16" [class]="compact ? 'h-3 w-3' : 'h-4 w-4'"></svg>
         </button>
 
         <span
-          [ngClass]="compact ? 'min-w-[1.5rem] text-xs' : 'min-w-[2.5rem] text-sm'"
+          [ngClass]="compact ? 'min-w-[1.25rem] text-[11px] sm:text-xs' : 'min-w-[2.5rem] text-sm'"
           class="text-center font-bold tabular-nums"
         >{{ qty() }}</span>
 
@@ -58,10 +58,10 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
           title="Increase quantity"
           [disabled]="atMax()"
           (click)="update(nextQuantity(), $event)"
-          [ngClass]="compact ? 'h-6 w-6' : 'h-8 w-8'"
+          [ngClass]="compact ? 'h-5 w-5 sm:h-6 sm:w-6' : 'h-8 w-8'"
           class="grid place-items-center rounded-full hover:bg-brand-deep transition-colors disabled:opacity-40 disabled:hover:bg-transparent shrink-0"
         >
-          <svg lucidePlus [ngClass]="compact ? 'h-3 w-3' : 'h-4 w-4'"></svg>
+          <svg lucidePlus [size]="compact ? 12 : 16" [class]="compact ? 'h-3 w-3' : 'h-4 w-4'"></svg>
         </button>
       </div>
     </ng-template>
