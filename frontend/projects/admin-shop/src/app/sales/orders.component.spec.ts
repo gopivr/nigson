@@ -100,7 +100,12 @@ describe('Return review, receipt and refund', () => {
 
 
 describe('Operator PandaGo pickup code', () => {
- it('matches the backend code for the full order number', () => {
+ it('uses the whole short order number without separators', () => {
+  const c: any = Object.create(AdminOrdersComponent.prototype);
+  expect(c.pickupCode('NIG-7KQ4-M9X2')).toBe('NIG7KQ4M9X2');
+  expect(c.pickupCode('nig-7kq4-m9x2')).toBe('NIG7KQ4M9X2');
+ });
+ it('matches the backend code for a legacy long order number', () => {
   const c: any = Object.create(AdminOrdersComponent.prototype);
   const number = 'NIG_0123456789ABCDEF0123456789ABCDEF';
   expect(c.pickupCode(number)).toBe('6789ABCDEF');

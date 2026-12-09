@@ -491,10 +491,11 @@ export class AdminOrdersComponent implements OnInit {
   pagedOrders = computed(() => { const page = this.orderPage(); const start = (page - 1) * this.pageSize; return this.filteredOrders().slice(start, start + this.pageSize); });
   setOrderPage(page: number): void { this.orderPageIndex.set(Math.max(1, Math.min(page, this.orderPageCount()))); }
 
-  /** Must match Commerce JdbcShipmentRepository.pickupCode: last 10 alphanumeric order-number characters. */
+  /** Must match Commerce JdbcShipmentRepository.pickupCode: alphanumeric order number, or the last 10 characters of a legacy number over 30. */
   pickupCode(orderNumber: string): string | null {
     const normalized = (orderNumber ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    return normalized.length >= 10 ? normalized.slice(-10) : null;
+    if (normalized.length < 10) return null;
+    return normalized.length <= 30 ? normalized : normalized.slice(-10);
   }
 
   getTone(status: string) {
