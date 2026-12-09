@@ -64,6 +64,12 @@ export class HomeComponent implements OnInit, OnDestroy {
     return hash < 0 ? undefined : target.slice(hash + 1);
   }
 
+  /** Use the published CMS asset when present and keep a safe local fallback. */
+  cmsImage(value: string | null | undefined, fallback: string): string {
+    const image = value?.trim();
+    return image || fallback;
+  }
+
   hero             = computed(() => this.sections.get('hero'));
   newArrivals      = computed(() => this.sections.get('newArrivals'));
   categoryShowcase = computed(() => this.sections.get('categoryShowcase'));
@@ -117,7 +123,7 @@ export class HomeComponent implements OnInit, OnDestroy {
       cta: f['cta'], link: f['link'] || '/products',
       queryParams: f['category'] ? { category: f['category'] } : {},
       tone: f['tone'] || 'dark',
-      image: f['image'] || '/assets/nigson-audio.jpg'
+      image: this.cmsImage(f['image'], '/assets/nigson-audio.jpg')
     }))
   );
 

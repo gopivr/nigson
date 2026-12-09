@@ -247,12 +247,10 @@ export class OrderSuccessComponent implements OnInit, OnDestroy {
   private apply(payment: OrderPayment) {
     if (payment.settled || payment.state === 'SUCCEEDED') {
       this.phase.set('PAID');
-      this.clearRecall();
       return;
     }
     if (payment.state === 'FAILED' || payment.state === 'CANCELLED') {
       this.phase.set('FAILED');
-      this.clearRecall();
       return;
     }
     this.phase.set('PENDING');
@@ -274,13 +272,6 @@ export class OrderSuccessComponent implements OnInit, OnDestroy {
     } catch {
       return '';
     }
-  }
-
-  private clearRecall() {
-    try {
-      if (this.reference()) sessionStorage.removeItem('nigson.checkout.payment.' + this.reference());
-      sessionStorage.removeItem('nigson.checkout.last');
-    } catch { /* storage may be unavailable in private browsing */ }
   }
 
   private view(raw: any): OrderView {

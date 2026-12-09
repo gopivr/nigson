@@ -70,10 +70,13 @@ export class AddressAutocompleteComponent implements AfterViewInit, OnDestroy {
       element.style.borderRadius = '0.375rem';
       element.style.background = 'var(--surface-alt, #f8f8f8)';
       element.style.color = 'var(--ink, #171717)';
+      element.style.colorScheme = 'light';
       element.style.fontFamily = 'inherit';
       element.style.fontSize = '0.875rem';
       element.style.setProperty('--gmpx-color-surface', 'var(--surface-alt, #f8f8f8)');
       element.style.setProperty('--gmpx-color-on-surface', 'var(--ink, #171717)');
+      element.style.setProperty('--gmpx-color-on-surface-variant', 'var(--muted-ink, #737373)');
+      element.style.setProperty('--gmpx-color-primary', 'var(--brand, #d62828)');
       element.style.setProperty('--gmpx-font-family', 'inherit');
       element.style.setProperty('--gmpx-font-size', '0.875rem');
       this.searchEl.nativeElement.appendChild(element);

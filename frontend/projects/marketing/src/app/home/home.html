@@ -18,7 +18,7 @@
         </div>
       </div>
       <div class="h-[280px] bg-[#f7f6f8] sm:h-[360px] lg:h-[calc(100vh-4rem)] lg:min-h-[430px]">
-        <img [src]="heroImage" alt="Nigson power banks, chargers, earbuds and cables" width="1510" height="1042" fetchpriority="high" class="h-full w-full object-contain" />
+        <img [src]="cmsImage(hero().t('image'), heroImage)" [alt]="hero().t('imageAlt') || 'Nigson power banks, chargers, earbuds and cables'" width="1510" height="1042" fetchpriority="high" class="h-full w-full object-contain" />
       </div>
     </div>
   </section>
@@ -33,7 +33,7 @@
         {{newArrivals().t('btnLabel') || 'Explore New Arrivals'}} <svg lucideArrowRight class="h-4 w-4"></svg>
       </a>
     </div>
-    <img [src]="newArrivalsImage" alt="Nigson everyday essentials: power banks, chargers, earbuds, cables and home accessories" loading="lazy" width="1771" height="888" class="mx-auto mt-10 h-auto w-full max-w-6xl object-contain" />
+    <img [src]="cmsImage(newArrivals().t('image'), newArrivalsImage)" [alt]="newArrivals().t('imageAlt') || 'Nigson everyday essentials: power banks, chargers, earbuds, cables and home accessories'" loading="lazy" width="1771" height="888" class="mx-auto mt-10 h-auto w-full max-w-6xl object-contain" />
   </section>
 
   <!-- ── ALTERNATING CATEGORY LAYOUT ───────────────────────────────────── -->
@@ -123,7 +123,7 @@
         </div>
       </div>
       <div class="order-1 lg:order-2 h-[300px] lg:min-h-[460px] lg:h-full w-full">
-        <img [src]="wholesaleImage" alt="Nigson wholesale product selection" loading="lazy" width="1600" height="1008" class="h-full w-full object-cover" />
+        <img [src]="cmsImage(wholesale().t('image'), wholesaleImage)" [alt]="wholesale().t('imageAlt') || 'Nigson wholesale product selection'" loading="lazy" width="1600" height="1008" class="h-full w-full object-cover" />
       </div>
     </div>
   </section>
@@ -132,7 +132,7 @@
   <section id="become-a-partner" class="bg-surface" *ngIf="distCta().visible">
     <div class="mx-auto grid min-h-[auto] lg:min-h-[650px] max-w-[1600px] items-stretch lg:grid-cols-2">
       <div class="h-[240px] lg:min-h-[460px] lg:h-full w-full bg-ink">
-        <img [src]="lifestyleWork" alt="Working with Nigson as a business partner" loading="lazy" width="1200" height="1408" class="h-full w-full object-cover opacity-90" />
+        <img [src]="cmsImage(distCta().t('image'), lifestyleWork)" [alt]="distCta().t('imageAlt') || 'Working with Nigson as a business partner'" loading="lazy" width="1200" height="1408" class="h-full w-full object-cover opacity-90" />
       </div>
       <div class="flex items-center px-5 py-10 sm:px-12 lg:px-20">
         <div class="max-w-xl">

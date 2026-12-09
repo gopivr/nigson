@@ -420,6 +420,7 @@ export class CartService {
           return of(null);
         }
         const currentLine = this.items().find(i => i.skuId === skuId || i.sku === skuId);
+        const wasAlreadyInCart = !!currentLine;
         const targetQty = (currentLine?.quantity || 0) + quantity;
 
         const headers = this.getAuthHeaders()
@@ -437,6 +438,11 @@ export class CartService {
             this.items.set(mapped);this.pricingError.set(null);
             this.syncing.set(false);
             const added = mapped.find(line => line.skuId === skuId || line.sku === skuId);
+            if (added && !wasAlreadyInCart) {
+              const selected = new Set(this.selectedLineIds());
+              selected.add(added.lineId || added.skuId);
+              this.selectedLineIds.set(selected);
+            }
             this.analytics?.addToCart({ id: skuId, sku: added?.sku || details?.sku, name: added?.name || details?.name, category: added?.categoryName || details?.category, priceMinor: added?.unitPriceMinorUnits ?? details?.priceMinor, quantity });
             return {
               cartId: cart.id,
@@ -632,7 +638,7 @@ export class CartService {
     // Select all on the initial load only. Subsequent refreshes must preserve
     // deliberate deselection made on the cart page.
     const currentSelected = new Set(this.selectedLineIds());
-    if (!this.selectionInitialized) {
+    if (!this.selectionInitialized && mapped.length > 0) {
       mapped.forEach(l => currentSelected.add(l.lineId || l.skuId));
       this.selectionInitialized = true;
     } else {
