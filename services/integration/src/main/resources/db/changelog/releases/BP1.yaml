@@ -59,6 +59,12 @@
         "file": "../028-bp1-order-email.yaml",
         "relativeToChangelogFile": true
       }
+    },
+    {
+      "include": {
+        "file": "../029-bp1-order-email-requeue.yaml",
+        "relativeToChangelogFile": true
+      }
     }
   ]
 }
