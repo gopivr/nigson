@@ -13,7 +13,7 @@ locals {
   }
 }
 
-# Account-wide: one SES identity for the sender domain, shared by stage and prod.
+# One SES identity for the sender domain per region (stage and prod each own one).
 resource "aws_sesv2_email_identity" "sender" {
   count          = var.manage_email_identity ? 1 : 0
   email_identity = local.email_domain
