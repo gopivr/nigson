@@ -52,7 +52,7 @@ class OrderEmailWorkerTest {
   UUID received=store.add(OrderEmailValues.Kind.ORDER_RECEIVED,order,null);UUID paid=store.add(OrderEmailValues.Kind.ORDER_PAID,order,null);
   while(worker.poll()>0){}
   assertThat(rows.get(received).stage).isEqualTo("SENT");assertThat(rows.get(paid).stage).isEqualTo("SUPPRESSED");assertThat(rows.get(paid).code).isEqualTo("NOT_APPLICABLE");
-  assertThat(ses.accepted).containsExactly("ada@synthetic.invalid|We've received your order NG-2026-000123");
+  assertThat(ses.accepted).containsExactly("ada@synthetic.invalid|We've received your order NIG_0192f0a000007000800000000000abcd");
   assertThat(worker.report(10)).isEqualTo(2);assertThat(reports).contains("SENT:0100019a-sim-1","SUPPRESSED:-");assertThat(worker.report(10)).isZero();
  }
  @Test void uncertainAcceptanceIsUnknownAndNeverResent(){
@@ -76,7 +76,7 @@ class OrderEmailWorkerTest {
   contexts.put(order,ctx("ONLINE","PAID",false,null,"SHIPPED"));UUID id=store.add(OrderEmailValues.Kind.ORDER_SHIPPED,order,shipment);
   worker.poll();assertThat(rows.get(id).stage).isEqualTo("PENDING");assertThat(rows.get(id).code).isEqualTo("TRACKING_PENDING");assertThat(ses.calls).isZero();
   contexts.put(order,ctx("ONLINE","PAID",false,"https://tracking.synthetic.invalid/t/1","SHIPPED"));clock.now=clock.now.plus(Duration.ofMinutes(5));worker.poll();
-  assertThat(rows.get(id).stage).isEqualTo("SENT");assertThat(ses.accepted).containsExactly("ada@synthetic.invalid|Your Nigson order NG-2026-000123 is on its way");
+  assertThat(rows.get(id).stage).isEqualTo("SENT");assertThat(ses.accepted).containsExactly("ada@synthetic.invalid|Your Nigson order NIG_0192f0a000007000800000000000abcd is on its way");
  }
  @Test void shippedEmailWithoutTrackingAfterTheWaitStillGoesOutAndUnknownShipmentIsSuppressed(){
   contexts.put(order,ctx("ONLINE","PAID",false,null,"SHIPPED"));UUID id=store.add(OrderEmailValues.Kind.ORDER_SHIPPED,order,shipment);

@@ -78,6 +78,12 @@ Operations:
   `CONTEXT_UNAVAILABLE`, `EMAIL_THROTTLED`, `EMAIL_REJECTED`, `PROVIDER_OUTCOME_UNKNOWN`.
 - UNKNOWN means SES may have accepted the message. It is never resent automatically. Check the
   SES sending statistics and the customer before any manual follow-up.
+- Integration logs `ORDER_EMAIL_SENT`, `ORDER_EMAIL_SUPPRESSED`, `ORDER_EMAIL_FAILED` and
+  `ORDER_EMAIL_UNKNOWN` with the kind, row id and code (never the address). Search the Integration
+  CloudWatch log group for `ORDER_EMAIL_` to see why an email did not go out.
+- `CONTEXT_INVALID` means the Commerce API-122 response failed validation, so nothing was sent.
+  Migration 029 re-queued rows that failed this way before Commerce order numbers (`NIG_<hex>`)
+  were accepted.
 - Outcomes are recorded with Commerce through API-133. The metric is `nigson.order.emails`,
   tagged by `stage`. Logs and audit never contain the recipient, name or body.
 - Changing the wording means a code change to `OrderEmailTemplates` and a new
