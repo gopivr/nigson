@@ -8,7 +8,7 @@ Checkout has an optional Floor, door and delivery instructions field (existing a
 
 The booking worker forwards only frozen line2 into recipient.notes. Empty notes are omitted. Order references are not injected into sender.notes or recipient.notes. The backend already enforced this mapping at the start of this follow-up.
 
-The backend derives the uppercase last10 alphanumeric characters of the immutable order number and sends it as pickup_tasks.pickup_code. Admin → Sales → Orders shows the same code in the list and order detail. For example, order number NIG_0123456789ABCDEF0123456789ABCDEF produces 6789ABCDEF. This is an illustrative code, not a submitted order. Missing/invalid codes fail closed before confirmation.
+Order numbers are `NIG-XXXX-XXXX` (8 random characters without 0/O, 1/I/L or U). The backend sends the order number's uppercase alphanumeric characters as pickup_tasks.pickup_code, so NIG-7KQ4-M9X2 produces NIG7KQ4M9X2; legacy NIG_<32 hex> numbers use their last 10 characters (NIG_0123456789ABCDEF0123456789ABCDEF produces 6789ABCDEF). Admin → Sales → Orders shows the same code in the list and order detail. These are illustrative codes, not submitted orders. Missing/invalid codes fail closed before confirmation.
 
 ## New qualification booking
 
