@@ -141,14 +141,14 @@ import { ProductCardComponent } from './product-card.component';
               </li>
             </ul>
 
-            <div class="mt-8 flex flex-wrap items-center gap-2.5 sm:flex-row sm:gap-3">
-              <ui-wishlist-button class="shrink-0" [productId]="product()!.id" [skuId]="product()!.skuId"></ui-wishlist-button>
+            <div class="mt-8 grid grid-cols-3 items-center gap-2 sm:flex sm:flex-row sm:gap-3">
+              <ui-wishlist-button class="min-w-0 w-full sm:w-auto sm:shrink-0" [fullWidth]="true" [productId]="product()!.id" [skuId]="product()!.skuId"></ui-wishlist-button>
               <!-- Qty Stepper / Cart Control -->
-              <div *ngIf="productWithPrice()" class="order-none min-w-[96px] flex-1 sm:min-w-[220px] sm:flex-none">
-                <ui-qty-stepper [compact]="true" [product]="productWithPrice()" [image]="gallery()[0]"></ui-qty-stepper>
+              <div *ngIf="productWithPrice()" class="order-none min-w-0 w-full sm:min-w-[220px] sm:w-auto sm:flex-none">
+                <ui-qty-stepper [compact]="true" [equalAction]="true" [product]="productWithPrice()" [image]="gallery()[0]"></ui-qty-stepper>
               </div>
 
-              <a [routerLink]="['/quote']" [queryParams]="{ productId: product()!.id }" title="Request a quote" aria-label="Request a quote" class="order-none inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-ink px-3 py-3 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white sm:px-6">
+              <a [routerLink]="['/quote']" [queryParams]="{ productId: product()!.id }" title="Request a quote" aria-label="Request a quote" class="order-none inline-flex min-h-[44px] min-w-0 w-full shrink items-center justify-center gap-1 rounded-full border border-ink px-2 py-3 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white sm:w-auto sm:shrink-0 sm:gap-2 sm:px-6">
                 <svg lucideFileText class="h-4 w-4"></svg>
                 <span class="sm:hidden">Quote</span><span class="hidden sm:inline">Request quote</span>
               </a>

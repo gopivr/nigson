@@ -80,6 +80,8 @@ export type AdminApplication = {
   }>;
 };
 
+export type ApplicationDocumentDownload = { url: string; expiresAt?: string | null };
+
 export type AdminQuote = {
   id: string; number: string; customer: string; email: string; phone: string;
   product: string; sku: string; quantity: number; message: string; date: string;
@@ -1169,6 +1171,9 @@ export class AdminService {
       partnerType:detail.partnerType,...this.affiliateContact(detail),reviewerPartyId:detail.reviewerPartyId??null,reviewReason:detail.reviewReason??'',decisionReason:detail.decisionReason??null,
       documents:(detail.documents??[]).map((document:any)=>({...document,fileId:document.fileId,type:document.type,scanStatus:document.scanStatus}))
     })),tap(record=>this.applications.update(rows=>rows.map(item=>item.id===id?record:item))));
+  }
+  downloadApplicationDocument(fileId:string):Observable<ApplicationDocumentDownload> {
+    return this.http.get<ApplicationDocumentDownload>(`/api/v1/experience/files/${encodeURIComponent(fileId)}/download`,{context:this.applicationContext()});
   }
   setApplicationStatus(id:string,status:string,note?:string,documentsVerified=false,expectedVersion?:number):Observable<any> {
     return defer(()=>{

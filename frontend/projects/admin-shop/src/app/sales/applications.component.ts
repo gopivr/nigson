@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { finalize, Subscription } from 'rxjs';
+import { finalize, firstValueFrom, Subscription } from 'rxjs';
 import { AdminService, AdminHeadingComponent, BadgeComponent, StatCardComponent, statusTone, distributorActionBlock, distributorDisplayState, leadDisplayState, partnerLeadActionAllowed, applicationFailure } from 'shared-ui';
 import type { AdminApplication } from 'shared-ui';
 
@@ -52,8 +52,9 @@ import type { AdminApplication } from 'shared-ui';
     <ng-container *ngIf="record.source!=='lead'">
      <section *ngIf="record.partnerType!=='AFFILIATE'" class="mb-5 rounded-xl border border-hairline p-4"><h3 class="font-bold">Submitted documents</h3>
       <p *ngIf="!record.documents?.length" class="mt-2 text-sm text-red-700">No document records were returned. Review cannot be completed.</p>
-      <ul class="mt-3 space-y-3"><li *ngFor="let document of record.documents" class="rounded-lg bg-surface-alt p-3 text-sm"><strong>{{ document.type || 'Registration document' }}</strong><p class="break-all font-mono text-xs">{{ document.fileId || 'Missing file ID' }}</p><p class="mt-1">Scan: {{ document.scanStatus || 'Unknown' }}</p></li></ul>
-      <p class="mt-3 text-xs text-muted-ink">Document contents cannot currently be opened by staff from this page. Confirm review only after inspecting the original documents; a CLEAN scan alone is not document verification.</p>
+      <ul class="mt-3 space-y-3"><li *ngFor="let document of record.documents" class="rounded-lg bg-surface-alt p-3 text-sm"><div class="flex flex-wrap items-center justify-between gap-3"><div><strong>{{ document.type || 'Registration document' }}</strong><p class="mt-1 text-xs text-muted-ink">{{ document.originalFilename || document.fileId || 'Missing file ID' }}</p><p class="mt-1">Scan: {{ document.scanStatus || 'Unknown' }}</p></div><button *ngIf="document.fileId && document.scanStatus==='CLEAN'" type="button" (click)="downloadDocument(document.fileId, document.originalFilename || document.type || 'registration-document')" [disabled]="downloadingDocument()===document.fileId" class="rounded-full border border-hairline bg-white px-4 py-2 text-sm font-semibold disabled:opacity-50">{{ downloadingDocument()===document.fileId ? 'Downloading...' : 'Download document' }}</button></div></li></ul>
+      <p *ngIf="documentDownloadError()" class="mt-3 text-sm text-red-700" role="alert">{{ documentDownloadError() }}</p>
+      <p class="mt-3 text-xs text-muted-ink">Only clean documents can be downloaded. The download link is temporary and access-controlled.</p>
      </section>
      <section *ngIf="record.partnerType!=='AFFILIATE'" class="mb-5 rounded-xl border border-hairline p-4"><h3 class="font-bold">Recorded review</h3><p class="mt-2 text-sm">Reviewer: {{ reviewer(record) }}</p><p class="mt-2 whitespace-pre-wrap text-sm">{{ record.reviewReason || 'No review note recorded.' }}</p><p class="mt-2 text-xs text-muted-ink">One authorized staff member can complete the review and approval.</p></section>
      <section *ngIf="record.decisionReason || record.rawState==='REJECTED'" class="mb-5 rounded-xl border border-hairline p-4"><h3 class="font-bold">Latest decision reason</h3><p class="mt-2 whitespace-pre-wrap text-sm">{{ record.decisionReason || 'Decision reason unavailable. Refresh this record or contact an administrator.' }}</p></section>
@@ -96,6 +97,7 @@ export class AdminApplicationsComponent implements OnInit, OnDestroy {
   readonly view = signal<AdminApplication | null>(null); readonly busy = signal<string | null>(null); readonly loadingDetail = signal(false);
   readonly actionError = signal(''); readonly success = signal(''); readonly rejecting = signal(false);
   reviewerNote = ''; rejectionReason = ''; documentsVerified = false;
+  readonly downloadingDocument = signal<string | null>(null); readonly documentDownloadError = signal('');
   readonly tabRows = computed(() => this.admin.applications().filter(row => row.type === (this.tab() === 'Distributors' ? 'Distributor' : this.tab() === 'Wholesalers' ? 'Wholesaler' : 'Affiliate Marketer')));
   readonly categories = computed(() => [...new Set(this.tabRows().map(row => row.category).filter(Boolean))]);
   readonly statuses = computed(() => ['New', 'Assigned', 'In Progress', 'Resolved', 'Closed', 'Pending', 'Under Review', 'Activation Pending', 'Approved', 'Rejected', 'Suspension Pending', 'Suspended', 'Unknown']);
@@ -120,6 +122,7 @@ export class AdminApplicationsComponent implements OnInit, OnDestroy {
   block(action: string): string | null { const row = this.view(); if (!row) return 'Open an application first.'; if (!this.admin.session.hasRole('SALES')) return 'Sales access is required.'; return distributorActionBlock({ partnerType: row.partnerType, state: row.rawState, reviewerPartyId: row.reviewerPartyId, documents: row.documents }, action, this.admin.session.userId(), this.admin.distributorMarket()?.id); }
   leadAllowed(record: AdminApplication, action: string): boolean { return this.admin.session.hasRole('SALES') && partnerLeadActionAllowed(record.rawState ?? '', action); }
   close(): void { if (this.busy()) return; this.detailRequest?.unsubscribe(); this.loadingDetail.set(false); this.detailReady.set(false); this.view.set(null); this.actionError.set(''); this.success.set(''); }
+  async downloadDocument(fileId: string, filename: string): Promise<void> { if (this.downloadingDocument()) return; this.downloadingDocument.set(fileId); this.documentDownloadError.set(''); try { const result = await firstValueFrom(this.admin.downloadApplicationDocument(fileId)); const link = document.createElement('a'); link.href = result.url; link.download = filename; link.rel = 'noopener'; link.target = '_blank'; link.click(); } catch (error) { this.documentDownloadError.set(applicationFailure(error)); } finally { this.downloadingDocument.set(null); } }
   viewDetail(record: AdminApplication): void { if (this.busy()) return; this.view.set({ ...record }); this.reviewerNote = ''; this.rejectionReason = ''; this.documentsVerified = false; this.rejecting.set(false); this.actionError.set(''); this.success.set(''); this.reloadDetail(); }
   reloadDetail(): void { const row = this.view(); if (!row || this.busy()) return; this.detailRequest?.unsubscribe(); this.detailReady.set(false); this.documentsVerified = false; this.loadingDetail.set(true); this.actionError.set(''); this.detailRequest = this.admin.refreshApplication(row.id).pipe(finalize(() => this.loadingDetail.set(false))).subscribe({ next: record => { if (this.view()?.id === record.id) { this.view.set({ ...record }); this.detailReady.set(true); } }, error: error => this.actionError.set(applicationFailure(error)) }); }
   act(action: string): void {

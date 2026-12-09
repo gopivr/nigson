@@ -15,7 +15,7 @@ const QUICK = ['Product catalog', 'Wholesale pricing', 'Become distributor', 'Co
   imports: [CommonModule, FormsModule, LucideMessageCircle, LucideBot, LucideX, LucideSend, LucideArrowUp],
   template: `
     <button (click)="scrollToTop()" aria-label="Back to Top" title="Back to top"
-      class="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-white border border-hairline text-ink shadow-[0_10px_30px_-5px_rgba(0,0,0,0.2)] hover:bg-brand hover:text-white hover:border-brand transition-all duration-300 md:bottom-6 md:right-6"
+      class="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-white border border-hairline text-ink shadow-[0_10px_30px_-5px_rgba(0,0,0,0.2)] hover:bg-brand hover:text-white hover:border-brand transition-all duration-300 md:bottom-6 md:right-6"
       [ngClass]="showTopBtn() && !aiOpen() ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'">
       <svg lucideArrowUp class="h-5 w-5"></svg>
     </button>
@@ -82,9 +82,9 @@ export class FloatingActionsComponent {
   private lastY = 0;
   @HostListener('window:scroll') onScroll() {
     const y = window.scrollY;
-    this.showTopBtn.set(y > 250);
     const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
-    this.fabHidden.set(y > this.lastY && y > 120 && !nearBottom);
+    this.showTopBtn.set(y > 250 && !nearBottom);
+    this.fabHidden.set((y > this.lastY && y > 120 && !nearBottom) || nearBottom);
     this.lastY = y;
   }
   scrollToTop() { window.scrollTo({ top: 0, behavior: 'smooth' }); }
