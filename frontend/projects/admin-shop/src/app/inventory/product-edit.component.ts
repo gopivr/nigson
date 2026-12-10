@@ -94,6 +94,7 @@ export interface CustomSpec {
           <div class="flex items-center justify-between border-b border-gray-100 pb-3">
             <div>
               <h2 class="text-xs font-extrabold uppercase tracking-[0.14em] text-muted-ink">Product Images (5-Slot Gallery)</h2>
+              <p class="mt-1 text-[11px] leading-tight text-muted-ink">Use square 1200 × 1200px images. Keep each below 2MB where possible and use the same product scale and background.</p>
               <p class="text-[11px] text-muted-ink mt-0.5">S3 storage • Slot 1 is Primary/Hero Image</p>
             </div>
             <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-200">

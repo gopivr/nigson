@@ -415,6 +415,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
                       [value]="selectedSectionContent()?.fields?.[field.key] || ''"
                       (valueChange)="setField(def.id, field.key, $event)"
                     ></ui-image-field>
+                    <p *ngIf="field.type === 'image'" class="text-[10px] leading-tight text-gray-500">{{ imageHint(field.label) }}</p>
 
                     <input *ngIf="field.type === 'text' || field.type === 'link'"
                       type="text"
@@ -453,6 +454,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
                           [value]="card.fields[cfield.key] || ''"
                           (valueChange)="setCardField(def.id, ci, cfield.key, $event)"
                         ></ui-image-field>
+                        <p *ngIf="cfield.type === 'image'" class="text-[10px] leading-tight text-gray-500">{{ imageHint(cfield.label) }}</p>
 
                         <input *ngIf="cfield.type === 'text' || cfield.type === 'link'"
                           type="text"
@@ -686,6 +688,15 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit, OnDestr
   trackSection(_index: number, section: SectionContent): string { return section.id; }
   trackCard(index: number, card: { id?: string }): string | number { return card.id ?? index; }
   trackField(_index: number, field: { key: string }): string { return field.key; }
+
+  imageHint(label: string): string {
+    const value = label.toLowerCase();
+    if (value.includes('hero')) return 'Recommended: 1600 × 1100px.';
+    if (value.includes('background')) return 'Recommended: 1920 × 800px landscape.';
+    if (value.includes('photo')) return 'Recommended: 1200 × 1500px portrait.';
+    if (value.includes('section')) return 'Recommended: 1600 × 1000px landscape.';
+    return 'Recommended: 1200 × 1200px square.';
+  }
 
   setField(secId: string, key: string, value: string) {
     this.cms.updateDraft(this.pageId(), (p: PageContent) => ({
