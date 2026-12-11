@@ -1,14 +1,38 @@
 import { Component, inject, computed, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { AdminService, AdminHeadingComponent, BadgeComponent } from 'shared-ui';
+import { AdminService, AdminHeadingComponent, BadgeComponent, DEFAULT_LOW_STOCK_THRESHOLD, LowStockService, LowStockThreshold } from 'shared-ui';
 
 @Component({
   selector: 'app-stock-report',
   standalone: true,
-  imports: [CommonModule, RouterLink, AdminHeadingComponent, BadgeComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AdminHeadingComponent, BadgeComponent],
   template: `
-    <lib-admin-heading [title]="isOutOfStock() ? 'Out of Stock' : 'Low Stock'" [subtitle]="isOutOfStock() ? 'Products that require immediate restocking.' : 'Products with 10 or fewer available units.'"></lib-admin-heading>
+    <lib-admin-heading [title]="isOutOfStock() ? 'Out of Stock' : 'Low Stock'" [subtitle]="isOutOfStock() ? 'Products that require immediate restocking.' : 'Products with ' + threshold() + ' or fewer available units.'"></lib-admin-heading>
+
+    <section *ngIf="!isOutOfStock()" class="mb-4 rounded-2xl border border-hairline bg-white p-4 text-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-muted-ink">Low-stock level: <strong class="text-ink">{{ threshold() }} units</strong>
+          <span *ngIf="setting() && !setting()!.configured"> (default)</span>.
+          Also used for the “Low stock” label customers see on product pages.</p>
+        <button *ngIf="canEdit() && !editing()" type="button" (click)="startEdit()" class="rounded-lg border border-hairline px-3 py-1.5 text-xs font-bold text-ink hover:bg-surface-alt">Change</button>
+      </div>
+      <form *ngIf="editing()" (ngSubmit)="save()" class="mt-3 grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end">
+        <label class="text-xs font-semibold text-ink">Units
+          <input type="number" min="0" step="1" required [(ngModel)]="draftThreshold" name="threshold" class="mt-1 w-full rounded-lg border p-2 text-sm">
+        </label>
+        <label class="text-xs font-semibold text-ink">Reason (kept in the audit log)
+          <input type="text" required minlength="10" maxlength="500" [(ngModel)]="draftReason" name="reason" placeholder="e.g. Reorder lead time is now three weeks" class="mt-1 w-full rounded-lg border p-2 text-sm">
+        </label>
+        <div class="flex gap-2">
+          <button type="submit" [disabled]="saving()" class="rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white disabled:opacity-60">{{ saving() ? 'Saving…' : 'Save' }}</button>
+          <button type="button" (click)="editing.set(false)" class="rounded-lg border border-hairline px-3 py-2 text-xs font-bold">Cancel</button>
+        </div>
+      </form>
+      <p *ngIf="error()" class="mt-2 text-xs font-semibold text-rose-600" role="alert">{{ error() }}</p>
+      <p *ngIf="saved()" class="mt-2 text-xs font-semibold text-emerald-700" role="status">Saved. Product pages pick up the new level within a minute.</p>
+    </section>
 
     <div class="rounded-2xl border border-hairline bg-white shadow-sm overflow-hidden">
       <div class="overflow-x-auto">
@@ -43,8 +67,34 @@ import { AdminService, AdminHeadingComponent, BadgeComponent } from 'shared-ui';
   `
 })
 export class StockReportComponent implements OnInit {
-  ngOnInit() { this.admin.loadStaffProducts().subscribe(); }
+  ngOnInit() { this.admin.loadStaffProducts().subscribe(); void this.loadThreshold(); }
   admin = inject(AdminService);
+  private lowStock = inject(LowStockService);
+  readonly setting = signal<LowStockThreshold | null>(null);
+  readonly threshold = computed(() => this.setting()?.threshold ?? DEFAULT_LOW_STOCK_THRESHOLD);
+  readonly canEdit = computed(() => this.admin.session.hasRole('ADMIN') && this.setting() !== null);
+  readonly editing = signal(false);
+  readonly saving = signal(false);
+  readonly error = signal('');
+  readonly saved = signal(false);
+  draftThreshold = '';
+  draftReason = '';
+
+  private async loadThreshold() {
+    // Staff without inventory access keep the default; the server still classifies storefront stock.
+    try { this.setting.set(await this.lowStock.load()); } catch { this.setting.set(null); }
+  }
+  startEdit() { this.draftThreshold = this.threshold(); this.draftReason = ''; this.error.set(''); this.saved.set(false); this.editing.set(true); }
+  async save() {
+    const current = this.setting(); if (!current) return;
+    this.saving.set(true); this.error.set('');
+    try {
+      await this.lowStock.save(String(this.draftThreshold ?? ''), current.version, this.draftReason);
+      await this.loadThreshold(); this.editing.set(false); this.saved.set(true);
+    } catch (e: any) {
+      this.error.set(e?.status === 412 ? 'Someone else changed this level. Reload the page and try again.' : e?.error?.detail || e?.message || 'Could not save the low-stock level.');
+    } finally { this.saving.set(false); }
+  }
   route = inject(ActivatedRoute);
 
   isOutOfStock = signal(false);
@@ -60,7 +110,8 @@ export class StockReportComponent implements OnInit {
     if (this.isOutOfStock()) {
       return list.filter(p => (p.available ?? 0) <= 0);
     }
-    return list.filter(p => (p.available ?? 0) > 0 && (p.available ?? 0) <= 10);
+    const limit = Number(this.threshold());
+    return list.filter(p => (p.available ?? 0) > 0 && (p.available ?? 0) <= limit);
   });
 }
 
