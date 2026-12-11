@@ -26,7 +26,7 @@ type Item = { to: string; label: string; icon: any; key: SectionKey; exact?: boo
       Checking staff access...
     </div>
 
-    <div *ngIf="hydrated() && user() && isStaff()" class="flex h-screen overflow-hidden bg-surface-alt font-sans text-ink">
+    <div *ngIf="hydrated() && user() && isStaff()" class="flex min-h-dvh h-screen overflow-hidden bg-surface-alt font-sans text-ink">
       <!-- Mobile Sidebar Backdrop -->
       <div 
         *ngIf="sidebarOpen()" 
@@ -115,7 +115,7 @@ type Item = { to: string; label: string; icon: any; key: SectionKey; exact?: boo
           </button>
         </header>
 
-        <main class="flex-1 overflow-y-auto p-4 md:p-8">
+        <main class="min-w-0 flex-1 overflow-y-auto p-3 sm:p-4 md:p-8">
           <div class="mx-auto max-w-[1200px]">
             <div *ngFor="let failure of pageErrors()" role="alert" class="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800"><strong>{{ failure[0] }}:</strong> {{ failure[1] }}</div>
             <router-outlet></router-outlet>

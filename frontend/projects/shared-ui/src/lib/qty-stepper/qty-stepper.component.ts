@@ -25,15 +25,17 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
         [disabled]="product?.priceMinorUnits == null && product?.price == null || initialQuantity() > stock"
         title="Add to cart"
         aria-label="Add to cart"
-        [ngClass]="compact ? 'h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-xs' : 'px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm'"
+        [ngClass]="compact ? (equalAction ? 'h-10 px-2.5 text-xs' : 'h-7 sm:h-8 px-2.5 sm:px-3 text-[11px] sm:text-xs') : 'px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm'"
         class="inline-flex w-full shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-full bg-brand text-white font-semibold hover:bg-brand-deep active:scale-95 transition-all shadow-sm"
       >
-        <svg lucideShoppingCart [size]="compact ? 13 : 16" [class]="compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'"></svg> {{initialQuantity()>stock?'Insufficient stock':'Add to Cart'}}
+        <svg lucideShoppingCart [size]="compact ? 13 : 16" [class]="compact ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'"></svg>
+        <span *ngIf="compact" class="sm:hidden">Add</span>
+        <span [class.hidden]="compact" class="sm:inline">{{initialQuantity()>stock?'Insufficient stock':'Add to Cart'}}</span>
       </button>
 
       <div
         *ngIf="qty() > 0"
-        [ngClass]="compact ? 'h-7 sm:h-8 px-1' : 'px-2 py-1.5'"
+        [ngClass]="compact ? (equalAction ? 'h-10 px-1' : 'h-7 sm:h-8 px-1') : 'px-2 py-1.5'"
         class="flex w-full items-center justify-between gap-1 rounded-full bg-brand text-white shadow-sm transition-all"
       >
         <button
@@ -41,7 +43,7 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
           aria-label="Decrease quantity"
           title="Decrease quantity"
           (click)="decrease($event)"
-          [ngClass]="compact ? 'h-5 w-5 sm:h-6 sm:w-6' : 'h-8 w-8'"
+          [ngClass]="compact ? (equalAction ? 'h-8 w-8' : 'h-5 w-5 sm:h-6 sm:w-6') : 'h-8 w-8'"
           class="grid place-items-center rounded-full hover:bg-brand-deep transition-colors shrink-0"
         >
           <svg lucideMinus [size]="compact ? 12 : 16" [class]="compact ? 'h-3 w-3' : 'h-4 w-4'"></svg>
@@ -58,7 +60,7 @@ import { LucideMinus, LucidePlus, LucideShoppingCart } from '@lucide/angular';
           title="Increase quantity"
           [disabled]="atMax()"
           (click)="update(nextQuantity(), $event)"
-          [ngClass]="compact ? 'h-5 w-5 sm:h-6 sm:w-6' : 'h-8 w-8'"
+          [ngClass]="compact ? (equalAction ? 'h-8 w-8' : 'h-5 w-5 sm:h-6 sm:w-6') : 'h-8 w-8'"
           class="grid place-items-center rounded-full hover:bg-brand-deep transition-colors disabled:opacity-40 disabled:hover:bg-transparent shrink-0"
         >
           <svg lucidePlus [size]="compact ? 12 : 16" [class]="compact ? 'h-3 w-3' : 'h-4 w-4'"></svg>
@@ -73,6 +75,8 @@ export class QtyStepperComponent {
   @Input({ required: true }) product!: any;
   @Input() image?: string;
   @Input() compact = false;
+  /** Gives compact controls the same 44px height as adjacent mobile actions. */
+  @Input() equalAction = false;
 
   get stock(): number {
     if(this.product?.stockStatus==='UNKNOWN'||this.product?.stockStatus==='OUT_OF_STOCK')return 0;

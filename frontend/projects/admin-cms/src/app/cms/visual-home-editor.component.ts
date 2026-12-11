@@ -52,7 +52,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
       </div>
 
       <!-- TOP TOOLBAR -->
-      <header class="z-30 flex h-16 shrink-0 items-center justify-between border-b border-gray-200 bg-white px-5 shadow-sm">
+      <header class="z-30 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-2 shadow-sm sm:px-5">
         <div class="flex items-center gap-4">
           <a routerLink="/admin/pages" class="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors">
             &larr;
@@ -74,7 +74,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
           </div>
         </div>
 
-        <div class="flex items-center gap-3">
+        <div class="flex max-w-full flex-wrap items-center justify-end gap-2 sm:gap-3">
           <button (click)="reloadPreview()" title="Reload canvas preview" class="flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 transition-colors">
             <svg lucideRefreshCw class="h-4 w-4"></svg>
           </button>
@@ -103,10 +103,10 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
       </header>
 
       <!-- MAIN EDITOR WORKSPACE -->
-      <div class="flex flex-1 overflow-hidden relative">
+      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden relative lg:flex-row lg:overflow-hidden">
         
         <!-- LEFT SIDEBAR: Layers/Sections -->
-        <aside *ngIf="!previewMode()" class="z-20 flex w-72 shrink-0 flex-col border-r border-gray-200 bg-white transition-all duration-300">
+        <aside *ngIf="!previewMode()" class="z-20 flex max-h-[32vh] w-full shrink-0 flex-col border-b border-gray-200 bg-white transition-all duration-300 lg:max-h-none lg:w-72 lg:border-b-0 lg:border-r">
           <div class="flex h-14 shrink-0 items-center justify-between border-b border-gray-100 px-4">
             <h2 class="text-sm font-bold text-gray-900">Page Sections</h2>
           </div>
@@ -137,14 +137,14 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
         </aside>
 
         <!-- CENTER: Canvas / Iframe Preview -->
-        <main class="relative flex flex-1 flex-col items-center overflow-y-auto bg-gray-50 p-6">
-          <div class="relative w-full max-w-[1280px] overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-900/5 transition-all duration-300" style="min-height: 850px;">
-            <iframe #previewFrame class="h-full w-full border-0 min-h-[850px]"></iframe>
+        <main class="relative order-first flex min-h-[55vh] min-w-0 flex-1 flex-col items-center overflow-y-auto bg-gray-50 p-3 sm:p-6 lg:order-none">
+          <div class="relative w-full max-w-[1280px] overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-900/5 transition-all duration-300 min-h-[55vh] lg:min-h-[850px]">
+            <iframe #previewFrame class="h-full w-full border-0 min-h-[55vh] lg:min-h-[850px]"></iframe>
           </div>
         </main>
 
         <!-- RIGHT SIDEBAR: Contextual Editor -->
-        <aside *ngIf="!previewMode()" class="z-20 flex w-[440px] shrink-0 flex-col border-l border-gray-200 bg-white transition-all duration-300">
+        <aside *ngIf="!previewMode()" class="z-20 flex max-h-[55vh] w-full shrink-0 flex-col border-t border-gray-200 bg-white transition-all duration-300 lg:max-h-none lg:w-[440px] lg:border-l lg:border-t-0">
           <div class="flex h-14 shrink-0 items-center justify-between border-b border-gray-100 px-5">
             <h2 class="text-sm font-bold text-gray-900 truncate">
               {{ editingArticle() ? 'Edit Article Content' : 'Edit ' + getSectionTitle(selectedSectionId()) }}
@@ -415,6 +415,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
                       [value]="selectedSectionContent()?.fields?.[field.key] || ''"
                       (valueChange)="setField(def.id, field.key, $event)"
                     ></ui-image-field>
+                    <p *ngIf="field.type === 'image'" class="text-[10px] leading-tight text-gray-500">{{ imageHint(field.label) }}</p>
 
                     <input *ngIf="field.type === 'text' || field.type === 'link'"
                       type="text"
@@ -453,6 +454,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
                           [value]="card.fields[cfield.key] || ''"
                           (valueChange)="setCardField(def.id, ci, cfield.key, $event)"
                         ></ui-image-field>
+                        <p *ngIf="cfield.type === 'image'" class="text-[10px] leading-tight text-gray-500">{{ imageHint(cfield.label) }}</p>
 
                         <input *ngIf="cfield.type === 'text' || cfield.type === 'link'"
                           type="text"
@@ -686,6 +688,15 @@ export class VisualHomeEditorComponent implements OnInit, AfterViewInit, OnDestr
   trackSection(_index: number, section: SectionContent): string { return section.id; }
   trackCard(index: number, card: { id?: string }): string | number { return card.id ?? index; }
   trackField(_index: number, field: { key: string }): string { return field.key; }
+
+  imageHint(label: string): string {
+    const value = label.toLowerCase();
+    if (value.includes('hero')) return 'Recommended: 1600 × 1100px.';
+    if (value.includes('background')) return 'Recommended: 1920 × 800px landscape.';
+    if (value.includes('photo')) return 'Recommended: 1200 × 1500px portrait.';
+    if (value.includes('section')) return 'Recommended: 1600 × 1000px landscape.';
+    return 'Recommended: 1200 × 1200px square.';
+  }
 
   setField(secId: string, key: string, value: string) {
     this.cms.updateDraft(this.pageId(), (p: PageContent) => ({

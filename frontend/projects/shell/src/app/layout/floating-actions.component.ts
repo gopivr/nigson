@@ -15,19 +15,20 @@ const QUICK = ['Product catalog', 'Wholesale pricing', 'Become distributor', 'Co
   imports: [CommonModule, FormsModule, LucideMessageCircle, LucideBot, LucideX, LucideSend, LucideArrowUp],
   template: `
     <button (click)="scrollToTop()" aria-label="Back to Top" title="Back to top"
-      class="fixed bottom-6 right-6 z-40 hidden md:grid h-12 w-12 place-items-center rounded-full bg-white border border-hairline text-ink shadow-[0_10px_30px_-5px_rgba(0,0,0,0.2)] hover:bg-brand hover:text-white hover:border-brand transition-all duration-300"
-      [ngClass]="showTopBtn() ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'">
+      class="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-white border border-hairline text-ink shadow-[0_10px_30px_-5px_rgba(0,0,0,0.2)] hover:bg-brand hover:text-white hover:border-brand transition-all duration-300 md:bottom-6 md:right-6"
+      [ngClass]="showTopBtn() && !aiOpen() ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 translate-y-4 pointer-events-none'">
       <svg lucideArrowUp class="h-5 w-5"></svg>
     </button>
 
     <button (click)="aiOpen.set(!aiOpen())" aria-label="AI Assistant" [attr.title]="aiOpen() ? 'Close Assistant' : 'Chat with Nigson Assistant'"
       [ngClass]="fabHidden() && !aiOpen() ? 'translate-y-24 opacity-0 pointer-events-none md:translate-y-0 md:opacity-100 md:pointer-events-auto' : 'translate-y-0 opacity-100'"
-      class="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 md:bottom-24 md:right-6 z-40 grid h-12 w-12 md:h-14 md:w-14 place-items-center rounded-full bg-ink text-white shadow-[0_20px_50px_-15px_rgba(0,0,0,0.5)] hover:bg-brand transition-all duration-300">
+      class="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 md:bottom-24 md:right-6 z-40 grid h-12 w-12 md:h-14 md:w-14 place-items-center rounded-full bg-ink text-white shadow-[0_20px_50px_-15px_rgba(0,0,0,0.5)] hover:bg-brand transition-all duration-300"
+      [ngClass]="(fabHidden() || showTopBtn()) && !aiOpen() ? 'translate-y-24 opacity-0 pointer-events-none md:translate-y-0 md:opacity-100 md:pointer-events-auto' : 'translate-y-0 opacity-100'">
       <svg *ngIf="!aiOpen()" lucideMessageCircle class="h-6 w-6"></svg>
       <svg *ngIf="aiOpen()" lucideX class="h-6 w-6"></svg>
     </button>
 
-    <div *ngIf="aiOpen()" class="fixed bottom-20 right-4 md:bottom-44 md:right-6 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-hairline shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)] animate-fade-up overflow-hidden">
+    <div *ngIf="aiOpen()" class="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 right-3 z-40 flex max-h-[calc(100dvh-6rem)] w-auto flex-col rounded-2xl bg-white border border-hairline shadow-[0_30px_80px_-20px_rgba(0,0,0,0.35)] animate-fade-up overflow-hidden md:bottom-44 md:left-auto md:right-6 md:w-[340px]">
       <div class="bg-ink text-white px-5 py-4 flex items-center justify-between">
         <div class="flex items-center gap-2.5">
           <span class="grid h-8 w-8 place-items-center rounded-full bg-brand"><svg lucideBot class="h-4 w-4"></svg></span>
@@ -37,7 +38,7 @@ const QUICK = ['Product catalog', 'Wholesale pricing', 'Become distributor', 'Co
           <svg lucideX class="h-5 w-5"></svg>
         </button>
       </div>
-      <div #scrollRef class="p-4 space-y-3 max-h-[280px] overflow-y-auto">
+      <div #scrollRef class="min-h-0 flex-1 p-4 space-y-3 max-h-[280px] overflow-y-auto">
         <div *ngFor="let m of msgs()" class="rounded-2xl px-4 py-2.5 text-sm max-w-[85%]"
           [ngClass]="m.role === 'bot' ? 'rounded-tl-sm bg-surface-alt text-ink' : 'ml-auto rounded-tr-sm bg-brand text-white'">{{ m.text }}</div>
         <div *ngIf="msgs().length === 0 && !busy()" class="grid grid-cols-2 gap-2 pt-1">
@@ -81,9 +82,9 @@ export class FloatingActionsComponent {
   private lastY = 0;
   @HostListener('window:scroll') onScroll() {
     const y = window.scrollY;
-    this.showTopBtn.set(y > 250);
     const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
-    this.fabHidden.set(y > this.lastY && y > 120 && !nearBottom);
+    this.showTopBtn.set(y > 250 && !nearBottom);
+    this.fabHidden.set((y > this.lastY && y > 120 && !nearBottom) || nearBottom);
     this.lastY = y;
   }
   scrollToTop() { window.scrollTo({ top: 0, behavior: 'smooth' }); }

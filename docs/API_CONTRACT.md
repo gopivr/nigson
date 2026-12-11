@@ -1734,7 +1734,7 @@ Implemented API-013–025/149 catalogue behavior, current-role policy, publicati
 
 - **Service / module / phase:** experience / files / BP1.
 - **Authentication:** Verified session/bearer or explicitly described capability/OIDC flow.
-- **Authorization:** CUSTOMER_OR_UPLOAD_TOKEN; resource/organization/market checks required.
+- **Authorization:** CUSTOMER_OR_UPLOAD_TOKEN or authorized staff review access; resource/organization/market checks required. Customers may download their own private business proof. ADMIN/SALES staff may download a CLEAN proof only when it is attached to a distributor or wholesale application returned in the staff review queue.
 - **Headers:** section12; CSRF on cookie mutations, If-Match on versioned commands, Idempotency-Key on creates/external side effects; provider callback uses its signature header and exact content type.
 - **Path parameters:** None; section13 common UUID/identifier types.
 - **Query:** None; reject unknown parameters.

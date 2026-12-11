@@ -27,7 +27,7 @@ import { RouterLink } from '@angular/router';
     </div>
 
     <div class="grid gap-6 lg:grid-cols-2">
-      <div class="rounded-2xl border border-hairline bg-white p-6 shadow-sm">
+      <div class="min-w-0 rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6">
         <h2 class="mb-5 text-lg font-extrabold text-ink">Stock Overview</h2>
         <div class="overflow-x-auto rounded-md border border-hairline">
           <table class="w-full text-left text-sm text-ink">
@@ -52,7 +52,7 @@ import { RouterLink } from '@angular/router';
         </div>
       </div>
 
-      <div class="rounded-2xl border border-hairline bg-white p-6 shadow-sm">
+      <div class="min-w-0 rounded-2xl border border-hairline bg-white p-4 shadow-sm sm:p-6">
         <div class="mb-5 flex items-center justify-between">
           <h2 class="text-lg font-extrabold text-ink">Recent Inventory Activity</h2>
           <a routerLink="/admin/inventory/movements" class="text-xs font-bold text-brand hover:underline">

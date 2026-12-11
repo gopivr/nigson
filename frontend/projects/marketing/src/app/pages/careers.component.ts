@@ -41,7 +41,7 @@ import { AttachedCvFile, CareerStorageService, StoredCareerApplication } from '.
       </ng-container>
 
       <section *ngIf="tracks().visible" class="container-page py-16 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-        <div *ngFor="let t of tracksCards(); let i = index" class="rounded-2xl border border-border p-6">
+        <div *ngFor="let t of tracksCards(); let i = index" class="rounded-2xl border border-border p-4 sm:p-6">
           <ng-container [ngSwitch]="i % 4">
             <svg lucideBriefcase *ngSwitchCase="0" class="h-7 w-7 text-brand"></svg>
             <svg lucideGraduationCap *ngSwitchCase="1" class="h-7 w-7 text-brand"></svg>

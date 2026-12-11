@@ -1,8 +1,9 @@
-import { Component, ElementRef, ViewChild, HostListener, Input, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, HostListener, Input, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LucideSearch, LucideX } from '@lucide/angular';
+import { CatalogService, normalizeSearchTerm } from 'shared-ui';
 
 @Component({
   selector: 'app-nav-search',
@@ -11,9 +12,9 @@ import { LucideSearch, LucideX } from '@lucide/angular';
   template: `
     <div #wrapRef [ngClass]="full ? 'relative w-full' : 'relative'">
       <div
-        class="flex items-center transition-all duration-500 ease-out overflow-hidden"
+        class="flex items-center transition-all duration-500 ease-out overflow-visible"
         [ngClass]="full 
-          ? 'h-12 w-full rounded-md bg-white border border-ink' 
+          ? 'h-12 w-full rounded-full bg-surface-alt border-2 border-border px-1.5 focus-within:border-brand focus-within:bg-white' 
           : (open() 
             ? 'w-[260px] xl:w-[340px] bg-white border border-hairline shadow-[0_10px_30px_-18px_rgba(0,0,0,0.4)] px-3 h-10'
             : 'w-10 h-10 border border-transparent')"
@@ -46,6 +47,12 @@ import { LucideSearch, LucideX } from '@lucide/angular';
           [ngClass]="full || open() ? 'opacity-100 px-3' : 'opacity-0 pointer-events-none w-0'"
         />
 
+        <div *ngIf="query().trim() && suggestions().length" class="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-hairline bg-white p-1 text-left shadow-xl">
+          <button *ngFor="let suggestion of suggestions()" type="button" (click)="chooseSuggestion(suggestion)" class="flex min-h-[44px] w-full items-center rounded-lg px-3 text-sm text-ink hover:bg-surface-alt hover:text-brand">
+            {{ suggestion }}
+          </button>
+        </div>
+
         <!-- Full mode trailing submit button -->
         <button
           *ngIf="full"
@@ -53,7 +60,7 @@ import { LucideSearch, LucideX } from '@lucide/angular';
           aria-label="Search products"
           title="Search products"
           (click)="submit()"
-          class="grid h-full w-16 shrink-0 place-items-center bg-brand text-white transition-colors hover:bg-brand-deep"
+          class="mr-0.5 grid h-10 w-12 shrink-0 place-items-center rounded-full bg-brand text-white transition-colors hover:bg-brand-deep sm:w-16"
         >
           <svg lucideSearch class="h-5 w-5"></svg>
         </button>
@@ -81,6 +88,7 @@ export class NavSearchComponent {
 
   open = signal(false);
   query = signal('');
+  private catalog = inject(CatalogService);
 
   constructor(private router: Router) {}
 
@@ -97,12 +105,29 @@ export class NavSearchComponent {
   }
 
   submit() {
-    const term = this.query().trim();
+    const term = normalizeSearchTerm(this.query());
     if (!term) {
       this.inputRef?.nativeElement?.focus();
       return;
     }
     this.open.set(false);
     this.router.navigate(['/products'], { queryParams: { q: term } });
+  }
+
+  suggestions(): string[] {
+    const needle = normalizeSearchTerm(this.query());
+    if (!needle) return [];
+    const values = [
+      ...this.catalog.categories().map(category => category.name),
+      ...this.catalog.products().map(product => product.name),
+      ...(needle.replace(/\s/g, '') === 'powerbank' ? ['Power Bank'] : []),
+      ...(needle === 'earbud' ? ['Earbuds'] : [])
+    ];
+    return [...new Set(values)].filter(value => normalizeSearchTerm(value).includes(needle) || needle.replace(/\s/g, '') === normalizeSearchTerm(value).replace(/\s/g, '')).slice(0, 6);
+  }
+
+  chooseSuggestion(value: string) {
+    this.query.set(value);
+    this.submit();
   }
 }

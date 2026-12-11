@@ -111,6 +111,30 @@ export interface ProductFilters {
   sort?: string;
 }
 
+/** Shared storefront search normalization used by header, listing and search pages. */
+export function normalizeSearchTerm(value: string): string {
+  return String(value || '')
+    .toLocaleLowerCase()
+    .replace(/[\u2010-\u2015_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function searchTermAliases(value: string): string[] {
+  const term = normalizeSearchTerm(value);
+  if (!term) return [];
+  const compact = term.replace(/\s+/g, '');
+  const aliases = new Set([term]);
+  if (compact === 'powerbank' || term === 'power bank' || term === 'powerbanks') {
+    aliases.add('power bank');
+    aliases.add('power banks');
+    aliases.add('powerbank');
+  }
+  if (compact === 'earbud' || compact === 'earbuds') aliases.add('earbuds');
+  if (compact === 'charger' || compact === 'chargers') aliases.add('charger');
+  return [...aliases];
+}
+
 // ─── Service ───────────────────────────────────────────────────────────────────
 
 /**

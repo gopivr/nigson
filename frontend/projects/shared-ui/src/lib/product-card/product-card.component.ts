@@ -37,7 +37,7 @@ import { StockStatusComponent } from '../stock-status.component';
       <!-- Route uses product UUID (id) -->
       <div class="flex-1 min-w-0 px-2.5 pt-2.5 sm:px-5 sm:pt-4 flex flex-col">
         <div class="flex min-w-0 items-center justify-between gap-1.5 sm:gap-2">
-          <a [routerLink]="['/products', p.id]" class="min-w-0 text-[10px] sm:text-[11px] uppercase tracking-wider sm:tracking-widest text-muted-foreground truncate hover:text-brand transition-colors">
+          <a [routerLink]="['/products', p.id]" class="inline-flex min-h-[44px] min-w-0 items-center text-xs uppercase tracking-wider sm:tracking-widest text-muted-foreground truncate hover:text-brand transition-colors">
             {{ p.sku }}
           </a>
           <ui-wishlist-button
@@ -51,7 +51,7 @@ import { StockStatusComponent } from '../stock-status.component';
           <h3 class="mt-1 sm:mt-1.5 text-xs sm:text-base lg:text-lg font-semibold leading-snug line-clamp-2 min-h-[2.1rem] sm:min-h-[2.75rem] group-hover:text-brand transition-colors">{{ p.name }}</h3>
           <div class="mt-2 sm:mt-3 flex flex-wrap items-end justify-between gap-1.5 sm:gap-2">
             <div class="min-w-0">
-              <p class="text-[9px] sm:text-[11px] uppercase tracking-wider sm:tracking-widest text-muted-foreground">{{ session.priceHeading((p.quoteSkus?.length ?? 0) > 1 ? 'Starting from' : 'Price') }}</p>
+              <p class="text-xs uppercase tracking-wider sm:tracking-widest text-muted-foreground">{{ session.priceHeading((p.quoteSkus?.length ?? 0) > 1 ? 'Starting from' : 'Price') }}</p>
               <ng-container *ngIf="!priceLoading()">
                 <p class="mt-0.5 text-sm sm:text-[22px] font-bold text-[#D62828] leading-tight truncate">
                   {{ priceMinorUnits() === null ? session.unpricedText(displayPrice()) : displayPrice() }}
@@ -63,7 +63,6 @@ import { StockStatusComponent } from '../stock-status.component';
           </div>
           <p *ngIf="priceMinorUnits() !== null && minimumQuantity() > 1" class="mt-1.5 sm:mt-2 text-[11px] sm:text-xs font-semibold">Minimum {{ minimumQuantity() }} units<span *ngIf="packMultiple() > 1">; multiples of {{ packMultiple() }}</span>.</p>
           <div *ngIf="!compact" class="hidden sm:block mt-2.5">
-            <p class="text-sm text-muted-foreground leading-relaxed line-clamp-2">{{ p.description }}</p>
           </div>
         </a>
       </div>
@@ -74,7 +73,7 @@ import { StockStatusComponent } from '../stock-status.component';
           [routerLink]="['/products', p.id]"
           title="View product details"
           aria-label="View details"
-          class="order-2 sm:order-1 inline-flex h-7 sm:h-8 items-center justify-center shrink-0 rounded-full border border-hairline px-2.5 sm:px-3 text-[11px] sm:text-xs font-semibold text-ink hover:border-brand hover:text-brand transition-colors"
+          class="order-2 sm:order-1 inline-flex min-h-[44px] items-center justify-center shrink-0 rounded-full border border-hairline px-3 sm:px-4 text-xs font-semibold text-ink hover:border-brand hover:text-brand transition-colors"
         >
           View Details
         </a>

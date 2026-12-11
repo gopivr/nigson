@@ -29,6 +29,7 @@ import { acceptableImageUrl } from './image-prep';
             class="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1 text-[11px] font-mono text-gray-700 focus:border-blue-500 focus:outline-none" />
         </div>
       </div>
+      <p class="text-[10px] leading-tight text-gray-500">JPG, PNG or WebP. Keep below 2MB where possible.</p>
       @if (error()) { <p role="alert" class="text-[11px] text-red-600">{{ error() }}</p> }
       @else if (broken() && value) { <p class="text-[11px] text-amber-700">The image could not be loaded from this URL.</p> }
     </div>

@@ -72,7 +72,7 @@ import { LucideArrowRight } from '@lucide/angular';
             <h2 class="mt-3 text-4xl font-semibold">{{ values().t('heading') }}</h2>
           </div>
           <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            <div *ngFor="let c of valuesCards()" class="rounded-xl border border-border p-6 hover:border-brand transition-colors">
+            <div *ngFor="let c of valuesCards()" class="rounded-xl border border-border p-4 sm:p-6 hover:border-brand transition-colors">
               <h3 class="text-lg font-semibold">{{ c.title }}</h3>
               <p class="mt-2 text-sm text-muted-foreground">{{ c.body }}</p>
             </div>
