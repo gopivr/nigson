@@ -52,7 +52,7 @@ export class WishlistComponent {
  addToCart(item:WishlistProduct){
   if(!item.available||!item.inStock||item.priceMinorUnits===null||this.cartPending().has(item.skuId))return;
   this.cartPending.update(ids=>new Set([...ids,item.skuId]));this.cartMessages.update(messages=>({...messages,[item.skuId]:''}));
-  this.cart.addItem(item.skuId,1,{sku:item.code,productId:item.productId,name:item.name,category:item.category,priceMinor:item.priceMinorUnits,image:item.image}).subscribe({
+  this.cart.addItem(item.skuId,item.minimumOrderQuantity || 1,{sku:item.code,productId:item.productId,name:item.name,category:item.category,priceMinor:item.priceMinorUnits,image:item.image}).subscribe({
    next:result=>{
     this.cartPending.update(ids=>new Set([...ids].filter(id=>id!==item.skuId)));
     this.cartMessages.update(messages=>({...messages,[item.skuId]:result?'Added to cart. This item remains in your wishlist.':'Could not confirm the cart update. Check your cart before retrying.'}));

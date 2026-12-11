@@ -90,7 +90,8 @@ export class InsightsComponent implements OnInit {
       const mapped: BlogPost[] = (page?.content ?? page?.items ?? []).map((item: any) => {
         const blocks = item.body?.blocks ?? [];
         const body = blocks.filter((block: any) => block.type === 'TEXT').map((block: any) => block.text).filter(Boolean);
-        return { slug: item.slug, title: item.title, date: item.publishedAt || '', tag: item.metadata?.structuredData?.tag || 'Insight', author: item.metadata?.structuredData?.author || '', readMinutes: 3, excerpt: item.metadata?.structuredData?.excerpt || body.join(' ').slice(0, 220), img: '/assets/blog-market.jpg', body, sections: [] };
+        const structured = item.metadata?.structuredData || {};
+        return { slug: item.slug, title: item.title, date: item.publishedAt ? new Date(item.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : (structured.date || ''), tag: structured.tag || 'Insight', author: structured.author || '', readMinutes: 3, excerpt: structured.excerpt || body.join(' ').slice(0, 220), img: structured.image || item.metadata?.image || '/assets/blog-market.jpg', body, sections: [] };
       });
       this.posts.set(mapped);
     });

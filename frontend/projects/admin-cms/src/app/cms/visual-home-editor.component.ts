@@ -161,7 +161,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
           <div class="flex-1 overflow-y-auto p-5">
             
             <!-- SPECIAL CASE: INSIGHTS ARTICLES CONTENT MANAGEMENT (When editing article cards on /admin/pages/insights) -->
-            <div *ngIf="pageId() === 'insights' && selectedSectionId() === 'articles'">
+            <div *ngIf="false">
               
               <!-- VIEW 1: SINGLE ARTICLE CONTENT EDITOR -->
               <div *ngIf="editingArticle() as art" class="space-y-4">
@@ -401,7 +401,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
             </div>
 
             <!-- STANDARD SECTIONS (Hero, CTA, or any other page) -->
-            <div *ngIf="!(pageId() === 'insights' && selectedSectionId() === 'articles')">
+            <div *ngIf="true">
               <div *ngIf="selectedSectionDef() as def">
                 <p *ngIf="def.note" class="text-xs text-gray-500 mb-5 leading-relaxed">{{ def.note }}</p>
                 

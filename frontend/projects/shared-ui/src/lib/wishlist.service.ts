@@ -7,7 +7,7 @@ import { CatalogService } from './catalog.service';
 import { LOCAL_API_FAILURE_CODES, apiFailureDetail } from './api-errors.service';
 
 export interface WishlistItem { skuId: string; productId: string; savedAt: string | null; available: boolean; }
-export interface WishlistProduct extends WishlistItem { name: string; code: string; category: string; image: string; priceMinorUnits: number | null; inStock: boolean; detailError: string | null; }
+export interface WishlistProduct extends WishlistItem { name: string; code: string; category: string; image: string; priceMinorUnits: number | null; inStock: boolean; minimumOrderQuantity?: number; detailError: string | null; }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Injectable({ providedIn: 'root' })
 export class WishlistService {
@@ -79,15 +79,19 @@ export class WishlistService {
   return from(items.map((item,index)=>({item,index}))).pipe(mergeMap(({item,index})=>this.detail(item).pipe(map(value=>({value,index}))),4),toArray(),map(rows=>rows.sort((a,b)=>a.index-b.index).map(row=>row.value)));
  }
  private detail(item: WishlistItem): Observable<WishlistProduct> {
-  const unavailable:WishlistProduct={...item,name:'Unavailable product',code:'',category:'',image:'',priceMinorUnits:null,inStock:false,detailError:null};
+  const unavailable:WishlistProduct={...item,name:'Unavailable product',code:'',category:'',image:'',priceMinorUnits:null,inStock:false,minimumOrderQuantity:1,detailError:null};
   if(!item.available)return of(unavailable);
   return this.http.get<any>('/api/v1/catalogue/products/'+item.productId+'?market=NG',this.options()).pipe(
    mergeMap(product=>{
     const sku=product.skus?.find((s:any)=>s.id===item.skuId);
     if(!sku)return of({...unavailable,available:false});
-    const view:WishlistProduct={...item,name:product.name,code:sku.code,category:product.categories?.[0]?.name||'',image:this.catalog.resolveImageUrl(product.assets?.[0]?.url),priceMinorUnits:null,inStock:sku.available===true,detailError:null};
-    return this.http.get<any>('/api/v1/catalogue/skus/'+item.skuId+'/price?market=NG&quantity=1',this.options()).pipe(
-     map(price=>{const amount=Math.round(Number(price.unitAmount)*100);return {...view,priceMinorUnits:Number.isSafeInteger(amount)&&amount>=0?amount:null,detailError:Number.isSafeInteger(amount)&&amount>=0?null:'Current price is unavailable. Refresh to retry.'};}),
+    const view:WishlistProduct={...item,name:product.name,code:sku.code,category:product.categories?.[0]?.name||'',image:this.catalog.resolveImageUrl(product.assets?.[0]?.url),priceMinorUnits:null,inStock:sku.available===true,minimumOrderQuantity:1,detailError:null};
+    // Use the same preview-aware pricing flow as product detail and cart.
+    // The preview response is business-account aware and returns the actual
+    // minimum quantity/pack multiple, so wishlist must not guess a quantity
+    // or call the non-preview endpoint directly.
+    return this.catalog.getPrice(item.skuId, 1).pipe(
+     map(price=>({...view,minimumOrderQuantity:price.minimumQuantity,priceMinorUnits:price.priceMinorUnits,detailError:null})),
      catchError(()=>of({...view,detailError:'Current price is unavailable. Refresh to retry.'}))
     );
    }),

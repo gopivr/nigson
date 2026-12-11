@@ -307,7 +307,18 @@ export class AccountService {
    * cheap. Failures (feature off, provider outage) leave the address unbadged.
    */
   checkAddressCoverage(id: string): Observable<AddressCoverageDTO | null> {
-    return this.http.post<AddressCoverageDTO>(`/api/v1/me/addresses/${encodeURIComponent(id)}/delivery-coverage`, null).pipe(
+    // Coverage is an optional enrichment for the address list. A 409 can mean
+    // the backend already has a coverage check in progress or cannot refresh
+    // the provider result; it must not surface as a generic page-level error.
+    return this.http.post<AddressCoverageDTO>(`/api/v1/me/addresses/${encodeURIComponent(id)}/delivery-coverage`, null, {
+      context: new HttpContext().set(LOCAL_API_FAILURE_CODES, [
+        '409:undefined',
+        '409:IDEMPOTENCY_IN_PROGRESS',
+        '409:DELIVERY_COVERAGE_CONFLICT',
+        '409:ADDRESS_COVERAGE_CONFLICT',
+        '503:PROVIDER_UNAVAILABLE'
+      ])
+    }).pipe(
       tap(result => this.addressCoverage.update(all => ({ ...all, [id]: result }))),
       catchError(() => {
         this.addressCoverage.update(all => { const next = { ...all }; delete next[id]; return next; });

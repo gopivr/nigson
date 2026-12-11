@@ -384,7 +384,19 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
       <div *ngIf="payOpen()" class="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-ink/40 backdrop-blur-sm" (click)="payOpen.set(false)"></div>
         <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-elegant animate-scale-in">
-          <h2 class="text-xl font-bold">{{ payment() === 'cod' ? 'Place your order' : 'Complete Payment' }}</h2>
+          <div class="flex items-start justify-between gap-4">
+            <h2 class="text-xl font-bold">{{ payment() === 'cod' ? 'Place your order' : 'Complete Payment' }}</h2>
+            <button
+              type="button"
+              aria-label="Close payment dialog"
+              title="Close payment dialog"
+              (click)="closePaymentModal()"
+              [disabled]="processing()"
+              class="grid h-11 w-11 shrink-0 place-items-center rounded-full text-2xl leading-none text-muted-ink transition-colors hover:bg-surface-alt hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
           <p class="mt-1 text-sm text-muted-ink">{{ payment() === 'cod' ? 'Your order will be reserved and the courier will collect cash on delivery.' : 'We will confirm your final total and take you to our secure payment page.' }}</p>
 
           <div *ngIf="payment() === 'cod'" class="mt-6 rounded-xl border border-brand/20 bg-brand/5 p-4 text-sm">
@@ -509,6 +521,12 @@ export class CheckoutComponent implements OnInit {
   deliveryQuote = signal<CarrierQuotePreview | null>(null);
   savedAddresses: CheckoutAddress[] = [];
   selectedAddressId = '';
+
+  closePaymentModal(): void {
+    if (this.processing()) return;
+    this.payOpen.set(false);
+    this.modalError.set(null);
+  }
   saveNewAddress = false;
   private createdAddress: CheckoutAddress | null = null;
   private deliveryQuoteAddressId: string | null = null;

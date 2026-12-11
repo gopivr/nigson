@@ -70,7 +70,7 @@ export class FooterComponent {
       heading: fields['group'] || '',
       label: fields['label'] || '',
       destination: legacyShopLink(fields['label'] || '', fields['link'] || '/'),
-    }));
+    })).filter(item => !(item.heading.trim().toLowerCase() === 'shop' && ['deals', 'categories'].includes(item.label.trim().toLowerCase())));
 
     for (const item of items) {
       if (!item.heading.trim() || !item.label.trim()) continue;

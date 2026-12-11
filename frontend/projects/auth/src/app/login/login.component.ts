@@ -39,6 +39,9 @@ export class LoginComponent implements OnInit {
   readonly isLocal = signal(typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 
   ngOnInit(): void {
+    if (this.route.snapshot.queryParams['reason'] === 'session-expired') {
+      this.error.set('Your session expired. Please sign in again.');
+    }
     this.session.loadSession().subscribe(() => {
       if (this.session.authenticated()) this.router.navigateByUrl(this.getReturnUrl());
     });

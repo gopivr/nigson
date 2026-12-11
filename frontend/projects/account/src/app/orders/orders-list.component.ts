@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { CartService, OrderService, ShopService } from 'shared-ui';
 import type { BackendOrder } from 'shared-ui';
 import { 
@@ -67,8 +68,8 @@ import {
             <button (click)="downloadInvoice(o)" class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-hairline px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
               <svg lucideDownload class="h-3.5 w-3.5 shrink-0"></svg> Invoice
             </button>
-            <button (click)="buyAgain(o)" class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-deep">
-              <svg lucideRotateCcw class="h-3.5 w-3.5 shrink-0"></svg> Buy Again
+            <button (click)="buyAgain(o)" [disabled]="buyAgainPending() === o.orderId" class="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-deep disabled:cursor-wait disabled:opacity-60">
+              <svg lucideRotateCcw class="h-3.5 w-3.5 shrink-0"></svg> {{ buyAgainPending() === o.orderId ? 'Adding...' : 'Buy Again' }}
             </button>
           </div>
         </div>
@@ -105,6 +106,8 @@ export class OrdersListComponent implements OnInit {
   private orderSvc = inject(OrderService);
   shop = inject(ShopService);
   cart = inject(CartService);
+  private router = inject(Router);
+  readonly buyAgainPending = signal<string | null>(null);
 
   orders = this.orderSvc.orders;
   loading = this.orderSvc.loading;
@@ -272,9 +275,19 @@ export class OrdersListComponent implements OnInit {
   }
 
   /** TASK-36: Buy again — adds each order item back to server cart */
-  buyAgain(order: any) {
-    (order.items as import('shared-ui').OrderItem[]).forEach((i) => {
-      this.cart.addItem(i.skuId, i.quantity ?? 1).subscribe();
-    });
+  async buyAgain(order: any) {
+    if (this.buyAgainPending()) return;
+    this.buyAgainPending.set(order.orderId);
+    try {
+      for (const item of (order.items as import('shared-ui').OrderItem[])) {
+        const result = await firstValueFrom(this.cart.addItem(item.skuId, item.quantity ?? 1));
+        if (!result) throw new Error('We could not add every item from this order to your cart.');
+      }
+      await this.router.navigate(['/cart']);
+    } catch (error: any) {
+      this.shop.showToast(error?.message || 'We could not add this order to your cart. Please try again.');
+    } finally {
+      this.buyAgainPending.set(null);
+    }
   }
 }

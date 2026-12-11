@@ -26,7 +26,7 @@
   <!-- ── NEW ARRIVALS ───────────────────────────────────────────────────── -->
   <section id="new-arrivals" class="px-5 py-8 text-center sm:px-12 sm:py-32" *ngIf="newArrivals().visible">
     <div class="mx-auto max-w-4xl">
-      <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">New Arrival</p>
+      <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">{{newArrivals().t('eyebrow') || 'New Arrival'}}</p>
       <h2 class="display-type text-balance text-2xl font-bold leading-[1.05] sm:text-6xl lg:text-7xl">MADE FOR EVERY DAY.</h2>
       <p class="mx-auto mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-lg sm:leading-7">{{newArrivals().t('subtitle')}}</p>
       <a routerLink="/products" [queryParams]="{ view: 'new' }" class="display-type mt-8 inline-flex items-center gap-2 text-sm font-semibold text-primary cursor-pointer hover:underline transition-all">

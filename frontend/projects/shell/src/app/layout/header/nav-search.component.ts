@@ -1,9 +1,9 @@
-import { Component, ElementRef, ViewChild, HostListener, Input, signal, inject } from '@angular/core';
+import { Component, ElementRef, ViewChild, HostListener, Input, signal, inject, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { LucideSearch, LucideX } from '@lucide/angular';
-import { CatalogService, normalizeSearchTerm } from 'shared-ui';
+import { CatalogService, CmsService, normalizeSearchTerm } from 'shared-ui';
 
 @Component({
   selector: 'app-nav-search',
@@ -26,8 +26,8 @@ import { CatalogService, normalizeSearchTerm } from 'shared-ui';
         <button
           *ngIf="!full"
           type="button"
-          aria-label="Search products"
-          title="Search products"
+          [attr.aria-label]="searchButtonLabel()"
+          [attr.title]="searchButtonLabel()"
           (click)="open() ? submit() : open.set(true)"
           class="grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors"
           [ngClass]="open() 
@@ -42,7 +42,7 @@ import { CatalogService, normalizeSearchTerm } from 'shared-ui';
           type="text"
           [(ngModel)]="query"
           (keydown.enter)="submit(); $event.preventDefault()"
-          placeholder="Search products, SKU, category…"
+          [placeholder]="searchPlaceholder()"
           class="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted-ink outline-none transition-opacity duration-300"
           [ngClass]="full || open() ? 'opacity-100 px-3' : 'opacity-0 pointer-events-none w-0'"
         />
@@ -89,6 +89,10 @@ export class NavSearchComponent {
   open = signal(false);
   query = signal('');
   private catalog = inject(CatalogService);
+  private cms = inject(CmsService);
+  private homePage = this.cms.getPageSections('home');
+  searchPlaceholder = computed(() => this.homePage.get('siteHeader').t('searchPlaceholder') || 'Search products, SKU, category…');
+  searchButtonLabel = computed(() => this.homePage.get('siteHeader').t('searchButtonLabel') || 'Search products');
 
   constructor(private router: Router) {}
 
