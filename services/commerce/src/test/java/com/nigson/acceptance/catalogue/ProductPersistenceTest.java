@@ -107,11 +107,27 @@ class ProductPersistenceTest {
         publish(product,published.version(),"ARCHIVE","archive");assertThatThrownBy(()->reads.product(product.id(),code)).hasMessage("NOT_FOUND");
         assertThat(reads.search(search("",0,100)).items()).extracting(CatalogueValues.Summary::id).doesNotContain(product.id());
     }
+    @Test void packagingIsOptionalUntilPublicationAndPublishedProductsStayDeliverable(){
+        var product=create("Synthetic unmeasured");var bare=(tools.jackson.databind.node.ObjectNode)sku("SYNTHETIC-BARE-"+product.id());bare.remove("carrierPackaging");
+        var unmeasured=service.sku(editor(),product.id(),true,0,bare,"bare",UUID.randomUUID());
+        assertThat(jdbc.queryForObject("SELECT carrier_packaging IS NULL AND weight_kg IS NULL AND dimensions IS NULL FROM commerce.sku WHERE id=?",Boolean.class,unmeasured.id())).isTrue();
+        eligibility(product.id());asset(product.id(),"CLEAN","IMAGE","PUBLIC");
+        assertThatThrownBy(()->publish(product,1,"PUBLISH","unmeasured")).hasMessage("CATALOGUE_RULE_VIOLATION");
+        var renamed=service.sku(editor(),unmeasured.id(),false,0,EventCodec.JSON.readTree("{\"variantName\":\"Renamed\"}"),"rename",UUID.randomUUID());
+        assertThat(jdbc.queryForObject("SELECT carrier_packaging IS NULL FROM commerce.sku WHERE id=?",Boolean.class,unmeasured.id())).isTrue();
+        var measured=service.sku(editor(),unmeasured.id(),false,renamed.version(),EventCodec.JSON.readTree("{\"carrierPackaging\":"+PACKAGING+"}"),"measure",UUID.randomUUID());
+        var published=publish(product,repository.find(product.id(),false).version(),"PUBLISH","measured");assertThat(published.status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(()->service.sku(editor(),unmeasured.id(),false,measured.version(),EventCodec.JSON.readTree("{\"carrierPackaging\":null}"),"clear",UUID.randomUUID())).hasMessage("CATALOGUE_RULE_VIOLATION");
+        var extra=(tools.jackson.databind.node.ObjectNode)sku("SYNTHETIC-EXTRA-"+product.id());extra.putNull("carrierPackaging");
+        assertThatThrownBy(()->service.sku(editor(),product.id(),true,published.version(),extra,"extra",UUID.randomUUID())).hasMessage("CATALOGUE_RULE_VIOLATION");
+        var kept=service.sku(editor(),unmeasured.id(),false,measured.version(),EventCodec.JSON.readTree("{\"variantName\":\"Kept\"}"),"keep",UUID.randomUUID());
+        assertThat(jdbc.queryForObject("SELECT carrier_packaging->>'lengthCm' FROM commerce.sku WHERE id=?",String.class,kept.id())).isEqualTo("10");
+    }
     @Test void skuMetadataPackagingScaleImmutabilityAndDeactivationAreEnforced(){
         var product=create("Synthetic SKU constraints");var first=service.sku(editor(),product.id(),true,0,sku("SYNTHETIC-"+product.id()),"sku",UUID.randomUUID());
         assertThat(repository.find(product.id(),false).revision()).isEqualTo(2);
         assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,EventCodec.JSON.readTree("{\"code\":\"REPLACED\",\"carrierPackaging\":"+PACKAGING+"}"),"immutable",UUID.randomUUID())).hasMessage("VALIDATION_ERROR");
-        assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,EventCodec.JSON.readTree("{\"variantName\":\"Changed\"}"),"missing-packaging",UUID.randomUUID())).hasMessage("VALIDATION_ERROR");
+        assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,EventCodec.JSON.readTree("{}"),"empty-patch",UUID.randomUUID())).hasMessage("VALIDATION_ERROR");
         var input=EventCodec.JSON.readTree("{\"active\":false,\"carrierPackaging\":"+PACKAGING+"}");var disabled=service.sku(editor(),first.id(),false,0,input,"disable",UUID.randomUUID());assertThat(disabled.version()).isEqualTo(1);assertThat(jdbc.queryForObject("SELECT active FROM commerce.sku WHERE id=?",Boolean.class,first.id())).isFalse();
         assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,input,"stale-sku",UUID.randomUUID())).hasMessage("VERSION_MISMATCH");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commerce.outbox_event WHERE aggregate_id=?",Integer.class,product.id())).isEqualTo(2);

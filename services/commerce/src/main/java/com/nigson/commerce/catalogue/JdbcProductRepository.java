@@ -50,7 +50,7 @@ public final class JdbcProductRepository implements ProductRepository {
     }
     public void touch(UUID id,String actor){jdbc.update("UPDATE commerce.product SET version=version+1,revision=revision+1,updated_at=?,updated_by=? WHERE id=?",java.sql.Timestamp.from(clock.instant()),actor,id);}
     public List<String> eligibleMarkets(UUID id){var list=jdbc.query("SELECT m.code FROM commerce.product_market_eligibility e JOIN commerce.market m ON m.id=e.market_id WHERE e.product_id=? AND e.eligible AND m.enabled ORDER BY m.code LIMIT 101",(r,n)->r.getString(1),id);if(list.size()>100)throw rule();return list;}
-    public boolean publicationReady(UUID id){return !eligibleMarkets(id).isEmpty()&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM commerce.sku WHERE product_id=? AND active AND deleted_at IS NULL) AND EXISTS(SELECT 1 FROM commerce.product_category pc JOIN commerce.category c ON c.id=pc.category_id WHERE pc.product_id=? AND c.active AND c.deleted_at IS NULL)",Boolean.class,id,id));}
+    public boolean publicationReady(UUID id){return !eligibleMarkets(id).isEmpty()&&Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM commerce.sku WHERE product_id=? AND active AND deleted_at IS NULL) AND NOT EXISTS(SELECT 1 FROM commerce.sku WHERE product_id=? AND active AND deleted_at IS NULL AND carrier_packaging IS NULL) AND EXISTS(SELECT 1 FROM commerce.product_category pc JOIN commerce.category c ON c.id=pc.category_id WHERE pc.product_id=? AND c.active AND c.deleted_at IS NULL)",Boolean.class,id,id,id));}
     public CatalogueValues.ProductAdmin admin(UUID id){
         return admins(List.of(id)).getFirst();
     }
@@ -69,22 +69,35 @@ public final class JdbcProductRepository implements ProductRepository {
         CatalogueValues.object(input,Set.of("code","variantName","unit","quantityScale","packSize","weightKg","carrierPackaging"),false);
         int scale=CatalogueValues.integer(input,"quantityScale",-1);String unit=CatalogueValues.string(input,"unit",20,false,false);rules().requireUnit(unit,scale);
         String code=CatalogueValues.string(input,"code",80,false,false),name=CatalogueValues.string(input,"variantName",160,false,false),pack=CatalogueValues.quantity(input,"packSize",scale);
-        var packaging=CatalogueRules.packaging(input.get("carrierPackaging"),scale);var weight=weight(input,null,packaging);
+        var packaging=packaging(input,scale);var weight=weight(input,null,packaging);
+        // Packaging may follow later, but a published product's SKUs must stay deliverable.
+        if(packaging==null&&published(product))throw rule();
         UUID id=EventCodec.uuid7(clock.instant());
-        jdbc.update("INSERT INTO commerce.sku(id,created_by,updated_by,product_id,code,variant_name,unit,quantity_scale,pack_size,weight_kg,carrier_packaging,dimensions) VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb)",id,actor,actor,product,code,name,unit,scale,new BigDecimal(pack),weight,EventCodec.JSON.writeValueAsString(packaging),EventCodec.JSON.writeValueAsString(Map.of("lengthCm",packaging.lengthCm(),"widthCm",packaging.widthCm(),"heightCm",packaging.heightCm())));
+        jdbc.update("INSERT INTO commerce.sku(id,created_by,updated_by,product_id,code,variant_name,unit,quantity_scale,pack_size,weight_kg,carrier_packaging,dimensions) VALUES (?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb)",id,actor,actor,product,code,name,unit,scale,new BigDecimal(pack),weight,json(packaging),dimensions(packaging));
         touch(product,actor);return sku(id);
     }
+    /** Optional carrier packaging: absent or null means not yet measured (not deliverable, not publishable). */
+    private static CatalogueRules.Packaging packaging(JsonNode input,int scale){var value=input.get("carrierPackaging");return value==null||value.isNull()?null:CatalogueRules.packaging(value,scale);}
+    private static String json(CatalogueRules.Packaging packaging){return packaging==null?null:EventCodec.JSON.writeValueAsString(packaging);}
+    private static String dimensions(CatalogueRules.Packaging packaging){return packaging==null?null:EventCodec.JSON.writeValueAsString(Map.of("lengthCm",packaging.lengthCm(),"widthCm",packaging.widthCm(),"heightCm",packaging.heightCm()));}
+    private boolean published(UUID product){return Boolean.TRUE.equals(jdbc.queryForObject("SELECT status='ACTIVE' FROM commerce.product WHERE id=? FOR SHARE",Boolean.class,product));}
     private BigDecimal weight(JsonNode input,BigDecimal fallback,CatalogueRules.Packaging packaging){
-        BigDecimal minimum=new BigDecimal(packaging.unitWeightKg());BigDecimal requested=input.has("weightKg")?new BigDecimal(CatalogueRules.decimal(input,"weightKg",true,9)):fallback;
+        BigDecimal minimum=packaging==null?BigDecimal.ZERO:new BigDecimal(packaging.unitWeightKg());BigDecimal requested=input.has("weightKg")?new BigDecimal(CatalogueRules.decimal(input,"weightKg",true,9)):fallback;
+        if(packaging==null)return requested;
         if(requested==null)requested=minimum;if(requested.compareTo(minimum)<0)throw rule();return requested;
     }
     public CatalogueValues.SkuAdmin patchSku(UUID id,long expected,JsonNode input,String actor){
         CatalogueValues.object(input,Set.of("variantName","active","weightKg","carrierPackaging"),false);
         var before=sku(id);if(before.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
-        var packaging=CatalogueRules.packaging(input.get("carrierPackaging"),before.quantityScale());rules().requireUnit(before.unit(),before.quantityScale());
+        rules().requireUnit(before.unit(),before.quantityScale());
         String name=input.has("variantName")?CatalogueValues.string(input,"variantName",160,false,false):before.variantName();
-        var oldWeight=jdbc.queryForObject("SELECT weight_kg FROM commerce.sku WHERE id=? FOR UPDATE",BigDecimal.class,id);var weight=weight(input,oldWeight,packaging);
-        jdbc.update("UPDATE commerce.sku SET variant_name=?,active=coalesce(?,active),weight_kg=?,carrier_packaging=?::jsonb,dimensions=?::jsonb,version=version+1,updated_by=?,updated_at=? WHERE id=?",name,input.has("active")?CatalogueValues.bool(input,"active",false):null,weight,EventCodec.JSON.writeValueAsString(packaging),EventCodec.JSON.writeValueAsString(Map.of("lengthCm",packaging.lengthCm(),"widthCm",packaging.widthCm(),"heightCm",packaging.heightCm())),actor,java.sql.Timestamp.from(clock.instant()),id);
+        var current=jdbc.queryForMap("SELECT weight_kg,carrier_packaging::text AS packaging,active FROM commerce.sku WHERE id=? FOR UPDATE",id);
+        // Omitted keeps the stored packaging; null clears it.
+        var packaging=input.has("carrierPackaging")?packaging(input,before.quantityScale()):current.get("packaging")==null?null:CatalogueRules.packaging(EventCodec.JSON.readTree(current.get("packaging").toString()),before.quantityScale());
+        Boolean active=input.has("active")?CatalogueValues.bool(input,"active",false):null;
+        if(packaging==null&&(active==null?Boolean.TRUE.equals(current.get("active")):active)&&published(skuProduct(id)))throw rule();
+        var weight=weight(input,(BigDecimal)current.get("weight_kg"),packaging);
+        jdbc.update("UPDATE commerce.sku SET variant_name=?,active=coalesce(?,active),weight_kg=?,carrier_packaging=?::jsonb,dimensions=?::jsonb,version=version+1,updated_by=?,updated_at=? WHERE id=?",name,active,weight,json(packaging),dimensions(packaging),actor,java.sql.Timestamp.from(clock.instant()),id);
         touch(skuProduct(id),actor);return sku(id);
     }
 }

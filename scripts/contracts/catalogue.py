@@ -33,9 +33,11 @@ def extend(spec):
     schemas['ProductPatch'] = {**object_schema(create), 'required': [], 'minProperties': 1}
     schemas['PublicationCommand'] = object_schema({'action': {'enum': ['PUBLISH', 'ARCHIVE']}, 'reason': {'type': 'string', 'minLength': 10, 'maxLength': 500}})
     carrier = {'$ref': '../rules/carrier-packaging.schema.json'}
-    sku = {'code': {**text(80), 'minLength': 1}, 'variantName': {**text(160), 'minLength': 1}, 'unit': {**text(20), 'minLength': 1}, 'quantityScale': {'type': 'integer', 'minimum': 0, 'maximum': 3}, 'packSize': quantity, 'weightKg': {'type': 'string', 'pattern': '^[0-9]{1,9}(\\.[0-9]{1,3})?$'}, 'carrierPackaging': carrier}
-    schemas['SkuCreate'] = {**object_schema(sku), 'required': [name for name in sku if name != 'weightKg']}
-    schemas['SkuPatch'] = {**object_schema({'variantName': sku['variantName'], 'active': {'type': 'boolean'}, 'weightKg': sku['weightKg'], 'carrierPackaging': carrier}), 'required': ['carrierPackaging']}
+    # Packaging is optional until publication: a SKU without it is not deliverable, and a product
+    # cannot be published (nor an active SKU added to a published one) without it. null clears it.
+    sku = {'code': {**text(80), 'minLength': 1}, 'variantName': {**text(160), 'minLength': 1}, 'unit': {**text(20), 'minLength': 1}, 'quantityScale': {'type': 'integer', 'minimum': 0, 'maximum': 3}, 'packSize': quantity, 'weightKg': {'type': 'string', 'pattern': '^[0-9]{1,9}(\\.[0-9]{1,3})?$'}, 'carrierPackaging': nullable(carrier)}
+    schemas['SkuCreate'] = {**object_schema(sku), 'required': [name for name in sku if name not in ('weightKg', 'carrierPackaging')]}
+    schemas['SkuPatch'] = {**object_schema({'variantName': sku['variantName'], 'active': {'type': 'boolean'}, 'weightKg': sku['weightKg'], 'carrierPackaging': nullable(carrier)}), 'required': [], 'minProperties': 1}
     for kind in ['Brand', 'Category']:
         fields = {'name': {**text(120), 'minLength': 1}, 'slug': {**text(140), 'pattern': '^[a-z0-9]+(-[a-z0-9]+)*$'}, 'active': {'type': 'boolean'}}
         if kind == 'Category': fields.update({'parentId': nullable(UUID), 'sortOrder': {'type': 'integer'}})
