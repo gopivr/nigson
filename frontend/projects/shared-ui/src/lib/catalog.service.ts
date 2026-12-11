@@ -109,6 +109,10 @@ export interface ProductFilters {
   page?: number;
   size?: number;
   sort?: string;
+  /** Only products created in the last N days (New arrivals). */
+  newWithinDays?: number;
+  /** Only products with available stock. */
+  inStock?: boolean;
 }
 
 /** Shared storefront search normalization used by header, listing and search pages. */
@@ -294,6 +298,8 @@ export class CatalogService {
     if (filters.page != null) params = params.set('page', String(filters.page));
     if (filters.size != null) params = params.set('size', String(filters.size));
     if (filters.sort) params = params.set('sort', filters.sort);
+    if (filters.newWithinDays) params = params.set('newWithinDays', String(filters.newWithinDays));
+    if (filters.inStock) params = params.set('inStock', 'true');
 
     return this.http.get<any>('/api/v1/catalogue/products', { params }).pipe(
       switchMap(res => this.withProductDetails(res)),

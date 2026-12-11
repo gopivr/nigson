@@ -29,7 +29,7 @@
       <p class="display-type mb-3 text-[10px] font-bold uppercase text-primary">New Arrival</p>
       <h2 class="display-type text-balance text-2xl font-bold leading-[1.05] sm:text-6xl lg:text-7xl">MADE FOR EVERY DAY.</h2>
       <p class="mx-auto mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-lg sm:leading-7">{{newArrivals().t('subtitle')}}</p>
-      <a routerLink="/products" class="display-type mt-8 inline-flex items-center gap-2 text-sm font-semibold text-primary cursor-pointer hover:underline transition-all">
+      <a routerLink="/products" [queryParams]="{ view: 'new' }" class="display-type mt-8 inline-flex items-center gap-2 text-sm font-semibold text-primary cursor-pointer hover:underline transition-all">
         {{newArrivals().t('btnLabel') || 'Explore New Arrivals'}} <svg lucideArrowRight class="h-4 w-4"></svg>
       </a>
     </div>
@@ -82,6 +82,7 @@
         <a
           *ngIf="!catalog.catalogueUnavailable()"
           routerLink="/products"
+          [queryParams]="{ sort: 'bestselling' }"
           class="display-type inline-flex shrink-0 items-center gap-2 text-xs sm:text-sm font-semibold text-primary transition-[gap] hover:gap-3 self-start sm:self-end"
         >
           View More <svg lucideArrowRight class="h-4 w-4"></svg>

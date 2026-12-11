@@ -107,6 +107,25 @@ class ProductPersistenceTest {
         publish(product,published.version(),"ARCHIVE","archive");assertThatThrownBy(()->reads.product(product.id(),code)).hasMessage("NOT_FOUND");
         assertThat(reads.search(search("",0,100)).items()).extracting(CatalogueValues.Summary::id).doesNotContain(product.id());
     }
+    @Test void newArrivalsInStockAndBestSellingDriveTheStorefrontList(){
+        var a=ready("Synthetic seller A","SYN-SELL-A-"+UUID.randomUUID());var b=ready("Synthetic seller B","SYN-SELL-B-"+UUID.randomUUID());var c=ready("Synthetic seller C","SYN-SELL-C-"+UUID.randomUUID());var ids=List.of(a.id(),b.id(),c.id());
+        jdbc.update("UPDATE commerce.product SET created_at=now()-interval '10 days' WHERE id=?",a.id());
+        UUID location=UUID.randomUUID();jdbc.update("INSERT INTO commerce.stock_location(id,created_by,updated_by,code,name,active) VALUES (?,'test','test',?,'Synthetic stock',true)",location,"S"+location);
+        jdbc.update("INSERT INTO commerce.inventory_balance(id,created_by,updated_by,sku_id,location_id,on_hand,reserved,allocated) VALUES (?,'test','test',?,?,5,0,0)",UUID.randomUUID(),b.skus().getFirst().id(),location);
+        var admin=new JdbcTemplate(new DriverManagerDataSource(System.getenv("NIGSON_TEST_JDBC_URL"),"nigson_bootstrap","mock-bootstrap"));
+        try(var orders=new com.nigson.acceptance.notification.OrderFixture(jdbc)){
+            UUID paid=orders.order(),cancelled=orders.order();jdbc.update("UPDATE commerce.sales_order SET status='PAID',payment_status='PAID' WHERE id=?",paid);jdbc.update("UPDATE commerce.sales_order SET status='CANCELLED' WHERE id=?",cancelled);
+            String line="INSERT INTO commerce.order_line(id,created_by,order_id,sku_id,sku_code,product_name,unit,quantity,unit_amount,discount_amount,tax_amount,line_total,price_book_revision) VALUES (?,'test',?,?,'SYN','Synthetic','unit',?,0,0,0,0,1)";
+            jdbc.update(line,UUID.randomUUID(),paid,b.skus().getFirst().id(),5);jdbc.update(line,UUID.randomUUID(),paid,c.skus().getFirst().id(),2);jdbc.update(line,UUID.randomUUID(),cancelled,a.skus().getFirst().id(),100);
+            try{
+                java.util.function.Function<CatalogueQueryRepository.Search,List<UUID>> mine=q->reads.search(q).items().stream().map(CatalogueValues.Summary::id).filter(ids::contains).toList();
+                assertThat(mine.apply(new CatalogueQueryRepository.Search(code,"",null,null,null,0,100,"bestSelling,desc",null,false))).containsExactly(b.id(),c.id(),a.id());
+                assertThat(mine.apply(new CatalogueQueryRepository.Search(code,"",null,null,null,0,100,"createdAt,desc",5,false))).containsExactlyInAnyOrder(b.id(),c.id());
+                assertThat(mine.apply(new CatalogueQueryRepository.Search(code,"",null,null,null,0,100,"createdAt,desc",null,true))).containsExactly(b.id());
+                assertThatThrownBy(()->reads.search(new CatalogueQueryRepository.Search(code,"",null,null,null,0,20,"createdAt,desc",0,false))).hasMessage("VALIDATION_ERROR");
+            }finally{for(UUID order:List.of(paid,cancelled))admin.update("DELETE FROM commerce.order_line WHERE order_id=?",order);}
+        }finally{jdbc.update("DELETE FROM commerce.inventory_balance WHERE location_id=?",location);jdbc.update("DELETE FROM commerce.stock_location WHERE id=?",location);}
+    }
     @Test void packagingIsOptionalUntilPublicationAndPublishedProductsStayDeliverable(){
         var product=create("Synthetic unmeasured");var bare=(tools.jackson.databind.node.ObjectNode)sku("SYNTHETIC-BARE-"+product.id());bare.remove("carrierPackaging");
         var unmeasured=service.sku(editor(),product.id(),true,0,bare,"bare",UUID.randomUUID());
