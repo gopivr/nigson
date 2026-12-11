@@ -714,6 +714,12 @@ export class AdminService {
       tap(() => { this.log('Product changes saved'); this.loadStaffProducts().subscribe(); }), catchError(error => this.fail('Save product', error))
     );
   }
+  setProductImageSlot(assetId: string, slot: number, version: number): Observable<any> {
+    return this.http.patch<any>(`/api/v1/commerce/files/${assetId}/product-slot`, { slot }, { headers: new HttpHeaders({ 'If-Match': `"${version}"` }) });
+  }
+  unlinkProductImage(assetId: string, version: number): Observable<any> {
+    return this.http.delete<any>(`/api/v1/commerce/files/${assetId}/product-link`, { headers: new HttpHeaders({ 'If-Match': `"${version}"` }) });
+  }
   publishProduct(id: string, action: 'PUBLISH' | 'ARCHIVE', reason = 'Catalogue publication updated by staff'): Observable<any> {
     return this.http.get<any>(`/api/v1/staff/products/${id}`).pipe(
       switchMap(product => {

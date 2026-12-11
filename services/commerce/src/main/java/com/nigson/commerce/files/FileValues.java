@@ -37,6 +37,7 @@ public final class FileValues {
         return new Upload(purpose,filename,mime,size.asLong(),checksum(input),linked,extension);
     }
     public static String completion(JsonNode input){object(input,Set.of("checksumSha256"));if(input.size()!=1)throw ApiValues.invalid();return checksum(input);}
+    public static int slot(JsonNode input){object(input,Set.of("slot"));if(input.size()!=1||!input.get("slot").isIntegralNumber())throw ApiValues.invalid();int value=input.get("slot").asInt(-1);if(value<0||value>4)throw ApiValues.invalid();return value;}
     public static Scan scan(JsonNode input){
         object(input,Set.of("commandId","checksumSha256","result","scannerVersion","reasonCode"));
         var command=ApiValues.uuid(text(input,"commandId",36));String result=text(input,"result",8),scanner=text(input,"scannerVersion",100);

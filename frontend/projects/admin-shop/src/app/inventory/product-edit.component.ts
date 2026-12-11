@@ -612,6 +612,7 @@ export class ProductEditComponent implements OnInit {
     distributor: null,
     priceSubtitle: '',
     images: ['', '', '', '', ''],
+    imageAssetIds: [null, null, null, null, null],
     image: '',
     desc: '',
     features: '',
@@ -648,6 +649,7 @@ export class ProductEditComponent implements OnInit {
       distributor: null,
       priceSubtitle: '',
       images: ['', '', '', '', ''],
+      imageAssetIds: [null, null, null, null, null],
       image: '',
       desc: '',
       features: '',
@@ -809,8 +811,11 @@ export class ProductEditComponent implements OnInit {
       const categoryName = full.categories?.[0]?.name || (typeof full.category === 'string' ? full.category : cachedProduct?.category || '');
       const descText = full.description || full.desc || '';
       const statusText = (full.status === 'ACTIVE' || full.status === 'Active') ? 'Active' : (full.status === 'ARCHIVED' || full.status === 'Archived') ? 'Archived' : 'Draft';
-      const imageUrls = (full.assets || []).map((a: any) => a.url).filter(Boolean);
+      const assets = (full.assets || []).filter((a: any) => a.purpose === 'IMAGE');
+      const imageUrls = assets.map((a: any) => a.url).filter(Boolean);
       while (imageUrls.length < 5) imageUrls.push('');
+      const imageAssetIds = assets.map((a: any) => a.id || null);
+      while (imageAssetIds.length < 5) imageAssetIds.push(null);
 
       // Ensure the category exists in the dropdown options
       if (categoryName && !this.categories.includes(categoryName)) {
@@ -834,6 +839,7 @@ export class ProductEditComponent implements OnInit {
         status: statusText,
         version: full.version ?? cachedProduct?.version ?? 0,
         images: imageUrls,
+        imageAssetIds,
         image: imageUrls[0] || ''
       };
 
@@ -926,8 +932,10 @@ export class ProductEditComponent implements OnInit {
       Draft: 'Draft',
       Archived: 'Archived'
     };
-    const assetImages = (full.assets || []).map((a: any) => a.url).filter(Boolean);
+    const imageAssets = (full.assets || []).filter((a: any) => a.purpose === 'IMAGE');
+    const assetImages = imageAssets.map((a: any) => a.url).filter(Boolean);
     const combinedImages = (full.images && full.images.length > 0) ? full.images : (assetImages.length > 0 ? assetImages : (this.product.images || []));
+    const combinedAssetIds = imageAssets.map((a: any) => a.id || null);
     this.product = {
       ...this.product,
       ...full,
@@ -938,7 +946,8 @@ export class ProductEditComponent implements OnInit {
       retail: full.retail ?? full.price ?? this.product.retail,
       wholesale: full.wholesale ?? this.product.wholesale,
       distributor: full.distributor ?? this.product.distributor,
-      images: [...combinedImages]
+      images: [...combinedImages],
+      imageAssetIds: [...combinedAssetIds]
     };
     const toMultiline = (val: any, fallback = ''): string => {
       if (Array.isArray(val) && val.length > 0) return val.join('\n');
@@ -980,6 +989,7 @@ export class ProductEditComponent implements OnInit {
     ]);
     this.customSpecs = Object.entries(specs).filter(([key]) => !known.has(key)).map(([key, value]) => ({ key, value: String(value) }));
     while (this.product.images.length < 5) this.product.images.push('');
+    while ((this.product.imageAssetIds || []).length < 5) this.product.imageAssetIds.push(null);
     if (!this.product.image && this.product.images[0]) {
       this.product.image = this.product.images[0];
     }
@@ -992,6 +1002,7 @@ export class ProductEditComponent implements OnInit {
     this.uploadNotice.set(null);
     if (!this.product.id || this.isNew()) { this.uploadError.set('Save the product draft before uploading an image.'); return; }
     this.uploadingSlot.set(index);
+    const previousAssetId = this.product.imageAssetIds?.[index] || null;
     try {
       const bytes = await file.arrayBuffer(); const digest = await crypto.subtle.digest('SHA-256', bytes);
       const checksum = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -1002,7 +1013,14 @@ export class ProductEditComponent implements OnInit {
     // A CLEAN result means the scan passed. Keep a local preview until the
     // explicit product publish below turns the asset into a public gallery URL.
     if (completed.state === 'CLEAN') {
+      const assetVersion = Number(completed.version ?? 1);
+      await firstValueFrom(this.admin.setProductImageSlot(upload.assetId, index, assetVersion));
       this.product.images[index] = URL.createObjectURL(file);
+      this.product.imageAssetIds[index] = upload.assetId;
+      if (previousAssetId && previousAssetId !== upload.assetId) {
+        const oldVersion = await this.assetVersion(previousAssetId);
+        if (oldVersion !== null) await firstValueFrom(this.admin.unlinkProductImage(previousAssetId, oldVersion));
+      }
       this.uploadNotice.set('Image uploaded and security scan passed. Click Save Changes to publish it to the gallery.');
     } else {
       this.uploadNotice.set('Image uploaded. Security scan state: ' + completed.state + '. It will be available after the scan passes.');
@@ -1010,11 +1028,26 @@ export class ProductEditComponent implements OnInit {
     } catch (error: any) { this.uploadError.set(this.admin.message(error)); } finally { this.uploadingSlot.set(null); }
   }
 
-  removeImage(index: number) {
-    this.product.images[index] = '';
-    if (index === 0) {
-      this.product.image = this.product.images.find((img: string) => !!img) || '';
-    }
+  async removeImage(index: number) {
+    const assetId = this.product.imageAssetIds?.[index] || null;
+    if (!assetId) { this.product.images[index] = ''; return; }
+    if (!window.confirm('Remove this image from the product gallery?')) return;
+    this.uploadError.set(null);
+    try {
+      const version = await this.assetVersion(assetId);
+      if (version === null) throw new Error('The image could not be verified. Reload the product and try again.');
+      await firstValueFrom(this.admin.unlinkProductImage(assetId, version));
+      this.product.images[index] = '';
+      this.product.imageAssetIds[index] = null;
+      if (index === 0) this.product.image = '';
+      this.uploadNotice.set('Image removed from the product gallery. Click Save Changes to continue.');
+    } catch (error: any) { this.uploadError.set(this.admin.message(error)); }
+  }
+
+  private async assetVersion(assetId: string): Promise<number | null> {
+    const response = await firstValueFrom(this.http.get<any>(`/api/v1/staff/products/${this.product.id}`));
+    const asset = (response?.assets || []).find((item: any) => item.id === assetId);
+    return asset && Number.isFinite(Number(asset.version)) ? Number(asset.version) : null;
   }
 
   async save() {

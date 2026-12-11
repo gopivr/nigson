@@ -18,4 +18,6 @@ public interface FileRepository {
     Stored claim(Stored before,FileValues.Scan input,String hash,Instant lease,String actor);
     void unknown(UUID asset,String hash,String actor);
     Stored finish(Stored before,String state,String actor);
+    Stored setProductSlot(Stored before,int slot,String actor);
+    Stored unlinkProduct(Stored before,String actor);
 }

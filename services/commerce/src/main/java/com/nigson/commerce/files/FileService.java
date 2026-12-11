@@ -119,4 +119,14 @@ public final class FileService {
         var authorized=tx.execute(status->{files.authorize(actor,before.purpose().equals("SHIPPING_LABEL")?"OPERATIONS":"CONTENT_EDITOR",true);var current=files.find(id,true);files.access(actor,current,false);if(!Set.of("CLEAN","PUBLISHED").contains(current.state()))throw new Problem.Failure(ProblemCode.INVALID_TRANSITION);evidence(actor.party().toString(),AuditValues.ActorKind.USER,AuditValues.Action.PRIVATE_FILE_DOWNLOAD,current,current,correlation);return current;});
         var signed=storage.download(authorized.key(),authorized.classification().equals("PRIVATE"),clock.instant());return new FileValues.Download(signed.url(),signed.expiresAt());
     }
+    public FileValues.Asset setProductSlot(ActorAssertion.Actor actor,UUID id,int slot,long expected,UUID correlation){
+        if(correlation==null||correlation.equals(new UUID(0,0)))throw ApiValues.invalid();
+        files.authorize(actor,"CONTENT_EDITOR",false);
+        return dto(tx.execute(status->{var current=files.find(id,true);files.access(actor,current,true);if(current.product()==null||!current.purpose().equals("IMAGE"))throw new Problem.Failure(ProblemCode.ACCESS_DENIED);if(current.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);return files.setProductSlot(current,slot,actor.party().toString());}));
+    }
+    public FileValues.Asset unlinkProduct(ActorAssertion.Actor actor,UUID id,long expected,UUID correlation){
+        if(correlation==null||correlation.equals(new UUID(0,0)))throw ApiValues.invalid();
+        files.authorize(actor,"CONTENT_EDITOR",false);
+        return dto(tx.execute(status->{var current=files.find(id,true);files.access(actor,current,true);if(current.product()==null||!current.purpose().equals("IMAGE"))throw new Problem.Failure(ProblemCode.ACCESS_DENIED);if(current.version()!=expected)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);return files.unlinkProduct(current,actor.party().toString());}));
+    }
 }

@@ -55,4 +55,17 @@ public final class JdbcFileRepository implements FileRepository {
         if(jdbc.update("UPDATE commerce.asset_reference SET status=?,object_key=?,version=version+1,updated_by=?,updated_at=now() WHERE id=? AND status='QUARANTINED' AND version=?",state,state.equals("CLEAN")?v.finalKey():v.sourceKey(),actor,v.id(),v.version())!=1)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
         jdbc.update("UPDATE commerce.file_transfer SET state=?,copy_lease_until=NULL,version=version+1,updated_by=?,updated_at=now() WHERE id=?",state,actor,v.id());return find(v.id(),false);
     }
+    public Stored setProductSlot(Stored v,int slot,String actor){
+        bound();
+        if(v.product()==null||!v.purpose().equals("IMAGE"))throw new Problem.Failure(ProblemCode.ACCESS_DENIED);
+        jdbc.update("WITH others AS (SELECT id,row_number() OVER (ORDER BY sort_order,created_at,id)-1 AS base_order FROM commerce.asset_reference WHERE product_id=? AND purpose='IMAGE' AND id<>?), numbered AS (SELECT id,CASE WHEN base_order>=? THEN base_order+1 ELSE base_order END AS new_order FROM others) UPDATE commerce.asset_reference a SET sort_order=numbered.new_order,version=version+1,updated_by=?,updated_at=now() FROM numbered WHERE a.id=numbered.id",v.product(),v.id(),slot,actor);
+        if(jdbc.update("UPDATE commerce.asset_reference SET sort_order=?,version=version+1,updated_by=?,updated_at=now() WHERE id=? AND product_id=? AND version=?",slot,actor,v.id(),v.product(),v.version())!=1)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
+        return find(v.id(),false);
+    }
+    public Stored unlinkProduct(Stored v,String actor){
+        bound();
+        if(v.product()==null||!v.purpose().equals("IMAGE"))throw new Problem.Failure(ProblemCode.ACCESS_DENIED);
+        if(jdbc.update("UPDATE commerce.asset_reference SET product_id=NULL,sku_id=NULL,sort_order=0,version=version+1,updated_by=?,updated_at=now() WHERE id=? AND product_id=? AND version=?",actor,v.id(),v.product(),v.version())!=1)throw new Problem.Failure(ProblemCode.VERSION_MISMATCH);
+        return find(v.id(),false);
+    }
 }
