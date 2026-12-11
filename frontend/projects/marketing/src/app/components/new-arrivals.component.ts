@@ -24,6 +24,7 @@ import { ShopService } from 'shared-ui';
           </div>
           <a
             routerLink="/products"
+            [queryParams]="{ view: 'new' }"
             class="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-ink transition-colors hover:text-brand"
           >
             Shop all new arrivals <svg lucideArrowRight class="h-4 w-4"></svg>

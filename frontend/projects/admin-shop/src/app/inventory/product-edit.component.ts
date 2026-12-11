@@ -227,7 +227,8 @@ export interface CustomSpec {
 
           <section class="rounded-2xl border border-hairline bg-white p-5">
             <h2 class="font-bold">Measured shipping package</h2>
-            <p class="mb-3 text-xs text-muted-ink">Required when creating a SKU. Units per package must be a whole number (e.g. 1). Enter measured values.</p>
+            <p *ngIf="!hasPackaging()" class="mb-2 inline-block rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">Packaging needed for delivery</p>
+            <p class="mb-3 text-xs text-muted-ink">Optional for drafts; required before publishing, because checkout uses it to book delivery. Units per package must be a whole number (e.g. 1). Enter measured values.</p>
             <div class="grid grid-cols-2 gap-3">
               <label *ngFor="let field of packagingFields" class="text-xs font-semibold text-ink">
                 {{field.label}}
@@ -574,6 +575,10 @@ export class ProductEditComponent implements OnInit {
     { key: 'widthCm', label: 'Width (cm)', integer: false, placeholder: 'e.g. 10.0' },
     { key: 'heightCm', label: 'Height (cm)', integer: false, placeholder: 'e.g. 5.0' }
   ];
+  /** Measured package entered (unit weight and L×W×H); without it the product can be a draft but not published. */
+  hasPackaging(): boolean {
+    return ['unitWeightKg', 'lengthCm', 'widthCm', 'heightCm'].every(key => String(this.measurements[key] ?? '').trim() !== '');
+  }
 
   readonly isNew = signal(false);
   readonly isSaving = signal(false);
@@ -1030,9 +1035,10 @@ export class ProductEditComponent implements OnInit {
       if (!this.isNew() && this.product.status === 'Draft' && this.originalState !== 'DRAFT') {
         throw new Error('Published products can be archived, not changed back to a draft.');
       }
-      const hasMeasurements = this.packagingFields.some(field => String(this.measurements[field.key] ?? '').trim());
+      // Units per package and packaging weight have defaults; the measured fields decide.
+      const hasMeasurements = this.packagingFields.some(field => !['maximumUnitsPerPackage', 'tareWeightKg'].includes(field.key) && String(this.measurements[field.key] ?? '').trim());
       let rule: any;
-      if (this.isNew() || hasMeasurements) {
+      if (hasMeasurements) {
         rule = { schemaVersion: 1 };
         for (const field of this.packagingFields) {
           let value = String(this.measurements[field.key] ?? '').trim();
@@ -1133,6 +1139,7 @@ export class ProductEditComponent implements OnInit {
       };
 
       const desiredStatus = this.product.status || 'Active';
+      if (desiredStatus === 'Active' && !rule && !this.skuConfig?.carrierPackaging) throw new Error('Enter the measured shipping package before publishing: checkout needs it to book delivery. Save as Draft to finish it later.');
       if(desiredStatus==='Archived' && this.originalState!=='ARCHIVED' && !this.canPublishProduct) throw new Error('Archiving requires Content Publisher access.');
       if(desiredStatus==='Active' && this.originalState!=='ACTIVE' && !this.admin.session.hasRole('CONTENT_PUBLISHER')) throw new Error('Publishing requires Content Publisher access. Save this product as Draft.');
 

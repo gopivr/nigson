@@ -146,11 +146,8 @@ export class HomeComponent implements OnInit, OnDestroy {
   wholesaleImage = '/assets/nigson-wholesale.jpg';
   lifestyleWork  = '/assets/nigson-lifestyle-work.jpg';
 
-  products = computed(() => {
-    const all = this.catalog.products();
-    const deals = all.filter(prod => this.catalog.isDeal(prod));
-    return (deals.length ? deals : all).slice(0, 4);
-  });
+  /** Best Sellers grid: the home load is ordered by units sold, so take the top four. */
+  products = computed(() => this.catalog.products().slice(0, 4));
 
   // ── carousel state ────────────────────────────────────────────────────────
   get N() { return this.carouselSlides().length || 1; }
@@ -166,7 +163,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.startInterval();
     if (!this.catalog.loaded() && !this.catalog.loading()) {
-      this.catalog.loadProducts({ size: 20 }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+      this.catalog.loadProducts({ size: 20, sort: 'bestSelling,desc' }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
     }
   }
   ngOnDestroy() { if (this.intervalId) clearInterval(this.intervalId); }

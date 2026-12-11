@@ -17,6 +17,21 @@ export interface FooterColumn {
   links: FooterLink[];
 }
 
+/**
+ * Footer content saved before the dedicated listings existed pointed "New Arrivals" and
+ * "Best Sellers" at plain /products (or home anchors), so they collapsed into "All Products".
+ * Send those legacy destinations to the filtered listings; any other saved link is kept as is.
+ */
+export function legacyShopLink(label: string, destination: string): string {
+  const legacy = ['', '/', '/products', '#new-arrivals', '/#new-arrivals', '#best-sellers', '/#best-sellers'];
+  if (!legacy.includes(destination.trim())) return destination;
+  switch (label.trim().toLowerCase()) {
+    case 'new arrivals': return '/products?view=new';
+    case 'best sellers': return '/products?sort=bestselling';
+    default: return destination;
+  }
+}
+
 @Component({
   selector: 'app-footer',
   standalone: true,
@@ -54,7 +69,7 @@ export class FooterComponent {
     const items = this.footer().cards((fields) => ({
       heading: fields['group'] || '',
       label: fields['label'] || '',
-      destination: fields['link'] || '/',
+      destination: legacyShopLink(fields['label'] || '', fields['link'] || '/'),
     }));
 
     for (const item of items) {
@@ -148,8 +163,8 @@ export class FooterComponent {
       heading: "Shop",
       links: [
         { label: "All Products", to: "/products" },
-        { label: "New Arrivals", to: "/", fragment: "new-arrivals" },
-        { label: "Best Sellers", to: "/", fragment: "best-sellers" },
+        { label: "New Arrivals", to: "/products", queryParams: { view: 'new' } },
+        { label: "Best Sellers", to: "/products", queryParams: { sort: 'bestselling' } },
         { label: "Categories", to: "/", fragment: "categories" },
       ],
     },

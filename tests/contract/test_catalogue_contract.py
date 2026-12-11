@@ -15,7 +15,10 @@ class CatalogueContracts(unittest.TestCase):
         self.assertEqual(spec['components']['schemas']['CatalogueAsset']['properties']['purpose']['enum'],['IMAGE','BROCHURE'])
         self.assertEqual(spec['components']['schemas']['ProductAdminDTO']['properties']['assets']['items'],{'$ref':'#/components/schemas/CatalogueAdminAsset'})
         self.assertNotIn('code',spec['components']['schemas']['SkuPatch']['properties'])
-        self.assertEqual(spec['components']['schemas']['SkuPatch']['required'],['carrierPackaging'])
+        # Packaging is optional (null clears it); publication enforces it server-side.
+        self.assertEqual(spec['components']['schemas']['SkuPatch']['required'],[])
+        self.assertNotIn('carrierPackaging',spec['components']['schemas']['SkuCreate']['required'])
+        self.assertIn({'type':'null'},spec['components']['schemas']['SkuCreate']['properties']['carrierPackaging']['anyOf'])
     def test_exact_public_security_and_versioned_commands(self):
         spec=json.loads((ROOT/'contracts/openapi/commerce.yaml').read_text())
         for path in ['/api/v1/catalogue/products','/api/v1/catalogue/products/{id}','/api/v1/catalogue/categories','/api/v1/catalogue/brands']:

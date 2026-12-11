@@ -1,6 +1,6 @@
-import { Component, inject, computed, OnInit } from '@angular/core';
+import { Component, inject, computed, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AdminService, AdminHeadingComponent, StatCardComponent } from 'shared-ui';
+import { AdminService, AdminHeadingComponent, StatCardComponent, DEFAULT_LOW_STOCK_THRESHOLD, LowStockService } from 'shared-ui';
 import { LucideBoxes, LucidePackageCheck, LucideAlertTriangle, LucideXCircle } from '@lucide/angular';
 import { RouterLink } from '@angular/router';
 
@@ -151,12 +151,16 @@ import { RouterLink } from '@angular/router';
 export class InventoryDashboardComponent implements OnInit {
   ngOnInit() {
     this.admin.loadStaffProducts().subscribe();
+    this.lowStockService.load().then(value => this.limit.set(Number(value.threshold)), () => undefined);
 
   }
   admin = inject(AdminService);
+  private lowStockService = inject(LowStockService);
+  /** Configured low-stock level (Inventory → Low Stock); the default until it loads. */
+  readonly limit = signal(Number(DEFAULT_LOW_STOCK_THRESHOLD));
 
-  inStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) > 10).length);
-  lowStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) > 0 && (p.available ?? 0) <= 10));
+  inStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) > this.limit()).length);
+  lowStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) > 0 && (p.available ?? 0) <= this.limit()));
   outOfStock = computed(() => this.admin.activeProducts().filter((p) => (p.available ?? 0) <= 0).length);
 
   // Live inventory activity sourced from AdminService stockLog

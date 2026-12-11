@@ -11,6 +11,8 @@ import { Subject, Subscription } from 'rxjs';
 function querySort(value: string): string | undefined {
   switch (value) {
     case 'newest': return 'createdAt,desc';
+    // Units on paid, processing, shipped or delivered orders, highest first.
+    case 'bestselling': return 'bestSelling,desc';
     // Catalogue API does not expose price as an allowed server sort field.
     // Price sorting is applied after the price-enriched response arrives.
     default: return undefined;
@@ -18,8 +20,11 @@ function querySort(value: string): string | undefined {
 }
 
 function normalizeSort(value: string): string {
-  return ['recommended', 'newest', 'price_asc', 'price_desc'].includes(value) ? value : 'recommended';
+  return ['recommended', 'newest', 'bestselling', 'price_asc', 'price_desc'].includes(value) ? value : 'recommended';
 }
+
+/** "New arrivals" means products added to the catalogue in the last few days. */
+export const NEW_ARRIVAL_DAYS = 5;
 
 /**
  * Robust category resolver that matches UUIDs, exact category names/slugs,
@@ -131,7 +136,7 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
       <header class="bg-surface-alt border-b border-border py-6 md:py-8">
         <div class="container-page text-center">
           <span class="inline-block px-3 py-1 rounded-full bg-brand/10 text-brand text-xs font-bold uppercase tracking-widest mb-4">
-            Product Catalog
+            {{ newArrivals() ? 'New arrivals' : sortOrder() === 'bestselling' ? 'Best sellers' : 'Product Catalog' }}
           </span>
           <h1 class="text-3xl md:text-5xl font-extrabold text-ink tracking-tight mb-4">
             Phone accessories, power solutions &amp; FMCG.
@@ -159,10 +164,23 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
             <select [ngModel]="sortOrder()" (ngModelChange)="selectSort($event)" aria-label="Sort products" class="min-h-[44px] rounded-full border border-border bg-background px-4 py-2 text-sm focus:border-brand focus:outline-none">
               <option value="recommended">Recommended</option>
               <option value="newest">Newest</option>
+              <option value="bestselling">Best selling</option>
               <option value="price_asc">Price: low to high</option>
               <option value="price_desc">Price: high to low</option>
             </select>
           </label>
+        </div>
+
+        <!-- Filters (kept in the URL: ?view=new, ?stock=in) -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-3 sm:mb-4" role="group" aria-label="Filter products">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mr-1">Filter</span>
+          <button type="button" (click)="toggleNewArrivals()" [attr.aria-pressed]="newArrivals()"
+            [ngClass]="newArrivals() ? 'bg-brand text-white border-brand' : 'border-border text-muted-foreground hover:border-brand hover:text-brand'"
+            class="min-h-[44px] rounded-full border px-3 sm:px-4 text-xs sm:text-sm font-medium transition-colors">New arrivals (last {{ newArrivalDays }} days)</button>
+          <button type="button" (click)="toggleInStock()" [attr.aria-pressed]="inStockOnly()"
+            [ngClass]="inStockOnly() ? 'bg-brand text-white border-brand' : 'border-border text-muted-foreground hover:border-brand hover:text-brand'"
+            class="min-h-[44px] rounded-full border px-3 sm:px-4 text-xs sm:text-sm font-medium transition-colors">In stock only</button>
+          <button *ngIf="hasFilters()" type="button" (click)="clearFilters()" class="min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-brand hover:underline">Clear all</button>
         </div>
 
         <!-- Category chips from backend (all available categories) -->
@@ -196,10 +214,10 @@ export function resolveCategory(rawCategory: string, categories: { id: string; n
 
         <!-- Empty state -->
         <div *ngIf="!catalog.catalogueUnavailable() && !catalog.loading() && catalog.products().length === 0" class="mx-auto max-w-lg py-16 text-center">
-          <p class="text-lg font-bold text-ink">{{ searchQuery() ? 'No products match “' + searchQuery() + '”' : 'No products in this category yet' }}</p>
+          <p class="text-lg font-bold text-ink">{{ searchQuery() ? 'No products match “' + searchQuery() + '”' : newArrivals() ? 'No new arrivals in the last ' + newArrivalDays + ' days' : inStockOnly() ? 'Nothing in stock here right now' : 'No products in this category yet' }}</p>
           <p class="mt-2 text-sm text-muted-foreground">Check the spelling, try a shorter word, or browse a category below.</p>
           <div class="mt-6 flex flex-wrap justify-center gap-2">
-            <button *ngIf="searchQuery() || activeCategory()" type="button" (click)="clearFilters()" class="min-h-[44px] rounded-full bg-ink px-5 text-sm font-semibold text-white">Show all products</button>
+            <button *ngIf="hasFilters()" type="button" (click)="clearFilters()" class="min-h-[44px] rounded-full bg-ink px-5 text-sm font-semibold text-white">Show all products</button>
             <button *ngFor="let c of catalog.categories().slice(0, 4)" type="button" (click)="clearSearchInto(c.id)" class="min-h-[44px] rounded-full border border-border px-4 text-sm font-medium hover:border-brand hover:text-brand">{{ c.name }}</button>
           </div>
           <p class="mt-6 text-sm text-muted-foreground">Can't find it? <a routerLink="/contact" class="font-semibold text-brand">Contact us</a> and we'll help.</p>
@@ -240,6 +258,10 @@ export class ProductListComponent implements OnInit, OnDestroy {
   readonly searchQuery = signal('');
   readonly activeCategory = signal<string | null>(null);
   readonly sortOrder = signal('recommended');
+  readonly newArrivals = signal(false);
+  readonly inStockOnly = signal(false);
+  readonly newArrivalDays = NEW_ARRIVAL_DAYS;
+  readonly hasFilters = computed(() => !!(this.searchQuery() || this.activeCategory() || this.newArrivals() || this.inStockOnly()));
   private searchSubject = new Subject<string>();
   private subs = new Subscription();
 
@@ -249,6 +271,8 @@ export class ProductListComponent implements OnInit, OnDestroy {
     this.searchQuery.set(initialQuery);
     const initialParam = this.route.snapshot.queryParams['categoryId'] || this.route.snapshot.queryParams['category'] || null;
     this.sortOrder.set(normalizeSort(String(this.route.snapshot.queryParams['sort'] || 'recommended')));
+    this.newArrivals.set(this.route.snapshot.queryParams['view'] === 'new');
+    this.inStockOnly.set(this.route.snapshot.queryParams['stock'] === 'in');
 
     // 1. Always fetch all real categories from backend on initialization
     this.catalog.loadCategories().subscribe(cats => {
@@ -272,8 +296,9 @@ export class ProductListComponent implements OnInit, OnDestroy {
         const currentCats = this.catalog.categories();
         const q = normalizeSearchTerm(String(params['q'] ?? '').slice(0, 100));
         const sort = normalizeSort(String(params['sort'] || 'recommended'));
-        const sortChanged = sort !== this.sortOrder();
-        if (sortChanged) this.sortOrder.set(sort);
+        const newOnly = params['view'] === 'new', stockOnly = params['stock'] === 'in';
+        const sortChanged = sort !== this.sortOrder() || newOnly !== this.newArrivals() || stockOnly !== this.inStockOnly();
+        if (sortChanged) { this.sortOrder.set(sort); this.newArrivals.set(newOnly); this.inStockOnly.set(stockOnly); }
         if (q !== this.searchQuery().trim()) {
           this.searchQuery.set(q);
           if (!currentCats?.length || (catParam ? resolveCategory(catParam, currentCats) : null) === this.activeCategory()) this.loadProducts(0);
@@ -314,7 +339,29 @@ export class ProductListComponent implements OnInit, OnDestroy {
 
   clearFilters() {
     this.searchQuery.set('');
+    this.newArrivals.set(false);
+    this.inStockOnly.set(false);
     this.selectCategory(null);
+  }
+
+  toggleNewArrivals() {
+    this.newArrivals.update(value => !value);
+    this.syncFilterParams();
+  }
+
+  toggleInStock() {
+    this.inStockOnly.update(value => !value);
+    this.syncFilterParams();
+  }
+
+  private syncFilterParams() {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { view: this.newArrivals() ? 'new' : null, stock: this.inStockOnly() ? 'in' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+    this.loadProducts(0);
   }
 
   clearSearchInto(categoryId: string) {
@@ -326,7 +373,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
     this.activeCategory.set(categoryId);
     this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { ...(categoryId ? { categoryId } : {}), ...(this.searchQuery() ? { q: this.searchQuery() } : {}), ...(this.sortOrder() !== 'recommended' ? { sort: this.sortOrder() } : {}) },
+      queryParams: { ...(categoryId ? { categoryId } : {}), ...(this.searchQuery() ? { q: this.searchQuery() } : {}), ...(this.sortOrder() !== 'recommended' ? { sort: this.sortOrder() } : {}), ...(this.newArrivals() ? { view: 'new' } : {}), ...(this.inStockOnly() ? { stock: 'in' } : {}) },
       queryParamsHandling: 'replace'
     });
     this.loadProducts(0);
@@ -355,7 +402,10 @@ export class ProductListComponent implements OnInit, OnDestroy {
     this.catalog.loadProducts({
       q: query || undefined,
       categoryId: categoryUuid,
-      sort: querySort(this.sortOrder()),
+      // New arrivals read newest-first unless the shopper picked another order.
+      sort: querySort(this.sortOrder()) ?? (this.newArrivals() ? 'createdAt,desc' : undefined),
+      newWithinDays: this.newArrivals() ? NEW_ARRIVAL_DAYS : undefined,
+      inStock: this.inStockOnly() || undefined,
       page,
       // Keep the normal page size so pagination remains available. The
       // selected price order is applied to the returned price-enriched page.
@@ -368,7 +418,8 @@ export class ProductListComponent implements OnInit, OnDestroy {
         );
         this.catalog.products.set(sorted);
       }
-      if (query && !result.totalElements) {
+      // The typo-tolerant fallback widens to the whole catalogue, so only use it without filters.
+      if (query && !result.totalElements && !this.newArrivals() && !this.inStockOnly()) {
         this.catalog.loadProducts({ page: 0, size: 100 }).subscribe(all => {
           const aliases = searchTermAliases(query);
           const matches = all.content.filter(product => {

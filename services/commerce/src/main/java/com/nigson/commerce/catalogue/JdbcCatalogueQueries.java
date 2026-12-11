@@ -8,6 +8,8 @@ public final class JdbcCatalogueQueries implements CatalogueQueryRepository {
     private final JdbcTemplate jdbc;private final ProductRepository products;private final CatalogueAssets assets;private final com.nigson.commerce.inventory.StockAvailability stock;
     private static final String ELIGIBLE="p.status='ACTIVE' AND p.deleted_at IS NULL AND EXISTS(SELECT 1 FROM commerce.product_market_eligibility e JOIN commerce.market m ON m.id=e.market_id WHERE e.product_id=p.id AND e.eligible AND m.enabled AND m.code=?)";
     private static final String AVAILABLE="EXISTS(SELECT 1 FROM commerce.sku s JOIN commerce.inventory_balance b ON b.sku_id=s.id JOIN commerce.stock_location l ON l.id=b.location_id WHERE s.product_id=p.id AND s.active AND s.deleted_at IS NULL AND l.active AND b.on_hand-b.reserved-b.allocated>0)";
+    /** Units sold per product across orders that were paid or accepted as cash on delivery (cancelled/refunded excluded). */
+    private static final String SOLD="(SELECT coalesce(sum(ol.quantity),0) FROM commerce.order_line ol JOIN commerce.sku sold_sku ON sold_sku.id=ol.sku_id JOIN commerce.sales_order o ON o.id=ol.order_id WHERE sold_sku.product_id=p.id AND o.status IN ('PAID','PROCESSING','SHIPPED','DELIVERED'))";
     public JdbcCatalogueQueries(JdbcTemplate jdbc,ProductRepository products,CatalogueAssets assets){this(jdbc,products,assets,new com.nigson.commerce.inventory.StockAvailability(jdbc,null,java.math.BigDecimal.TEN));}
     public JdbcCatalogueQueries(JdbcTemplate jdbc,ProductRepository products,CatalogueAssets assets,com.nigson.commerce.inventory.StockAvailability stock){this.jdbc=jdbc;this.products=products;this.assets=assets;this.stock=stock;}
     public CatalogueValues.ProductAdmin staffProduct(UUID id){return products.admin(id);}
@@ -16,18 +18,20 @@ public final class JdbcCatalogueQueries implements CatalogueQueryRepository {
         if(rows.size()!=1)throw new Problem.Failure(ProblemCode.NOT_FOUND);return rows.getFirst();
     }
     private void market(String code){var enabled=jdbc.query("SELECT enabled FROM commerce.market WHERE code=?",(r,n)->r.getBoolean(1),code);if(enabled.isEmpty())throw new Problem.Failure(ProblemCode.NOT_FOUND);if(!enabled.getFirst())throw new Problem.Failure(ProblemCode.MARKET_RULE_VIOLATION);}
-    private String order(String sort){return switch(sort){case "name,asc"->"p.name ASC,p.id";case "name,desc"->"p.name DESC,p.id";case "createdAt,asc"->"p.created_at ASC,p.id";case "createdAt,desc"->"p.created_at DESC,p.id";case "relevance,desc"->"EXISTS(SELECT 1 FROM commerce.sku exact_sku WHERE exact_sku.product_id=p.id AND exact_sku.active AND exact_sku.deleted_at IS NULL AND lower(btrim(exact_sku.code))=lower(btrim(?))) DESC,(to_tsvector('simple',p.name) @@ term.query) DESC,ts_rank_cd(p.search_vector,term.query) DESC,p.id";default->throw ApiValues.invalid();};}
+    private String order(String sort){return switch(sort){case "name,asc"->"p.name ASC,p.id";case "name,desc"->"p.name DESC,p.id";case "createdAt,asc"->"p.created_at ASC,p.id";case "createdAt,desc"->"p.created_at DESC,p.id";case "bestSelling,desc"->SOLD+" DESC,p.created_at DESC,p.id";case "relevance,desc"->"EXISTS(SELECT 1 FROM commerce.sku exact_sku WHERE exact_sku.product_id=p.id AND exact_sku.active AND exact_sku.deleted_at IS NULL AND lower(btrim(exact_sku.code))=lower(btrim(?))) DESC,(to_tsvector('simple',p.name) @@ term.query) DESC,ts_rank_cd(p.search_vector,term.query) DESC,p.id";default->throw ApiValues.invalid();};}
     public CatalogueValues.Page<CatalogueValues.Summary> search(Search s){
         market(s.market());String sorting=order(s.sort());var args=new ArrayList<Object>();args.add(s.q());args.add(s.market());args.add(s.q());args.add(s.q());
         String where=" FROM commerce.product p LEFT JOIN commerce.brand b ON b.id=p.brand_id AND b.active AND b.deleted_at IS NULL CROSS JOIN (SELECT plainto_tsquery('simple',regexp_replace(?,'[-/]+',' ','g')) AS query) term WHERE "+ELIGIBLE+" AND (?='' OR p.search_vector @@ term.query OR EXISTS(SELECT 1 FROM commerce.sku exact_sku WHERE exact_sku.product_id=p.id AND exact_sku.active AND exact_sku.deleted_at IS NULL AND lower(btrim(exact_sku.code))=lower(btrim(?))))";
         if(s.category()!=null){where+=" AND EXISTS(SELECT 1 FROM commerce.product_category pc JOIN commerce.category c ON c.id=pc.category_id WHERE pc.product_id=p.id AND pc.category_id=? AND c.active AND c.deleted_at IS NULL)";args.add(s.category());}
         if(s.brand()!=null){where+=" AND b.id=?";args.add(s.brand());}
         if(s.productType()!=null){where+=" AND EXISTS(SELECT 1 FROM commerce.product_attribute a WHERE a.product_id=p.id AND a.attribute_key='product_type' AND a.value=to_jsonb(?::text))";args.add(s.productType());}
-        long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(*)"+where,Long.class,args.toArray()));
-        if(s.sort().equals("relevance,desc"))args.add(s.q());args.add(s.size());args.add((long)s.page()*s.size());
         // Stock availability is driven by the actual on-hand quantity only (consistent with the admin view,
         // where available > 0 means "In Stock"). Pack size is a purchase multiple, not an availability gate.
-        String available=AVAILABLE.replace("l.active AND", "("+stock.locationPredicate()+") AND").replace("b.on_hand-b.reserved-b.allocated>0","b.on_hand-b.reserved-b.allocated>0");
+        String available=AVAILABLE.replace("l.active AND", "("+stock.locationPredicate()+") AND");
+        if(s.newWithinDays()!=null){if(s.newWithinDays()<1||s.newWithinDays()>365)throw ApiValues.invalid();where+=" AND p.created_at>=now()-make_interval(days=>?)";args.add(s.newWithinDays());}
+        if(s.inStock())where+=" AND "+available;
+        long total=Objects.requireNonNull(jdbc.queryForObject("SELECT count(*)"+where,Long.class,args.toArray()));
+        if(s.sort().equals("relevance,desc"))args.add(s.q());args.add(s.size());args.add((long)s.page()*s.size());
         var rows=jdbc.query("SELECT p.id,p.name,p.slug,b.name,"+available+",p.revision"+where+" ORDER BY "+sorting+" LIMIT ? OFFSET ?",(r,n)->new CatalogueValues.Summary(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getString(4),null,r.getBoolean(5),r.getLong(6),List.of(),List.of()),args.toArray());
         var ids=rows.stream().map(CatalogueValues.Summary::id).toList();
         var images=assets.images(ids);var categories=categoriesOf(ids);var skus=skusOf(ids);

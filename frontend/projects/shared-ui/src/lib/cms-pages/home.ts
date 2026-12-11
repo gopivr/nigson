@@ -33,8 +33,8 @@ export const homePage: PageDef = {
         defaultCards: [
           { label: "Shop", link: "/products" },
           { label: "Categories", link: "/products" },
-          { label: "New Arrivals", link: "/products" },
-          { label: "Best Sellers", link: "/products" },
+          { label: "New Arrivals", link: "/products?view=new" },
+          { label: "Best Sellers", link: "/products?sort=bestselling" },
           { label: "Wholesale", link: "/distributor?tab=wholesaler" },
           { label: "Become a Partner", link: "/distributor" },
         ],
@@ -88,7 +88,7 @@ export const homePage: PageDef = {
           image: "/assets/home-new-arrivals.png",
           imageAlt: "Nigson everyday essentials: power banks, chargers, earbuds, cables and home accessories",
           btnLabel: "Explore New Arrivals",
-          btnLink: "/products",
+          btnLink: "/products?view=new",
         },
       },
       {
@@ -138,7 +138,7 @@ export const homePage: PageDef = {
       {
         id: "bestSellers",
         title: "Best Sellers",
-        note: "Grid of deal products customers keep coming back for.",
+        note: "Top-selling products by units ordered; View More opens the best-selling list.",
         fields: [
           { key: "eyebrow", label: "Eyebrow", type: "text" },
           { key: "heading", label: "Heading", type: "text" },
@@ -322,8 +322,8 @@ export const homePage: PageDef = {
           { group: "Get to Know Us", label: "Careers", link: "/careers" },
           { group: "Shop", label: "All Products", link: "/products" },
           { group: "Shop", label: "Deals", link: "/products" },
-          { group: "Shop", label: "New Arrivals", link: "/products" },
-          { group: "Shop", label: "Best Sellers", link: "/products" },
+          { group: "Shop", label: "New Arrivals", link: "/products?view=new" },
+          { group: "Shop", label: "Best Sellers", link: "/products?sort=bestselling" },
           { group: "Shop", label: "Categories", link: "/products" },
           { group: "Customer", label: "My Account", link: "/account" },
           { group: "Customer", label: "Orders", link: "/account/orders" },

@@ -95,6 +95,7 @@
   "/api/v1/staff/integration-jobs",
   "/api/v1/staff/integration-jobs/{id}/retry",
   "/api/v1/staff/inventory",
+  "/api/v1/staff/inventory/low-stock-threshold",
   "/api/v1/staff/inventory-movements",
   "/api/v1/staff/leads",
   "/api/v1/staff/leads/{id}",

@@ -677,14 +677,15 @@ export class AdminService {
     return body;
   }
   createProduct(payload: any): Observable<any> {
-    if (!payload.sku?.trim() || !payload.carrierPackaging) return throwError(() => new Error('SKU and measured shipping package are required before creating a product.'));
+    // Packaging is optional for drafts; Commerce refuses publication until it is measured.
+    if (!payload.sku?.trim()) return throwError(() => new Error('A SKU is required before creating a product.'));
     return forkJoin({ categories: this.http.get<any[]>('/api/v1/staff/categories'), brands: this.http.get<any[]>('/api/v1/catalogue/brands') }).pipe(
       switchMap(({ categories, brands }) => this.http.post<any>('/api/v1/staff/products', this.productBody(payload, categories, brands), { headers: this.headers() })),
       switchMap(product => {
         payload.id = product.id;
         payload.version = product.version;
         if (!payload.sku?.trim()) throw new Error('The product draft was created, but a SKU code is required. Reload drafts before retrying.');
-        const body = { code: payload.sku.trim(), variantName: payload.name.trim(), unit: 'unit', quantityScale: 0, packSize: '1', carrierPackaging: payload.carrierPackaging };
+        const body = { code: payload.sku.trim(), variantName: payload.name.trim(), unit: 'unit', quantityScale: 0, packSize: '1', ...(payload.carrierPackaging ? { carrierPackaging: payload.carrierPackaging } : {}) };
         return this.http.post<any>(`/api/v1/staff/products/${product.id}/skus`, body, { headers: this.headers(product.version) }).pipe(
           switchMap(sku => {
             if (typeof sku?.id !== 'string' || !sku.id) throw new Error('The SKU was saved, but its ID was not returned. Reload the product before setting selling prices.');

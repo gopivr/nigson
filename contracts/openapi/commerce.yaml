@@ -2705,7 +2705,7 @@
     "/api/v1/commerce/staff/configuration/{key}": {
       "put": {
         "operationId": "API-135",
-        "description": "Current commerce ADMIN with no organization context. Cookie CSRF required. Only registered non-secret key catalogue.metadata. Unknown fields/keys and query parameters are rejected. If-Match 0 creates an absent key at revision/version 1; later commands require its latest version. Each successful command appends immutable history and redacted audit atomically, returning ETag. Durable idempotency includes key, expected version and exact body; replay checks current authorization and returns the original response. Active revisions require signed MFA within 15 minutes and metadata compatible with existing SKU units/scales and product specifications. Latest inactive revision disables use even if historical revisions were active. No domain event or provider call; actual business metadata is not seeded.",
+        "description": "Current commerce ADMIN with no organization context. Cookie CSRF required. Only registered non-secret keys catalogue.metadata and inventory.low-stock (advisory stock display threshold; while absent or inactive the deployment default applies). Unknown fields/keys and query parameters are rejected. If-Match 0 creates an absent key at revision/version 1; later commands require its latest version. Each successful command appends immutable history and redacted audit atomically, returning ETag. Durable idempotency includes key, expected version and exact body; replay checks current authorization and returns the original response. Active revisions require signed MFA within 15 minutes and metadata compatible with existing SKU units/scales and product specifications. Latest inactive revision disables use even if historical revisions were active. No domain event or provider call; actual business metadata is not seeded.",
         "security": [
           {
             "bffSession": []
@@ -2719,7 +2719,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "catalogue.metadata"
+                "catalogue.metadata",
+                "inventory.low-stock"
               ]
             }
           },
@@ -2953,6 +2954,27 @@
             }
           },
           {
+            "name": "newWithinDays",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "description": "Only products created in the last N days (New arrivals)."
+            }
+          },
+          {
+            "name": "inStock",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "description": "Only products with available stock."
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -2962,7 +2984,8 @@
                 "name,asc",
                 "name,desc",
                 "createdAt,asc",
-                "createdAt,desc"
+                "createdAt,desc",
+                "bestSelling,desc"
               ],
               "default": "relevance,desc"
             }
@@ -4004,7 +4027,8 @@
                 "name,asc",
                 "name,desc",
                 "createdAt,asc",
-                "createdAt,desc"
+                "createdAt,desc",
+                "bestSelling,desc"
               ],
               "default": "createdAt,desc"
             }
@@ -8452,6 +8476,127 @@
                   "items": {
                     "$ref": "#/components/schemas/StockLocation"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting or in-progress request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Last active administrator protection",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported content type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Safe internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../problem/problem.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/staff/inventory/low-stock-threshold": {
+      "get": {
+        "operationId": "API-252",
+        "description": "Current ADMIN or OPERATIONS, no organization. Effective low-stock threshold used for storefront LOW_STOCK and the admin report, plus the inventory.low-stock API-135 version for If-Match (0 when never set). Advisory only; checkout still locks and reserves real balances. Cached up to 30 seconds per task. No query or body; no-store.",
+        "security": [
+          {
+            "bffSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LowStockThreshold"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "no-store"
                 }
               }
             }
@@ -26192,7 +26337,8 @@
           "key": {
             "type": "string",
             "enum": [
-              "catalogue.metadata"
+              "catalogue.metadata",
+              "inventory.low-stock"
             ]
           },
           "revision": {
@@ -26324,6 +26470,25 @@
           }
         }
       },
+      "LowStockSetting": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "threshold"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "const": 1
+          },
+          "threshold": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,16})(\\.[0-9]{1,3})?$",
+            "description": "Available quantity at or below which (and above zero) stock is LOW_STOCK. Decimal string, never a JSON number."
+          }
+        }
+      },
       "ConfigurationChange": {
         "type": "object",
         "additionalProperties": false,
@@ -26334,7 +26499,15 @@
         ],
         "properties": {
           "value": {
-            "$ref": "#/components/schemas/CatalogueMetadata"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogueMetadata"
+              },
+              {
+                "$ref": "#/components/schemas/LowStockSetting"
+              }
+            ],
+            "description": "CatalogueMetadata for catalogue.metadata; LowStockSetting for inventory.low-stock."
           },
           "active": {
             "type": "boolean"
@@ -27308,8 +27481,7 @@
           "variantName",
           "unit",
           "quantityScale",
-          "packSize",
-          "carrierPackaging"
+          "packSize"
         ],
         "properties": {
           "code": {
@@ -27341,16 +27513,21 @@
             "pattern": "^[0-9]{1,9}(\\.[0-9]{1,3})?$"
           },
           "carrierPackaging": {
-            "$ref": "../rules/carrier-packaging.schema.json"
+            "anyOf": [
+              {
+                "$ref": "../rules/carrier-packaging.schema.json"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
       "SkuPatch": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "carrierPackaging"
-        ],
+        "required": [],
         "properties": {
           "variantName": {
             "type": "string",
@@ -27365,9 +27542,17 @@
             "pattern": "^[0-9]{1,9}(\\.[0-9]{1,3})?$"
           },
           "carrierPackaging": {
-            "$ref": "../rules/carrier-packaging.schema.json"
+            "anyOf": [
+              {
+                "$ref": "../rules/carrier-packaging.schema.json"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
-        }
+        },
+        "minProperties": 1
       },
       "BrandCreate": {
         "type": "object",
@@ -28559,6 +28744,31 @@
             "minLength": 10,
             "maxLength": 500,
             "description": "At least10 nonpadding characters, no control/format characters; retained in owned immutable movement, redacted from public DTO/audit."
+          }
+        }
+      },
+      "LowStockThreshold": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "threshold",
+          "configured",
+          "version"
+        ],
+        "properties": {
+          "threshold": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,16})(\\.[0-9]{1,3})?$",
+            "description": "Decimal string, canonical output at immutable SKU quantity scale0..3; never JSON float."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "True when the active inventory.low-stock setting applies; false when the deployment default does."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

@@ -107,11 +107,46 @@ class ProductPersistenceTest {
         publish(product,published.version(),"ARCHIVE","archive");assertThatThrownBy(()->reads.product(product.id(),code)).hasMessage("NOT_FOUND");
         assertThat(reads.search(search("",0,100)).items()).extracting(CatalogueValues.Summary::id).doesNotContain(product.id());
     }
+    @Test void newArrivalsInStockAndBestSellingDriveTheStorefrontList(){
+        var a=ready("Synthetic seller A","SYN-SELL-A-"+UUID.randomUUID());var b=ready("Synthetic seller B","SYN-SELL-B-"+UUID.randomUUID());var c=ready("Synthetic seller C","SYN-SELL-C-"+UUID.randomUUID());var ids=List.of(a.id(),b.id(),c.id());
+        jdbc.update("UPDATE commerce.product SET created_at=now()-interval '10 days' WHERE id=?",a.id());
+        UUID location=UUID.randomUUID();jdbc.update("INSERT INTO commerce.stock_location(id,created_by,updated_by,code,name,active) VALUES (?,'test','test',?,'Synthetic stock',true)",location,"S"+location);
+        jdbc.update("INSERT INTO commerce.inventory_balance(id,created_by,updated_by,sku_id,location_id,on_hand,reserved,allocated) VALUES (?,'test','test',?,?,5,0,0)",UUID.randomUUID(),b.skus().getFirst().id(),location);
+        var admin=new JdbcTemplate(new DriverManagerDataSource(System.getenv("NIGSON_TEST_JDBC_URL"),"nigson_bootstrap","mock-bootstrap"));
+        try(var orders=new com.nigson.acceptance.notification.OrderFixture(jdbc)){
+            UUID paid=orders.order(),cancelled=orders.order();jdbc.update("UPDATE commerce.sales_order SET status='PAID',payment_status='PAID' WHERE id=?",paid);jdbc.update("UPDATE commerce.sales_order SET status='CANCELLED' WHERE id=?",cancelled);
+            String line="INSERT INTO commerce.order_line(id,created_by,order_id,sku_id,sku_code,product_name,unit,quantity,unit_amount,discount_amount,tax_amount,line_total,price_book_revision) VALUES (?,'test',?,?,'SYN','Synthetic','unit',?,0,0,0,0,1)";
+            jdbc.update(line,UUID.randomUUID(),paid,b.skus().getFirst().id(),5);jdbc.update(line,UUID.randomUUID(),paid,c.skus().getFirst().id(),2);jdbc.update(line,UUID.randomUUID(),cancelled,a.skus().getFirst().id(),100);
+            try{
+                java.util.function.Function<CatalogueQueryRepository.Search,List<UUID>> mine=q->reads.search(q).items().stream().map(CatalogueValues.Summary::id).filter(ids::contains).toList();
+                assertThat(mine.apply(new CatalogueQueryRepository.Search(code,"",null,null,null,0,100,"bestSelling,desc",null,false))).containsExactly(b.id(),c.id(),a.id());
+                assertThat(mine.apply(new CatalogueQueryRepository.Search(code,"",null,null,null,0,100,"createdAt,desc",5,false))).containsExactlyInAnyOrder(b.id(),c.id());
+                assertThat(mine.apply(new CatalogueQueryRepository.Search(code,"",null,null,null,0,100,"createdAt,desc",null,true))).containsExactly(b.id());
+                assertThatThrownBy(()->reads.search(new CatalogueQueryRepository.Search(code,"",null,null,null,0,20,"createdAt,desc",0,false))).hasMessage("VALIDATION_ERROR");
+            }finally{for(UUID order:List.of(paid,cancelled))admin.update("DELETE FROM commerce.order_line WHERE order_id=?",order);}
+        }finally{jdbc.update("DELETE FROM commerce.inventory_balance WHERE location_id=?",location);jdbc.update("DELETE FROM commerce.stock_location WHERE id=?",location);}
+    }
+    @Test void packagingIsOptionalUntilPublicationAndPublishedProductsStayDeliverable(){
+        var product=create("Synthetic unmeasured");var bare=(tools.jackson.databind.node.ObjectNode)sku("SYNTHETIC-BARE-"+product.id());bare.remove("carrierPackaging");
+        var unmeasured=service.sku(editor(),product.id(),true,0,bare,"bare",UUID.randomUUID());
+        assertThat(jdbc.queryForObject("SELECT carrier_packaging IS NULL AND weight_kg IS NULL AND dimensions IS NULL FROM commerce.sku WHERE id=?",Boolean.class,unmeasured.id())).isTrue();
+        eligibility(product.id());asset(product.id(),"CLEAN","IMAGE","PUBLIC");
+        assertThatThrownBy(()->publish(product,1,"PUBLISH","unmeasured")).hasMessage("CATALOGUE_RULE_VIOLATION");
+        var renamed=service.sku(editor(),unmeasured.id(),false,0,EventCodec.JSON.readTree("{\"variantName\":\"Renamed\"}"),"rename",UUID.randomUUID());
+        assertThat(jdbc.queryForObject("SELECT carrier_packaging IS NULL FROM commerce.sku WHERE id=?",Boolean.class,unmeasured.id())).isTrue();
+        var measured=service.sku(editor(),unmeasured.id(),false,renamed.version(),EventCodec.JSON.readTree("{\"carrierPackaging\":"+PACKAGING+"}"),"measure",UUID.randomUUID());
+        var published=publish(product,repository.find(product.id(),false).version(),"PUBLISH","measured");assertThat(published.status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(()->service.sku(editor(),unmeasured.id(),false,measured.version(),EventCodec.JSON.readTree("{\"carrierPackaging\":null}"),"clear",UUID.randomUUID())).hasMessage("CATALOGUE_RULE_VIOLATION");
+        var extra=(tools.jackson.databind.node.ObjectNode)sku("SYNTHETIC-EXTRA-"+product.id());extra.putNull("carrierPackaging");
+        assertThatThrownBy(()->service.sku(editor(),product.id(),true,published.version(),extra,"extra",UUID.randomUUID())).hasMessage("CATALOGUE_RULE_VIOLATION");
+        var kept=service.sku(editor(),unmeasured.id(),false,measured.version(),EventCodec.JSON.readTree("{\"variantName\":\"Kept\"}"),"keep",UUID.randomUUID());
+        assertThat(jdbc.queryForObject("SELECT carrier_packaging->>'lengthCm' FROM commerce.sku WHERE id=?",String.class,kept.id())).isEqualTo("10");
+    }
     @Test void skuMetadataPackagingScaleImmutabilityAndDeactivationAreEnforced(){
         var product=create("Synthetic SKU constraints");var first=service.sku(editor(),product.id(),true,0,sku("SYNTHETIC-"+product.id()),"sku",UUID.randomUUID());
         assertThat(repository.find(product.id(),false).revision()).isEqualTo(2);
         assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,EventCodec.JSON.readTree("{\"code\":\"REPLACED\",\"carrierPackaging\":"+PACKAGING+"}"),"immutable",UUID.randomUUID())).hasMessage("VALIDATION_ERROR");
-        assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,EventCodec.JSON.readTree("{\"variantName\":\"Changed\"}"),"missing-packaging",UUID.randomUUID())).hasMessage("VALIDATION_ERROR");
+        assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,EventCodec.JSON.readTree("{}"),"empty-patch",UUID.randomUUID())).hasMessage("VALIDATION_ERROR");
         var input=EventCodec.JSON.readTree("{\"active\":false,\"carrierPackaging\":"+PACKAGING+"}");var disabled=service.sku(editor(),first.id(),false,0,input,"disable",UUID.randomUUID());assertThat(disabled.version()).isEqualTo(1);assertThat(jdbc.queryForObject("SELECT active FROM commerce.sku WHERE id=?",Boolean.class,first.id())).isFalse();
         assertThatThrownBy(()->service.sku(editor(),first.id(),false,0,input,"stale-sku",UUID.randomUUID())).hasMessage("VERSION_MISMATCH");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commerce.outbox_event WHERE aggregate_id=?",Integer.class,product.id())).isEqualTo(2);

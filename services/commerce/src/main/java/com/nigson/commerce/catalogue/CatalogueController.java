@@ -34,7 +34,8 @@ public class CatalogueController {
     }
     @GetMapping(value="/api/v1/catalogue/products",produces="application/json")
     public ResponseEntity<CatalogueValues.Page<CatalogueValues.Summary>> search(HttpServletRequest r)throws java.io.IOException{
-        var q=query(r,Set.of("market","q","categoryId","brandId","productType","page","size","sort"),true);var result=reads.search(new CatalogueQueryRepository.Search(CatalogueReads.market(q.get("market")),CatalogueReads.q(q.getOrDefault("q","")),id(q.get("categoryId")),id(q.get("brandId")),q.get("productType"),number(q.getOrDefault("page","0")),number(q.getOrDefault("size","20")),q.getOrDefault("sort","relevance,desc")));
+        var q=query(r,Set.of("market","q","categoryId","brandId","productType","page","size","sort","newWithinDays","inStock"),true);String inStock=q.getOrDefault("inStock","false");if(!inStock.equals("true")&&!inStock.equals("false"))throw ApiValues.invalid();
+        var result=reads.search(new CatalogueQueryRepository.Search(CatalogueReads.market(q.get("market")),CatalogueReads.q(q.getOrDefault("q","")),id(q.get("categoryId")),id(q.get("brandId")),q.get("productType"),number(q.getOrDefault("page","0")),number(q.getOrDefault("size","20")),q.getOrDefault("sort","relevance,desc"),q.containsKey("newWithinDays")?number(q.get("newWithinDays")):null,inStock.equals("true")));
         return cached(r,result,result.items().stream().mapToLong(CatalogueValues.Summary::revision).max().orElse(0));
     }
     @GetMapping(value="/api/v1/catalogue/products/{id}",produces="application/json")

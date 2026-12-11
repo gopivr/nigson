@@ -33,9 +33,11 @@ def extend(spec):
     schemas['ProductPatch'] = {**object_schema(create), 'required': [], 'minProperties': 1}
     schemas['PublicationCommand'] = object_schema({'action': {'enum': ['PUBLISH', 'ARCHIVE']}, 'reason': {'type': 'string', 'minLength': 10, 'maxLength': 500}})
     carrier = {'$ref': '../rules/carrier-packaging.schema.json'}
-    sku = {'code': {**text(80), 'minLength': 1}, 'variantName': {**text(160), 'minLength': 1}, 'unit': {**text(20), 'minLength': 1}, 'quantityScale': {'type': 'integer', 'minimum': 0, 'maximum': 3}, 'packSize': quantity, 'weightKg': {'type': 'string', 'pattern': '^[0-9]{1,9}(\\.[0-9]{1,3})?$'}, 'carrierPackaging': carrier}
-    schemas['SkuCreate'] = {**object_schema(sku), 'required': [name for name in sku if name != 'weightKg']}
-    schemas['SkuPatch'] = {**object_schema({'variantName': sku['variantName'], 'active': {'type': 'boolean'}, 'weightKg': sku['weightKg'], 'carrierPackaging': carrier}), 'required': ['carrierPackaging']}
+    # Packaging is optional until publication: a SKU without it is not deliverable, and a product
+    # cannot be published (nor an active SKU added to a published one) without it. null clears it.
+    sku = {'code': {**text(80), 'minLength': 1}, 'variantName': {**text(160), 'minLength': 1}, 'unit': {**text(20), 'minLength': 1}, 'quantityScale': {'type': 'integer', 'minimum': 0, 'maximum': 3}, 'packSize': quantity, 'weightKg': {'type': 'string', 'pattern': '^[0-9]{1,9}(\\.[0-9]{1,3})?$'}, 'carrierPackaging': nullable(carrier)}
+    schemas['SkuCreate'] = {**object_schema(sku), 'required': [name for name in sku if name not in ('weightKg', 'carrierPackaging')]}
+    schemas['SkuPatch'] = {**object_schema({'variantName': sku['variantName'], 'active': {'type': 'boolean'}, 'weightKg': sku['weightKg'], 'carrierPackaging': nullable(carrier)}), 'required': [], 'minProperties': 1}
     for kind in ['Brand', 'Category']:
         fields = {'name': {**text(120), 'minLength': 1}, 'slug': {**text(140), 'pattern': '^[a-z0-9]+(-[a-z0-9]+)*$'}, 'active': {'type': 'boolean'}}
         if kind == 'Category': fields.update({'parentId': nullable(UUID), 'sortOrder': {'type': 'integer'}})
@@ -43,7 +45,8 @@ def extend(spec):
         schemas[kind+'Patch'] = {**object_schema(fields), 'required': [], 'minProperties': 1}
     pages = [parameter('q', 'query', {**text(200), 'default': '', 'description': 'At most twenty lexical tokens.'}), parameter('page', 'query', {'type': 'integer', 'minimum': 0, 'default': 0}), parameter('size', 'query', {'type': 'integer', 'minimum': 1, 'maximum': 100, 'default': 20})]
     market = parameter('market', 'query', {'type': 'string', 'pattern': '^[A-Z][A-Z0-9_-]{1,31}$'}, True)
-    sorts = ['relevance,desc', 'name,asc', 'name,desc', 'createdAt,asc', 'createdAt,desc']
+    # bestSelling,desc: units sold on paid or cash-on-delivery-accepted orders (cancelled/refunded excluded), then newest.
+    sorts = ['relevance,desc', 'name,asc', 'name,desc', 'createdAt,asc', 'createdAt,desc', 'bestSelling,desc']
     def op(api, response, params, public=False):
         result=operation(api, 'Exact closed catalogue contract. Reject unknown/repeated query parameters and request bodies on queries. Staff commands check current owned role with no organization context before replay and again under Party lock. No wholesale price or shipping label is exposed. See docs/runbooks/catalogue.md for aggregate locking, publication, availability and search behavior.', response, params)
         result['responses']['422']['description']='Catalogue rule violation or unapproved metadata/asset delivery configuration'
@@ -53,7 +56,7 @@ def extend(spec):
             result['responses']['429']={'description':'Bounded replica public read budget exceeded'}
             result['responses']['503']={'description':'Bounded search unavailable/timeout'}
         return result
-    spec['paths']['/api/v1/catalogue/products']={'get':op('API-013','ProductSummaryPage',[market,*pages,parameter('categoryId','query',UUID),parameter('brandId','query',UUID),parameter('productType','query',text(100)),parameter('sort','query',{'enum':sorts,'default':'relevance,desc'})],True)}
+    spec['paths']['/api/v1/catalogue/products']={'get':op('API-013','ProductSummaryPage',[market,*pages,parameter('categoryId','query',UUID),parameter('brandId','query',UUID),parameter('productType','query',text(100)),parameter('newWithinDays','query',{'type':'integer','minimum':1,'maximum':365,'description':'Only products created in the last N days (New arrivals).'}),parameter('inStock','query',{'type':'boolean','default':False,'description':'Only products with available stock.'}),parameter('sort','query',{'enum':sorts,'default':'relevance,desc'})],True)}
     spec['paths']['/api/v1/catalogue/products/{id}']={'get':op('API-014','ProductDTO',[parameter('id','path',UUID,True),market],True)}
     rec=op('API-073','PublicRecommendationDTO',[parameter('id','path',UUID,True),market,parameter('limit','query',{'type':'integer','minimum':1,'maximum':12,'default':6})],True)
     rec['description']='Public curated recommendations followed by verified aggregate popularity from paid Commerce order lines. Every result is currently published and eligible in the requested enabled market. Deterministic ordering; no behavioral profile.'

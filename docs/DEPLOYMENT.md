@@ -29,12 +29,16 @@ Environments `stage` and `prod` (Settings → Environments; restrict both to the
 branch, and give `prod` required reviewers so every prod run waits for approval).
 Stage and prod share one AWS account and the same credentials: store the AWS values as
 repository secrets (or copy them into each environment).
+Prod runs in a different region from stage: set `AWS_REGION` as a variable on the `prod`
+environment (it overrides the repository value for prod jobs only). Keep
+`NIGSON_GOOGLE_MAPS_BROWSER_KEY` and `NIGSON_GTM_CONTAINER_ID` at repository level: the
+frontend build job runs outside any environment and sees only repository variables.
 
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `AWS_ACCOUNT_ID` | twelve-digit account ID |
 | Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | provisioner credentials |
-| Variable | `AWS_REGION` | e.g. `eu-west-1` (default) |
+| Variable | `AWS_REGION` | stage region at repository level, e.g. `eu-west-1` (default); prod overrides it as a `prod` environment variable |
 | Variable | `NIGSON_GOOGLE_MAPS_BROWSER_KEY` | optional public Maps JavaScript key for address autocomplete (see below) |
 | Variable | `NIGSON_GTM_CONTAINER_ID` | optional Google Tag Manager web container, e.g. `GTM-XXXXXXX` (see below) |
 
@@ -238,7 +242,11 @@ verification without one.
   email, low volume) before enabling this for real users; until it is granted, verify the
   addresses you test with under SES → Identities. **Existing stage accounts, including
   administrators, cannot finish signing in until their verification email arrives.**
-- Destroying the stage foundation deletes the shared SES identity; set `manage_email_identity = true` in prod first if stage goes away.
+- **Prod in its own region:** SES identities, sandbox status and production access are per
+  region. Prod sets `manage_email_identity = true`, creates its own `nigson.com` identity and
+  publishes that identity's DKIM CNAMEs in its zone. Request SES production access in the prod
+  region too. Before moving nigson.com to Route53, add stage's three DKIM CNAMEs (stage
+  foundation output `email_dkim_records`) to prod's `dns_records`, or stage email stops verifying.
 - Order: apply the foundation, then deploy identity (`provision_realm = true` applies
   the realm settings). Keycloak reaches SES on port 587 through the NAT.
 

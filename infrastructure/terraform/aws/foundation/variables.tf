@@ -156,10 +156,11 @@ variable "email_from" {
 
 variable "manage_email_identity" {
   description = <<-EOT
-    Create the SES domain identity (Easy DKIM) for the email_from domain. Exactly one
-    foundation in the account owns it (stage); the others look it up. The foundation whose
-    zone is that domain (prod) publishes the DKIM records; otherwise add them at the
-    registrar from the email_dkim_records output.
+    Create the SES domain identity (Easy DKIM) for the email_from domain. SES identities
+    are per region: exactly one foundation per region owns it and any other in the same
+    region looks it up (stage and prod each own one, in different regions). The foundation
+    whose zone is that domain (prod) publishes its own DKIM records; other regions' records
+    go in that zone's dns_records, or at the registrar before the zone moves to Route53.
   EOT
   type        = bool
   default     = false

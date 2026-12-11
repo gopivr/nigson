@@ -17,3 +17,16 @@ Audit actor kind distinguishes verified Party UUIDs from server-owned system sub
 Use `make inventory-check ENV=test` for isolated PostgreSQL, actual BFF cookie/CSRF/current-role/version/error checks, last-unit and reversed multi-balance races, atomic checkout rollback, allocation uncertainty/hold denial, partial dispatch/capped returns, ledger reconciliation and audit failure recovery. Synthetic unit/zero-charge order/mock merchant records are not approved initial stock, tax, prices or live provider evidence. Real checkout/payment/fulfillment orchestration and staging/load qualification remain their respective roadmap gates.
 
 Metric nigson.inventory.movements is tagged only by the six compiled movement types and increments after commit. Replay/audit/stock rejection changes no counter. Production filtering rejects arbitrary movement types, IDs and other labels; the BFF acceptance verifies the actual registry rather than relying only on a simple test registry.
+
+## Low-stock level
+
+Available stock above zero and at or below the low-stock level is `LOW_STOCK`: customers see
+"Low stock" on product pages, and Admin → Inventory lists the product under Low Stock and in the
+dashboard's Low stock card. An ADMIN changes the level on **Admin → Inventory → Low Stock → Change**
+(units and a reason). That saves the API-135 setting `inventory.low-stock`
+(`{"schemaVersion":1,"threshold":"100"}`), which is versioned, audited and needs recent MFA like any
+active configuration. API-252 (`GET /api/v1/staff/inventory/low-stock-threshold`, ADMIN or
+OPERATIONS) returns the effective level and the setting version. Each Commerce task re-reads the
+setting at most every 30 seconds. While the setting is absent or its latest revision is inactive,
+`NIGSON_LOW_STOCK_THRESHOLD` (default 10) applies. The level is advisory: checkout still reserves
+against real balances.
