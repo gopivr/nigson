@@ -31,8 +31,8 @@ variable "zone_subdomain" {
     as "shop" to keep the domain's DNS at the registrar and delegate only <label>.<domain> with
     NS records there, as stage does.
   EOT
-  type    = string
-  default = null
+  type        = string
+  default     = null
   validation {
     condition     = var.zone_subdomain == null || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)?$", var.zone_subdomain))
     error_message = "Use a single DNS label such as shop, or \"\" for the apex."
