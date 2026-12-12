@@ -8,7 +8,8 @@ data "aws_availability_zones" "available" {
 
 locals {
   prefix          = "nigson-${var.environment}"
-  zone_name       = var.environment == "prod" ? var.domain_name : "${var.environment}.${var.domain_name}"
+  zone_label      = var.zone_subdomain != null ? var.zone_subdomain : (var.environment == "prod" ? "" : var.environment)
+  zone_name       = local.zone_label == "" ? var.domain_name : "${local.zone_label}.${var.domain_name}"
   azs             = slice(sort(data.aws_availability_zones.available.names), 0, 2)
   public_subnets  = { for index, az in local.azs : az => cidrsubnet(var.vpc_cidr, 8, index) }
   private_subnets = { for index, az in local.azs : az => cidrsubnet(var.vpc_cidr, 8, 16 + index) }

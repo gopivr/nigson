@@ -44,8 +44,8 @@ frontend build job runs outside any environment and sees only repository variabl
 | Variable | `NIGSON_GTM_CONTAINER_ID` | optional Google Tag Manager web container, e.g. `GTM-XXXXXXX` (see below) |
 
 **Address autocomplete.** In Google Cloud, create a separate API key with *Maps JavaScript API*
-and *Places API (New)* enabled, restricted by HTTP referrer to `https://stage.nigson.com/*`,
-`https://nigson.com/*` and `https://www.nigson.com/*`. It is public (it ships in the page),
+and *Places API (New)* enabled, restricted by HTTP referrer to `https://stage.nigson.com/*` and
+`https://shop.nigson.com/*` (plus `https://nigson.com/*` if prod moves to the apex). It is public (it ships in the page),
 so store it as a repository variable, not a secret, and re-run the Frontend workflow. Without it the
 address form keeps typed addresses and server-side geocoding only. (The Maps JavaScript API
 is needed only to load Google's Places search box; no map is shown.)
@@ -108,7 +108,7 @@ stage:
 
 | | stage | prod |
 |---|---|---|
-| Domain | `stage.nigson.com` (delegated) | apex `nigson.com` (+ `www` redirect); `stage` is delegated from it |
+| Domain | `stage.nigson.com` (delegated) | `shop.nigson.com` (delegated; `zone_subdomain = "shop"`). nigson.com DNS stays at Squarespace |
 | Providers | Paystack TEST, PandaGo stage | Paystack LIVE, PandaGo LIVE (`environment = "prod"` selects LIVE) |
 | Upload scanning | none (`stage-unscanned`) | ClamAV sidecar in Integration (`malware_scanner = "clamav"`) |
 | Market enablement | `NIGSON_STAGE_MARKET_ENABLEMENT` | `market_enablement = true` → `NIGSON_PROD_MARKET_ENABLEMENT` (same checks) |
@@ -157,33 +157,35 @@ keys). To launch without checkout first, set `checkout_enabled = false` and
 `delivery_enabled = false` in the commerce/integration `prod.tfvars`; the parameters are
 then not needed.
 
-### 2. Move nigson.com to Route53
+### 2. Delegate shop.nigson.com
 
-1. Collect every record the current DNS provider serves for `nigson.com` that should
-   survive (mail `MX`, SPF/DKIM/DMARC `TXT`, verification records) and add them to
-   `dns_records` in `foundation/prod.tfvars`. The apex address and `www` now belong to
-   the prod frontend; the old website at the apex stops being served.
-2. **Infra — Foundation**, environment `prod`, `apply`. It creates the `nigson.com` zone
-   with the `stage` NS delegation and the extra records. The job summary lists the
-   zone's name servers.
-3. At the registrar, replace the domain's name servers with those four. Remove the old
-   `stage` NS records there (the new zone delegates `stage` itself). The ACM
-   certificates validate once the change propagates; re-run step 2 if the first apply
+nigson.com keeps its name servers and records at Squarespace (website, Google mail,
+SendGrid, SES DKIM). Prod gets its own zone `shop.nigson.com`, delegated like stage:
+
+1. **Infra — Foundation**, environment `prod`, `apply`. It creates the `shop.nigson.com`
+   zone; the four name servers are in the job summary, or under Route 53 → Hosted zones →
+   shop.nigson.com → NS while the apply waits for certificates.
+2. At Squarespace, add four `NS` records named `shop` with those values. Change nothing
+   else. The ACM certificates validate once they resolve; re-run step 1 if the first apply
    timed out waiting for validation.
+
+To serve prod at the apex later, set `zone_subdomain = ""` with `delegated_subdomains =
+["stage"]`, copy the Squarespace records into `dns_records`, set `www_redirect = true` in
+`services/frontend/prod.tfvars`, and move the domain's name servers to Route53.
 
 ### 3. Deploy
 
 1. **Infra — Deploy Services**, `prod`, service `all`, `apply` (also publishes the
    `clamav` sidecar image).
 2. **Frontend — Build and Deploy**, `prod`.
-3. Sign up at `https://nigson.com`, then run **Ops — Grant First Admin** with `prod`
+3. Sign up at `https://shop.nigson.com`, then run **Ops — Grant First Admin** with `prod`
    and your Keycloak user ID (realm `nigson-prod`, console at
-   `https://identity-admin.nigson.com` from `identity_admin_cidrs`).
+   `https://identity-admin.shop.nigson.com` from `identity_admin_cidrs`).
 4. Admin → Market Settings: activate catalogue metadata, create products, link an
    active NGN retail book, enter the approved tax policy (with its approval reference),
    returns revision and NG delivery, and enable the market.
-5. Paystack dashboard (**live** mode): webhook `https://api.nigson.com/wh/paystack`,
-   callback `https://nigson.com/checkout/success`. Give PandaGo and Google the NAT
+5. Paystack dashboard (**live** mode): webhook `https://api.shop.nigson.com/wh/paystack`,
+   callback `https://shop.nigson.com/checkout/success`. Give PandaGo and Google the NAT
    egress IP from the foundation summary if they allowlist callers.
 
 Prod roughly doubles stage's monthly cost (on-demand tasks, a larger database, 3 GB
@@ -228,8 +230,7 @@ STARTTLS); the realm-setup sidecar writes the realm's SMTP server and refuses to
 verification without one.
 
 - **SES identity:** the stage foundation (`manage_email_identity = true`) creates the
-  account's `nigson.com` domain identity with Easy DKIM; prod looks it up and publishes
-  the three DKIM CNAMEs in its `nigson.com` zone. Until nigson.com moves to Route53, add
+  account's `nigson.com` domain identity with Easy DKIM; prod looks it up. While nigson.com's DNS is at Squarespace, add
   the three CNAMEs listed in the stage foundation job summary (`email_dkim_records`) at
   the registrar; SES marks the domain verified once they resolve. Add a DMARC record too,
   e.g. `_dmarc` TXT `v=DMARC1; p=none; rua=mailto:<your address>` (prod: `dns_records`).
@@ -244,8 +245,8 @@ verification without one.
   addresses you test with under SES → Identities. **Existing stage accounts, including
   administrators, cannot finish signing in until their verification email arrives.**
 - **Same region (default):** stage owns the `nigson.com` SES identity
-  (`manage_email_identity = true` in stage); prod keeps it `false`, looks it up and publishes
-  its DKIM CNAMEs in the nigson.com zone. Apply the stage foundation first. SES production
+  (`manage_email_identity = true` in stage); prod keeps it `false` and looks it up; the DKIM CNAMEs stay at Squarespace (or the
+  nigson.com zone, if prod serves the apex). Apply the stage foundation first. SES production
   access is per region, so one request covers both.
 - **Prod in its own region:** SES identities, sandbox status and production access are per
   region. Prod sets `manage_email_identity = true`, creates its own `nigson.com` identity and

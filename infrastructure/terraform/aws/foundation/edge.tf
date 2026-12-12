@@ -1,6 +1,6 @@
-# The environment zone: stage.<domain> for stage, the apex <domain> for prod. After the
-# first apply, point the registrar at the name_servers output (prod: the domain's name
-# servers; stage before prod exists: NS records for "stage" at the registrar).
+# The environment zone: stage.<domain> for stage, the apex <domain> or <zone_subdomain>.<domain>
+# for prod. After the first apply, point the registrar at the name_servers output: for the apex,
+# replace the domain's name servers; for a subdomain zone, add NS records for its label there.
 resource "aws_route53_zone" "environment" {
   name          = local.zone_name
   comment       = "Nigson ${var.environment}"

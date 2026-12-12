@@ -24,6 +24,21 @@ variable "domain_name" {
   default = "nigson.com"
 }
 
+variable "zone_subdomain" {
+  description = <<-EOT
+    DNS label of this environment's Route53 zone under domain_name. Default: the environment
+    name (stage.<domain>), or the apex <domain> for prod. "" forces the apex. Set a label such
+    as "shop" to keep the domain's DNS at the registrar and delegate only <label>.<domain> with
+    NS records there, as stage does.
+  EOT
+  type    = string
+  default = null
+  validation {
+    condition     = var.zone_subdomain == null || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)?$", var.zone_subdomain))
+    error_message = "Use a single DNS label such as shop, or \"\" for the apex."
+  }
+}
+
 variable "vpc_cidr" {
   type    = string
   default = "10.40.0.0/16"
