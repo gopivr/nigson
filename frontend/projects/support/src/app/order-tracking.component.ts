@@ -2,12 +2,12 @@ import { Component, signal, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { OrderService, OrderTracking } from 'shared-ui';
+import { LoadingButtonDirective, OrderService, OrderTracking } from 'shared-ui';
 
 @Component({
   selector: 'app-order-tracking',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingButtonDirective],
   template: `
     <div class="max-w-3xl mx-auto px-4 py-12">
       <div class="mb-8 text-center">
@@ -31,6 +31,7 @@ import { OrderService, OrderTracking } from 'shared-ui';
             class="flex-1 px-4 py-3 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none" />
           <button
             type="submit"
+            [ui-loading]="loading()"
             [disabled]="loading() || !orderId"
             class="px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl text-sm transition">
             {{ loading() ? 'Tracking...' : 'Track Order' }}

@@ -147,7 +147,7 @@ export class SessionService {
     } catch { return null; }
   }
 
-  signIn(returnUrl?: string): void {
+  signIn(returnUrl?: string, forceLogin = false): void {
     const requested=safeReturnPath(returnUrl);
     try { sessionStorage.setItem('nigson_login_return',requested??'DEFAULT'); } catch { }
     returnUrl=requested??'/account';
@@ -160,7 +160,9 @@ export class SessionService {
           : returnUrl.startsWith('/admin')
             ? '/admin'
             : '/account';
-    window.location.assign(identityLoginUrl(target));
+    const url = new URL(identityLoginUrl(target));
+    if (forceLogin) url.searchParams.set('reauth', '1');
+    window.location.assign(url.toString());
   }
 
   /**

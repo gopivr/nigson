@@ -133,7 +133,7 @@ export type AdminOrder = {
 export type AdminCustomer = {
   id: string; name: string; email: string; phone: string; location: string;
   joined: string; orders: number; spend: number; saved: number; quotes: number;
-  status: "Active" | "Suspended";
+  status: "Active" | "Suspended"; version?: number; role?: string;
 };
 
 export type AdminPost = {
@@ -774,9 +774,19 @@ export class AdminService {
   }
   deleteStaffUser(userId: string): Observable<boolean> { return this.updateUserRoles(userId, [], 'Staff access removed by administrator'); }
   loadStaffCustomers(): Observable<AdminCustomer[]> {
-    return this.table('Customers', this.rows('/api/v1/staff/customers').pipe(map(rows => rows.map(row => ({ ...row, email: row.email || '', phone: row.phone || '', location: '', saved: 0, status: row.status === 'ACTIVE' ? 'Active' as const : 'Suspended' as const })))), this.customers);
+    const customers = this.rows('/api/v1/staff/customers').pipe(map(rows => rows.map(row => ({ ...row, email: row.email || '', phone: row.phone || '', location: '', saved: 0, status: row.status === 'ACTIVE' ? 'Active' as const : 'Suspended' as const }))));
+    const roles = this.http.get<Array<{id:string;role:string}>>('/api/v1/staff/customers/roles');
+    return this.table('Customers', forkJoin({customers, roles}).pipe(map(({customers, roles}) => { const byId = new Map(roles.map(row => [row.id, row.role])); return customers.map(customer => ({ ...customer, role: byId.get(customer.id) || 'CUSTOMER' })); })), this.customers);
   }
-  updateCustomerStatus(_id: string, _status: 'Active' | 'Suspended'): void { this.errors.update(all => ({ ...all, Customers: 'Customer account suspension is not available through this portal. Staff access is managed on Admin Users.' })); }
+  updateCustomerStatus(id: string, status: 'Active' | 'Suspended'): Observable<boolean> {
+    const backendStatus = status === 'Active' ? 'ACTIVE' : 'SUSPENDED';
+    return this.http.get<{version:number}>(`/api/v1/staff/customers/${id}/status`).pipe(
+      switchMap(current => this.http.post(`/api/v1/staff/customers/${id}/status`, { status: backendStatus }, { headers: this.headers(current.version).set('Idempotency-Key', crypto.randomUUID()) })),
+      switchMap(() => this.loadStaffCustomers()),
+      map(() => true),
+      catchError(error => this.fail('Customer status', error))
+    );
+  }
   saveCustomer(_customer: AdminCustomer): void { throw new Error('Customer profiles are managed by their account owners.'); }
   loadStaffOrders(): Observable<AdminOrder[]> {
     const orders = this.rows('/api/v1/staff/orders');

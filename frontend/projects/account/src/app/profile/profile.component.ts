@@ -3,7 +3,7 @@ import { PhoneInputComponent, normalizePhoneNumber, apiFailureDetail } from 'sha
 import { Component, inject, signal, ViewChild, ElementRef, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AccountService, OrderService, QuoteService, ShopService } from 'shared-ui';
+import { AccountService, LoadingButtonDirective, OrderService, QuoteService, ShopService } from 'shared-ui';
 import { 
   LucideUpload, LucideTrash2, LucidePencil, LucideSave, LucideX, 
   LucidePackage, LucideFileText, LucideCalendarClock,
@@ -14,7 +14,7 @@ import {
   selector: 'app-profile',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, PhoneInputComponent, PartnerStatusComponent,
+    CommonModule, FormsModule, PhoneInputComponent, PartnerStatusComponent, LoadingButtonDirective,
     LucideUpload, LucideTrash2, LucidePencil, LucideSave, LucideX,
     LucidePackage, LucideFileText, LucideCalendarClock,
     LucideGift, LucideShare2, LucideCopy, LucideCheck, LucideAward, LucideLoader2
@@ -65,7 +65,7 @@ import {
               <button (click)="cancelEdit()" class="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-hairline px-5 py-2.5 text-xs font-semibold hover:border-brand hover:text-brand">
                 <svg lucideX class="h-3.5 w-3.5"></svg> Cancel
               </button>
-              <button (click)="save()" [disabled]="saving()" class="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-50">
+              <button (click)="save()" [ui-loading]="saving()" [disabled]="saving()" class="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-deep disabled:opacity-50">
                 <svg *ngIf="!saving()" lucideSave class="h-3.5 w-3.5"></svg>
                 <svg *ngIf="saving()" lucideLoader2 class="h-3.5 w-3.5 animate-spin"></svg>
                 {{ saving() ? 'Saving...' : 'Save Changes' }}

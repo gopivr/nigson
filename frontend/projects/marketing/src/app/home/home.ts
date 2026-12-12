@@ -52,7 +52,25 @@ export class HomeComponent implements OnInit, OnDestroy {
       return fallback;
     }
     const hash = target.indexOf('#');
-    return hash === 0 ? '/' : hash > 0 ? target.slice(0, hash) : target;
+    const route = hash === 0 ? '/' : hash > 0 ? target.slice(0, hash) : target;
+    return route.split('?')[0] || fallback;
+  }
+
+  /** Angular routerLink needs query parameters separately from the route path. */
+  linkQueryParams(value: string | null | undefined): Record<string, string> {
+    const target = value?.trim();
+    if (!target || target.startsWith('#')) return {};
+    const queryStart = target.indexOf('?');
+    const hashStart = target.indexOf('#');
+    if (queryStart < 0 || (hashStart >= 0 && queryStart > hashStart)) return {};
+    const query = target.slice(queryStart + 1, hashStart >= 0 ? hashStart : undefined);
+    return Object.fromEntries(new URLSearchParams(query).entries());
+  }
+
+  carouselQueryParams(link: string | null | undefined, category: string | null | undefined): Record<string, string> {
+    const params = this.linkQueryParams(link);
+    if (category) params['category'] = category;
+    return params;
   }
 
   linkFragment(value: string | null | undefined, fallback = '/products'): string | undefined {

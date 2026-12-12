@@ -250,7 +250,7 @@
             <a
               [routerLink]="linkRoute(carouselSlides()[mod(pos + o)].link, '/products')"
               [fragment]="linkFragment(carouselSlides()[mod(pos + o)].link, '/products')"
-              [queryParams]="carouselSlides()[mod(pos + o)].queryParams"
+              [queryParams]="carouselQueryParams(carouselSlides()[mod(pos + o)].link, carouselSlides()[mod(pos + o)].queryParams.category)"
               [tabIndex]="o === 0 ? 0 : -1"
               class="mt-4 sm:mt-8 inline-flex min-h-11 w-fit items-center gap-2 rounded-[var(--radius)] bg-primary px-5 sm:px-6 text-xs sm:text-sm font-medium tracking-wide text-primary-foreground uppercase transition-colors hover:bg-brand-bright"
             >

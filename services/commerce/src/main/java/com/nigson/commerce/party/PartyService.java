@@ -21,6 +21,14 @@ public final class PartyService {
         var response=commands.executeLocal(actor.party().toString(),"API-006",key,request,jdbc->{repository.requireCurrent(actor,true);var before=repository.profile(actor.party());repository.patchProfile(actor.party(),version,patch);var after=repository.profile(actor.party());if(after.version()!=before.version())evidence(actor,AuditValues.Action.PROFILE_UPDATE,AuditValues.Resource.PROFILE,actor.party(),correlation,before.version(),after.version());return new PlatformStore.Response(200,EventCodec.JSON.valueToTree(after),actor.party());});
         return EventCodec.JSON.treeToValue(response.body(),PartyValues.Profile.class);
     }
+    public void deactivate(ActorAssertion.Actor actor,long version,String key,UUID correlation){
+        actor(actor);ApiValues.idempotencyKey(key);if(version<0)throw ApiValues.invalid();
+        commands.executeLocal(actor.party().toString(),"API-011",key,EventCodec.JSON.valueToTree(Map.of("version",version)),jdbc->{
+            repository.requireCurrent(actor,true);repository.deactivate(actor.party(),version);
+            audit.append(actor.party().toString(),AuditValues.ActorKind.USER,AuditValues.Action.PROFILE_UPDATE,AuditValues.Resource.PARTY,actor.party(),correlation,AuditValues.Reason.OPERATOR_REQUEST,Map.of("version",version,"status","ACTIVE"),Map.of("version",version+1,"status","SUSPENDED"),null);
+            return new PlatformStore.Response(204,EventCodec.JSON.nullNode(),actor.party());
+        });
+    }
     public PartyValues.Address createAddress(ActorAssertion.Actor actor,JsonNode input,String key,UUID correlation){
         actor(actor);var data=PartyValues.address(input,null);ApiValues.idempotencyKey(key);
         var response=commands.executeLocal(actor.party().toString(),"API-008",key,EventCodec.JSON.valueToTree(data),jdbc->{

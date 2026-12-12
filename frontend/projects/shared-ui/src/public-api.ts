@@ -15,6 +15,7 @@ if (typeof (globalThis as any).ngServerMode === 'undefined') {
 
 export * from './lib/shared-ui';
 export * from './lib/button/button';
+export * from './lib/button/loading-button.directive';
 export * from './lib/input/input';
 export * from './lib/qty-stepper/qty-stepper.component';
 export * from './lib/product-card/product-card.component';

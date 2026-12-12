@@ -6,6 +6,7 @@ public interface PartyRepository {
     void requireCurrent(ActorAssertion.Actor actor,boolean lock);
     PartyValues.Profile profile(UUID party);
     void patchProfile(UUID party,long version,JsonNode patch);
+    void deactivate(UUID party,long version);
     List<PartyValues.Address> addresses(UUID party);
     List<PartyValues.Organization> organizations(UUID party);
     PartyValues.Address address(UUID party,UUID id);

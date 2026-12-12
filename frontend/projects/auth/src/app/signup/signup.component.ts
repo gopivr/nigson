@@ -4,7 +4,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LucideEye, LucideEyeOff } from '@lucide/angular';
-import { BFF_BASE, inAppRegistration, registerUrl, safeReturnPath } from 'shared-ui';
+import { BFF_BASE, inAppRegistration, LoadingButtonDirective, registerUrl, safeReturnPath } from 'shared-ui';
 import { AuthShellComponent } from '../auth-shell/auth-shell.component';
 
 interface RegistrationRequest {
@@ -17,7 +17,7 @@ interface RegistrationRequest {
 @Component({
   selector: 'app-signup',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, AuthShellComponent, LucideEye, LucideEyeOff],
+  imports: [CommonModule, FormsModule, RouterLink, AuthShellComponent, LucideEye, LucideEyeOff, LoadingButtonDirective],
   template: `
     <app-auth-shell eyebrow="Create an account" title="Join Nigson"
       subtitle="Create your Nigson account. Your password is securely sent to our identity service and is never stored by this application." [hasFooter]="true">
@@ -63,7 +63,7 @@ interface RegistrationRequest {
           </div>
         </label>
         <p *ngIf="error()" role="alert" class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{{ error() }}</p>
-        <button type="submit" [disabled]="signupForm.invalid || submitting()"
+        <button type="submit" [ui-loading]="submitting()" [disabled]="signupForm.invalid || submitting()"
           class="w-full rounded-full bg-brand py-3 text-sm font-semibold text-white disabled:opacity-60">
           {{ submitting() ? 'Creating account…' : 'Create account' }}
         </button>

@@ -42,6 +42,13 @@ type CarrierQuotePreview = {
   upperBound?: string | null;
   expiresAt: string;
 };
+type CheckoutQuote = {
+  id: string;
+  quoteHash: string;
+  expiresAt: string;
+  lines: Array<{ skuId: string; quantity: string | number; unitAmount: string | number; lineTotal: string | number }>;
+  totals: { subtotal: string; discount: string; tax: string; delivery: string; grandTotal: string };
+};
 
 const PAY_LABEL: Record<PayId, string> = {
   credit: "Credit Card",
@@ -358,23 +365,27 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
               <dl class="mt-6 space-y-3 text-sm border-t border-hairline pt-6">
                 <div class="flex items-center justify-between gap-3">
                   <dt class="text-muted-ink">Subtotal ({{ checkoutItems().length }} items)</dt>
-                  <dd class="font-semibold">{{ catalog.formatPrice(subtotalMinor()) }}</dd>
+                  <dd class="font-semibold">{{ checkoutQuote() ? quoteMoney(checkoutQuote()!.totals.subtotal) : catalog.formatPrice(subtotalMinor()) }}</dd>
+                </div>
+                <div *ngIf="checkoutQuote() && hasQuoteDiscount(checkoutQuote()!.totals.discount)" class="flex items-center justify-between gap-3">
+                  <dt class="text-muted-ink">Discount</dt>
+                  <dd class="font-semibold">-{{ quoteMoney(checkoutQuote()!.totals.discount) }}</dd>
                 </div>
                 <div class="flex items-center justify-between gap-3">
                   <dt class="text-muted-ink">Shipping</dt>
-                  <dd class="font-semibold">{{ deliveryQuote() ? (deliveryQuote()!.deliveryAmount + ' NGN') : 'Quote after address' }}</dd>
+                  <dd class="font-semibold">{{ checkoutQuote() ? quoteMoney(checkoutQuote()!.totals.delivery) : (deliveryQuote() ? (deliveryQuote()!.deliveryAmount + ' NGN') : 'Quote after address') }}</dd>
                 </div>
                 <div class="flex items-center justify-between gap-3">
                   <dt class="text-muted-ink">Tax</dt>
-                  <dd class="font-semibold">Before payment</dd>
+                  <dd class="font-semibold">{{ checkoutQuote() ? quoteMoney(checkoutQuote()!.totals.tax) : 'Calculated after address' }}</dd>
                 </div>
                 <div class="h-px bg-hairline my-2"></div>
                 <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                  <dt class="text-base font-bold">Merchandise subtotal preview</dt>
-                  <dd class="text-lg font-extrabold text-[#D62828]">{{ catalog.formatPrice(subtotalMinor()) }}</dd>
+                  <dt class="text-base font-bold">Total to pay</dt>
+                  <dd class="text-lg font-extrabold text-[#D62828]">{{ checkoutQuote() ? quoteMoney(checkoutQuote()!.totals.grandTotal) : 'Calculated after address' }}</dd>
                 </div>
               </dl>
-              <p class="mt-3 text-xs text-muted-ink">Your delivery fee and total are confirmed before you pay.</p>
+              <p class="mt-3 text-xs text-muted-ink">Your Nigson order total is shown above. The secure payment provider may display a separate processing fee before you confirm payment.</p>
             </aside>
           </div>
         </div>
@@ -397,7 +408,7 @@ const BANKS = ["Access Bank", "First Bank", "Guaranty Trust Bank", "United Bank 
               <span aria-hidden="true">&times;</span>
             </button>
           </div>
-          <p class="mt-1 text-sm text-muted-ink">{{ payment() === 'cod' ? 'Your order will be reserved and the courier will collect cash on delivery.' : 'We will confirm your final total and take you to our secure payment page.' }}</p>
+          <p class="mt-1 text-sm text-muted-ink">{{ payment() === 'cod' ? 'Your order will be reserved and the courier will collect cash on delivery.' : 'Your Nigson total will be sent to our secure payment provider. Any provider processing fee will be shown there before you confirm payment.' }}</p>
 
           <div *ngIf="payment() === 'cod'" class="mt-6 rounded-xl border border-brand/20 bg-brand/5 p-4 text-sm">
             <p class="font-semibold">Cash on delivery</p>
@@ -519,6 +530,7 @@ export class CheckoutComponent implements OnInit {
   modalError = signal<string | null>(null);
   quoteLoading = signal(false);
   deliveryQuote = signal<CarrierQuotePreview | null>(null);
+  checkoutQuote = signal<CheckoutQuote | null>(null);
   savedAddresses: CheckoutAddress[] = [];
   selectedAddressId = '';
 
@@ -530,6 +542,7 @@ export class CheckoutComponent implements OnInit {
   saveNewAddress = false;
   private createdAddress: CheckoutAddress | null = null;
   private deliveryQuoteAddressId: string | null = null;
+  private checkoutQuoteAddressId: string | null = null;
 
   payLabel = computed(() => PAY_LABEL[this.payment()]);
 
@@ -572,6 +585,8 @@ export class CheckoutComponent implements OnInit {
     this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
+    this.checkoutQuote.set(null);
+    this.checkoutQuoteAddressId = null;
     const a = this.savedAddresses.find(x => x.id === id);
     if (a) {
           this.address.street = a.line1 || '';
@@ -627,6 +642,8 @@ export class CheckoutComponent implements OnInit {
     this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
+    this.checkoutQuote.set(null);
+    this.checkoutQuoteAddressId = null;
   }
 
   saveAddressChoiceChanged() {
@@ -635,6 +652,8 @@ export class CheckoutComponent implements OnInit {
     this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
+    this.checkoutQuote.set(null);
+    this.checkoutQuoteAddressId = null;
   }
 
   chooseDeliveryMode(mode: DeliveryMode) {
@@ -645,6 +664,8 @@ export class CheckoutComponent implements OnInit {
   deliveryChoiceChanged() {
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
+    this.checkoutQuote.set(null);
+    this.checkoutQuoteAddressId = null;
   }
 
   private localDateTime(date: Date): string {
@@ -695,7 +716,15 @@ export class CheckoutComponent implements OnInit {
     const items = this.checkoutItems();
     return items.reduce((sum, i) => sum + i.unitPriceMinorUnits * i.quantity, 0);
   });
-  // Final prices, delivery and tax are calculated only by the Commerce quote APIs.
+  quoteMoney(value: string | number): string {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? this.catalog.formatPrice(Math.round(amount * 100)) : '—';
+  }
+
+  hasQuoteDiscount(value: string | number): boolean {
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount > 0;
+  }
 
   next() { this.step.set(Math.min(2, this.step() + 1) as Step); }
   back() { this.step.set(Math.max(0, this.step() - 1) as Step); }
@@ -742,7 +771,8 @@ export class CheckoutComponent implements OnInit {
     }
     if (this.step() === 1) {
       try {
-        await this.requestDeliveryQuote();
+        const carrierQuote = await this.requestDeliveryQuote();
+        await this.requestCheckoutQuote(carrierQuote);
         this.analytics?.addShippingInfo(this.checkoutItems().map(trackedLine), 'PandaGo');
       } catch (error: any) {
         this.deliveryQuote.set(null);
@@ -886,6 +916,21 @@ export class CheckoutComponent implements OnInit {
     }
   }
 
+  private async requestCheckoutQuote(carrierQuote = this.deliveryQuote()): Promise<CheckoutQuote> {
+    const cartId = this.cart.cartId();
+    const addressId = this.deliveryQuoteAddressId;
+    if (!cartId || !addressId || !carrierQuote) throw new Error('Complete your delivery address before continuing.');
+    const quote = await firstValueFrom(this.http.post<CheckoutQuote>('/api/v1/checkout/quotes', {
+      cartId,
+      addressId,
+      carrierQuoteId: carrierQuote.id,
+      lineIds: this.selectedLineIds()
+    }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));
+    this.checkoutQuote.set(quote);
+    this.checkoutQuoteAddressId = addressId;
+    return quote;
+  }
+
   private errorMessage(error: any, fallback = 'Delivery quote could not be obtained. Please try again.'): string {
     const isDeliveryUrl = error?.url?.includes('/delivery-quotes');
     const isCheckoutQuoteUrl = error?.url?.includes('/checkout/quotes');
@@ -971,13 +1016,10 @@ export class CheckoutComponent implements OnInit {
       if (!carrierQuote || this.deliveryQuoteAddressId !== addressId || Date.parse(carrierQuote.expiresAt) <= Date.now()) {
         carrierQuote = await this.requestDeliveryQuote();
       }
-
-      const quote = await firstValueFrom(this.http.post<any>('/api/v1/checkout/quotes', {
-        cartId,
-        addressId,
-        carrierQuoteId: carrierQuote.id,
-        lineIds: this.selectedLineIds()
-      }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));
+      let quote = this.checkoutQuote();
+      if (!quote || this.checkoutQuoteAddressId !== addressId || quote.id === '' || Date.parse(quote.expiresAt) <= Date.now()) {
+        quote = await this.requestCheckoutQuote(carrierQuote);
+      }
 
       const displayed = this.checkoutItems();
       const changed = !Array.isArray(quote.lines) || quote.lines.length !== displayed.length || quote.lines.some((line: any) => {

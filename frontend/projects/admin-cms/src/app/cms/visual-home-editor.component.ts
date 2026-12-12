@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { catchError, of } from 'rxjs';
-import { CmsService, SessionService, ContentRevisionEdit, PageContent, SectionContent, SectionDef, ImageFieldComponent } from 'shared-ui';
+import { CmsService, LoadingButtonDirective, SessionService, ContentRevisionEdit, PageContent, SectionContent, SectionDef, ImageFieldComponent } from 'shared-ui';
 import {
   LucidePlus, LucidePencil, LucideGlobe, LucideSave,
   LucideEye, LucideEyeOff, LucideGripVertical, LucideCheckCircle2, LucideChevronRight,
@@ -16,7 +16,7 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
   selector: 'app-visual-home-editor',
   standalone: true,
   imports: [
-    CommonModule, FormsModule, RouterModule, ImageFieldComponent,
+    CommonModule, FormsModule, RouterModule, ImageFieldComponent, LoadingButtonDirective,
     LucidePlus, LucidePencil, LucideGlobe, LucideSave,
     LucideEye, LucideEyeOff, LucideGripVertical, LucideCheckCircle2, LucideChevronRight,
     LucideExternalLink, LucideRefreshCw, LucideHeading, LucideList, LucideArrowLeft
@@ -90,12 +90,12 @@ import { AdminBlogPost, parseMarkdownToSections } from './blog.component';
 
           <div class="h-6 w-px bg-gray-200"></div>
 
-          <button (click)="handleSaveDraft()" [disabled]="isSaving()" class="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 transition-all disabled:opacity-50">
+          <button (click)="handleSaveDraft()" [ui-loading]="isSaving()" [disabled]="isSaving()" class="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 transition-all disabled:opacity-50">
             <svg lucideSave class="h-4 w-4" [class.animate-pulse]="isSaving()"></svg>
             {{ isSaving() ? 'Saving...' : 'Save Draft' }}
           </button>
           
-          <button *ngIf="cms.canPublish()" (click)="handlePublish()" [disabled]="isPublishing()" class="flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all disabled:opacity-50">
+          <button *ngIf="cms.canPublish()" (click)="handlePublish()" [ui-loading]="isPublishing()" [disabled]="isPublishing()" class="flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all disabled:opacity-50">
             <svg lucideGlobe class="h-4 w-4" [class.animate-spin]="isPublishing()"></svg>
             {{ isPublishing() ? 'Publishing...' : 'Publish' }}
           </button>

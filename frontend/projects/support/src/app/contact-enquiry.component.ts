@@ -2,12 +2,12 @@ import { Component, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { MarketingService } from 'shared-ui';
+import { LoadingButtonDirective, MarketingService } from 'shared-ui';
 
 @Component({
   selector: 'app-contact-enquiry',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingButtonDirective],
   template: `
     <div class="max-w-3xl mx-auto px-4 py-12">
       <div class="mb-8 text-center">
@@ -101,6 +101,7 @@ import { MarketingService } from 'shared-ui';
 
         <button
           type="submit"
+          [ui-loading]="loading()"
           [disabled]="loading() || !name || !email || !subject || !message"
           class="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl text-sm transition shadow-sm">
           {{ loading() ? 'Sending...' : 'Submit Request' }}

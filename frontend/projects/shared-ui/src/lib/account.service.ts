@@ -223,6 +223,15 @@ export class AccountService {
     );
   }
 
+  deactivateAccount(): Observable<void> {
+    const version = this.profile()?.version ?? 0;
+    const key = `account-deactivation:${this.profile()?.id ?? 'current'}:${version}`;
+    const headers = new HttpHeaders({ 'If-Match': `"${version}"`, 'Idempotency-Key': key });
+    return this.http.post<void>('/api/v1/me/deactivation', null, { headers }).pipe(
+      tap(() => this.profile.set(null))
+    );
+  }
+
   /** TASK-49: Load saved addresses (GET /api/v1/me/addresses) */
   loadAddresses(): Observable<AddressDTO[]> {
     if (!this.session.authenticated()) return of([]);

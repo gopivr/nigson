@@ -1,12 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ShopService, SessionService } from 'shared-ui';
-import { LucideLogOut, LucideTrash2, LucideShieldCheck, LucideLock } from '@lucide/angular';
+import { ShopService, SessionService, AccountService } from 'shared-ui';
+import { LucideLogOut, LucideUserX, LucideShieldCheck, LucideLock } from '@lucide/angular';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, LucideLogOut, LucideTrash2, LucideShieldCheck, LucideLock],
+  imports: [CommonModule, LucideLogOut, LucideUserX, LucideShieldCheck, LucideLock],
   template: `
     <div class="w-full min-w-0 space-y-6" *ngIf="user()">
       <div class="rounded-2xl border border-hairline bg-white p-4 sm:p-6 md:p-8">
@@ -29,8 +29,8 @@ import { LucideLogOut, LucideTrash2, LucideShieldCheck, LucideLock } from '@luci
           <button (click)="logout()" [disabled]="loggingOut()" class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-ink px-5 py-3 text-sm font-semibold text-ink transition-colors hover:bg-ink hover:text-white disabled:opacity-70">
             <svg lucideLogOut class="h-4 w-4 shrink-0"></svg>{{ loggingOut() ? 'Signing out...' : 'Sign out' }}
           </button>
-          <button (click)="deleteAccount()" class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-deep">
-            <svg lucideTrash2 class="h-4 w-4 shrink-0"></svg> Delete account
+          <button (click)="deactivateAccount()" [disabled]="deactivating()" class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-deep disabled:opacity-60">
+            <svg lucideUserX class="h-4 w-4 shrink-0"></svg>{{ deactivating() ? 'Deactivating...' : 'Deactivate account' }}
           </button>
         </div>
       </div>
@@ -40,10 +40,19 @@ import { LucideLogOut, LucideTrash2, LucideShieldCheck, LucideLock } from '@luci
 export class SettingsComponent {
   private shop = inject(ShopService);
   private session = inject(SessionService);
+  private account = inject(AccountService);
   user = this.shop.user;
   loggingOut = signal(false);
+  deactivating = signal(false);
 
   logout() { this.loggingOut.set(true); this.shop.signOut().subscribe(() => { window.location.href = '/'; }); }
   changePassword() { this.session.changePassword('/account/settings'); }
-  deleteAccount() { if (confirm('To delete your account, please contact Nigson support at support@nigson.com. Continue to support?')) window.location.href = '/support'; }
+  deactivateAccount() {
+    if (!confirm('Deactivate your Nigson account? You will be signed out and will not be able to use the account until it is restored by support.')) return;
+    this.deactivating.set(true);
+    this.account.deactivateAccount().subscribe({
+      next: () => this.shop.signOut().subscribe(() => { window.location.href = '/'; }),
+      error: () => this.deactivating.set(false)
+    });
+  }
 }

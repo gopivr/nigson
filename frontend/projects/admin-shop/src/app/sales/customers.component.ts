@@ -49,6 +49,14 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
         <option value="Active">Active</option>
         <option value="Suspended">Suspended</option>
       </select>
+
+      <select [(ngModel)]="roleFilter" class="rounded-xl border border-hairline bg-white px-4 py-2 text-sm font-medium focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 shadow-sm">
+        <option value="All">All Account Types</option>
+        <option value="CUSTOMER">Customer</option>
+        <option value="WHOLESALE">Wholesale</option>
+        <option value="DISTRIBUTOR">Distributor</option>
+        <option value="AFFILIATE">Affiliate</option>
+      </select>
     </div>
 
     <!-- Customers Table -->
@@ -195,7 +203,7 @@ import { LucideSearch, LucideEye, LucideX } from '@lucide/angular';
               </span>
             </div>
           </div>
-          <p class="text-xs text-muted-ink">Customer profile changes are managed by the account owner.</p>
+                  <button (click)="toggleStatus(selectedCustomer()!)" [disabled]="updatingId() === selectedCustomer()!.id" class="rounded-full bg-brand px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{{ updatingId() === selectedCustomer()!.id ? 'Updating...' : (selectedCustomer()!.status === 'Active' ? 'Disable customer' : 'Enable customer') }}</button>
         </div>
 
         <!-- Associated Order History -->
@@ -250,7 +258,9 @@ export class AdminCustomersComponent implements OnInit {
   searchQuery = signal('');
   segmentFilter = signal<'All' | 'Buyers' | 'Wholesale' | 'Prospects'>('All');
   statusFilter = signal<'All' | 'Active' | 'Suspended'>('All');
+  roleFilter = signal<'All' | 'CUSTOMER' | 'WHOLESALE' | 'DISTRIBUTOR' | 'AFFILIATE'>('All');
   selectedCustomer = signal<AdminCustomer | null>(null);
+  updatingId = signal<string | null>(null);
 
   ngOnInit() {
     this.admin.loadStaffCustomers().subscribe();
@@ -294,6 +304,9 @@ export class AdminCustomersComponent implements OnInit {
       list = list.filter(c => c.status === st);
     }
 
+    const role = this.roleFilter();
+    if (role !== 'All') list = list.filter(c => (c.role || 'CUSTOMER').split(',').includes(role));
+
     return list;
   });
   customerPageCount = computed(() => Math.max(1, Math.ceil(this.filteredCustomers().length / this.pageSize)));
@@ -317,10 +330,12 @@ export class AdminCustomersComponent implements OnInit {
 
   toggleStatus(cust: AdminCustomer) {
     const nextStatus = cust.status === 'Active' ? 'Suspended' : 'Active';
-    this.admin.updateCustomerStatus(cust.id, nextStatus);
-    if (this.selectedCustomer()?.id === cust.id) {
-      this.selectedCustomer.set({ ...cust, status: nextStatus });
-    }
+    if (!confirm(`${nextStatus === 'Suspended' ? 'Disable' : 'Enable'} ${cust.name}'s customer account?`)) return;
+    this.updatingId.set(cust.id);
+    this.admin.updateCustomerStatus(cust.id, nextStatus).subscribe({
+      next: () => { this.updatingId.set(null); this.selectedCustomer.set(this.admin.customers().find(c => c.id === cust.id) ?? null); },
+      error: () => this.updatingId.set(null)
+    });
   }
 
   getTone(status: string) {

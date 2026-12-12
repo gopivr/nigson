@@ -41,6 +41,8 @@ export class LoginComponent implements OnInit {
   ngOnInit(): void {
     if (this.route.snapshot.queryParams['reason'] === 'session-expired') {
       this.error.set('Your session expired. Please sign in again.');
+    } else if (this.route.snapshot.queryParams['reason'] === 'account-disabled') {
+      this.error.set('This account is deactivated. Please contact Nigson support if you want to restore access.');
     }
     this.session.loadSession().subscribe(() => {
       if (this.session.authenticated()) this.router.navigateByUrl(this.getReturnUrl());
@@ -61,6 +63,6 @@ export class LoginComponent implements OnInit {
 
   signIn(): void {
     this.redirecting.set(true);
-    this.session.signIn(this.requestedReturn());
+    this.session.signIn(this.requestedReturn(), this.route.snapshot.queryParams['reason'] === 'account-disabled');
   }
 }
