@@ -14,6 +14,8 @@ database_instance_class        = "db.t4g.small"
 database_backup_retention_days = 7
 log_retention_days             = 30
 nightly_shutdown               = false
+# 1 GB NAT: all prod egress (provider APIs, Secrets Manager, SSM, ECR auth) goes through it.
+nat_instance_type = "t4g.micro"
 # Operator IPs allowed to reach identity-admin.shop.nigson.com (Keycloak admin console).
 identity_admin_cidrs = ["71.199.160.104/32"]
 # GuardDuty Malware Protection is SCP-denied in this account: scan with the ClamAV sidecar.

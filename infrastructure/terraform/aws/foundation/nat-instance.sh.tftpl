@@ -2,6 +2,10 @@
 # NAT for the private subnets. Output goes to the EC2 console log for troubleshooting.
 set -euo pipefail
 exec > >(tee /var/log/nigson-nat.log /dev/console) 2>&1
+# On a 0.5 GB instance the boot-time update-motd/makecache dnf runs alongside the install
+# below and the kernel OOM-kills them; stop them so only one dnf runs.
+systemctl stop update-motd.service dnf-makecache.service dnf-makecache.timer 2>/dev/null || true
+systemctl mask update-motd.service dnf-makecache.timer 2>/dev/null || true
 for attempt in $(seq 1 30); do
   dnf install -y iptables-services && break
   echo "package install failed (attempt $attempt); retrying"; sleep 10
