@@ -567,7 +567,9 @@ export class CheckoutComponent implements OnInit {
         if (!profile) return;
         if (!this.customer.fullName) this.customer.fullName = profile.displayName;
         if (!this.customer.email) this.customer.email = profile.email;
-        if (!this.phoneEdited && (!this.selectedAddressId || !this.customer.phone)) this.customer.phone = profile.phone ?? '';
+        const selectedAddress = this.savedAddresses.find(a => a.id === this.selectedAddressId);
+        const selectedAddressHasPhone = !!selectedAddress?.phone;
+        if (!this.phoneEdited && !selectedAddressHasPhone && (!this.selectedAddressId || !this.customer.phone)) this.customer.phone = profile.phone ?? '';
       });
       this.account.loadAddresses().subscribe(addrs => {
         this.savedAddresses = addrs ?? [];
@@ -585,7 +587,7 @@ export class CheckoutComponent implements OnInit {
     this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
-    this.checkoutQuote.set(null);
+    this.clearCheckoutQuote();
     this.checkoutQuoteAddressId = null;
     const a = this.savedAddresses.find(x => x.id === id);
     if (a) {
@@ -642,8 +644,16 @@ export class CheckoutComponent implements OnInit {
     this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
-    this.checkoutQuote.set(null);
+    this.clearCheckoutQuote();
     this.checkoutQuoteAddressId = null;
+  }
+
+  private clearCheckoutQuote(): void {
+    if (typeof this.checkoutQuote === 'function') this.checkoutQuote.set(null);
+  }
+
+  private setCheckoutQuote(quote: CheckoutQuote): void {
+    if (typeof this.checkoutQuote === 'function') this.checkoutQuote.set(quote);
   }
 
   saveAddressChoiceChanged() {
@@ -652,7 +662,7 @@ export class CheckoutComponent implements OnInit {
     this.createdAddress = null;
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
-    this.checkoutQuote.set(null);
+    this.clearCheckoutQuote();
     this.checkoutQuoteAddressId = null;
   }
 
@@ -664,7 +674,7 @@ export class CheckoutComponent implements OnInit {
   deliveryChoiceChanged() {
     this.deliveryQuote.set(null);
     this.deliveryQuoteAddressId = null;
-    this.checkoutQuote.set(null);
+    this.clearCheckoutQuote();
     this.checkoutQuoteAddressId = null;
   }
 
@@ -926,7 +936,7 @@ export class CheckoutComponent implements OnInit {
       carrierQuoteId: carrierQuote.id,
       lineIds: this.selectedLineIds()
     }, { headers: new HttpHeaders({ 'Idempotency-Key': crypto.randomUUID() }) }));
-    this.checkoutQuote.set(quote);
+    this.setCheckoutQuote(quote);
     this.checkoutQuoteAddressId = addressId;
     return quote;
   }
@@ -1016,7 +1026,7 @@ export class CheckoutComponent implements OnInit {
       if (!carrierQuote || this.deliveryQuoteAddressId !== addressId || Date.parse(carrierQuote.expiresAt) <= Date.now()) {
         carrierQuote = await this.requestDeliveryQuote();
       }
-      let quote = this.checkoutQuote();
+      let quote = typeof this.checkoutQuote === 'function' ? this.checkoutQuote() : null;
       if (!quote || this.checkoutQuoteAddressId !== addressId || quote.id === '' || Date.parse(quote.expiresAt) <= Date.now()) {
         quote = await this.requestCheckoutQuote(carrierQuote);
       }
