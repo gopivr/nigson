@@ -29,8 +29,9 @@ Environments `stage` and `prod` (Settings → Environments; restrict both to the
 branch, and give `prod` required reviewers so every prod run waits for approval).
 Stage and prod share one AWS account and the same credentials: store the AWS values as
 repository secrets (or copy them into each environment).
-Prod runs in a different region from stage: set `AWS_REGION` as a variable on the `prod`
-environment (it overrides the repository value for prod jobs only). Keep
+Prod runs in the same region as stage by default (the repository `AWS_REGION`). To run it
+elsewhere, set `AWS_REGION` as a variable on the `prod` environment (it overrides the
+repository value for prod jobs only) and see *Prod in its own region* below. Keep
 `NIGSON_GOOGLE_MAPS_BROWSER_KEY` and `NIGSON_GTM_CONTAINER_ID` at repository level: the
 frontend build job runs outside any environment and sees only repository variables.
 
@@ -242,6 +243,10 @@ verification without one.
   email, low volume) before enabling this for real users; until it is granted, verify the
   addresses you test with under SES → Identities. **Existing stage accounts, including
   administrators, cannot finish signing in until their verification email arrives.**
+- **Same region (default):** stage owns the `nigson.com` SES identity
+  (`manage_email_identity = true` in stage); prod keeps it `false`, looks it up and publishes
+  its DKIM CNAMEs in the nigson.com zone. Apply the stage foundation first. SES production
+  access is per region, so one request covers both.
 - **Prod in its own region:** SES identities, sandbox status and production access are per
   region. Prod sets `manage_email_identity = true`, creates its own `nigson.com` identity and
   publishes that identity's DKIM CNAMEs in its zone. Request SES production access in the prod

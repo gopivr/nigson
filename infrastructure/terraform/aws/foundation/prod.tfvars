@@ -16,11 +16,10 @@ nightly_shutdown               = false
 identity_admin_cidrs = ["71.199.160.104/32"]
 # GuardDuty Malware Protection is SCP-denied in this account: scan with the ClamAV sidecar.
 malware_scanner = "clamav"
-# Email: SES identities are per region and prod runs in a different region from stage,
-# so prod owns its own nigson.com identity and publishes its DKIM records in this zone.
-# Stage's identity has different DKIM tokens: copy its three CNAMEs (stage foundation
-# output email_dkim_records) into dns_records below, or stage email stops verifying.
-manage_email_identity = true
+# Email: prod runs in the same region as stage, which owns the one nigson.com SES identity.
+# Prod looks it up and publishes its DKIM records in this zone (shared by both).
+# If prod ever moves to another region, set true there and see docs/DEPLOYMENT.md.
+manage_email_identity = false
 # Records copied from the previous DNS provider (mail, verification). Example:
 # dns_records = {
 #   mail = { name = "", type = "MX", records = ["10 mx.example.net."] }
